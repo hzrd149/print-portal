@@ -12,7 +12,7 @@ const FAQ = [
   },
   {
     q: 'Can the relays read my documents?',
-    a: 'No. Requests are NIP-44 encrypted and gift wrapped to the server, and they come from a throwaway session key. Relays see sealed events, their size and their timing, but not the document, the settings or the filename. In this app and the VR portal the login proof is sealed too; the napplet publishes it to the server\'s relays, which reveals that your npub uses that server.',
+    a: 'No. Requests are NIP-44 encrypted and gift wrapped to the server, and they come from a throwaway session key. Relays see sealed events, their size and their timing, but not the document, the settings or the filename. In this app and its VR station the login proof is sealed too; the napplet publishes it to the server\'s relays, which reveals that your npub uses that server.',
   },
   {
     q: 'What can I print?',
