@@ -7,7 +7,8 @@ import { UserChip } from '@/components/nostr/UserChip';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { displayNip05, useProfile } from '@/hooks/useProfile';
+import { Nip05Badge } from '@/components/nostr/Nip05Badge';
+import { displayNip05, useNip05, useProfile } from '@/hooks/useProfile';
 import { cn } from '@/lib/utils';
 import { parseAccountInput } from './account-input';
 
@@ -20,6 +21,8 @@ export interface AccountPickerProps {
   placeholder?: string;
   /** What the picker filters by, for screen readers ("Owner"). */
   label?: string;
+  /** False when `accounts` is cut short; the list then says a key can be pasted. */
+  complete?: boolean;
   className?: string;
 }
 
@@ -35,17 +38,19 @@ function AccountOption({
   forceMount?: boolean;
 }) {
   const profile = useProfile(pubkey);
+  // A NIP-05 address finds someone only once it checks out.
+  const verified = useNip05(pubkey, profile.nip05) === 'verified' && profile.nip05;
   return (
     <CommandItem
       value={pubkey}
-      keywords={[profile.name, profile.nip05 ? displayNip05(profile.nip05) : '', profile.npub]}
+      keywords={[profile.name, verified ? displayNip05(verified) : '', profile.npub]}
       onSelect={onSelect}
       forceMount={forceMount}
     >
       <UserAvatar pubkey={pubkey} size="sm" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{profile.name}</span>
-        {profile.nip05 && <span className="truncate text-xs text-muted-foreground">{displayNip05(profile.nip05)}</span>}
+        {verified && <Nip05Badge pubkey={pubkey} nip05={verified} showAddress />}
       </span>
       {selected && <CheckIcon aria-hidden />}
     </CommandItem>
@@ -58,6 +63,7 @@ export function AccountPicker({
   onChange,
   placeholder = 'Anyone',
   label = 'Owner',
+  complete = true,
   className,
 }: AccountPickerProps) {
   const [open, setOpen] = useState(false);
@@ -113,6 +119,11 @@ export function AccountPicker({
                 ))}
               </CommandGroup>
             </CommandList>
+            {!complete && (
+              <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+                Showing the first {accounts.length} accounts. Paste an npub or hex key to pick someone else.
+              </p>
+            )}
           </Command>
         </PopoverContent>
       </Popover>

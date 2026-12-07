@@ -31,8 +31,10 @@ export function PrintersPage() {
 
   const toggle = async (pubkey: string, printer: string, granted: boolean) => {
     await grant.mutateAsync({ printer, pubkey, granted });
-    // Your own grants change what you can print to.
-    if (pubkey === server.user) await server.refresh();
+    // Your own grants change what you can print to. The grant is saved by now,
+    // so a failed reload must not report it as failed.
+    if (pubkey === server.user)
+      void server.refresh().catch((e: unknown) => console.warn('Could not reload the printer list', e));
   };
 
   return (

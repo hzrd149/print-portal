@@ -1,7 +1,7 @@
 // Add someone to the allowlist: find them (key, NIP-05 or a name among the
 // owner's follows), then choose their quota, printers and whether they start
 // enabled.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftIcon, AtSignIcon, KeyRoundIcon, Loader2Icon, SearchIcon, UserPlusIcon } from 'lucide-react';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { UserName } from '@/components/nostr/UserName';
@@ -19,7 +19,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { displayNip05, useProfile } from '@/hooks/useProfile';
+import { Nip05Badge } from '@/components/nostr/Nip05Badge';
+import { useNip05, useProfile } from '@/hooks/useProfile';
 import { describeProblem } from '@/lib/errors';
 import { parseAccountInput, resolveNip05 } from './account-input';
 import { toastProblem } from './notify';
@@ -47,6 +48,8 @@ export interface AddAccountDialogProps {
 }
 
 const DEFAULT_DAILY_JOBS = 10;
+/** How long a NIP-05 lookup may take, in milliseconds. */
+const LOOKUP_TIMEOUT = 10_000;
 
 function PersonItem({
   pubkey,
@@ -60,14 +63,19 @@ function PersonItem({
   hint?: string;
 }) {
   const profile = useProfile(pubkey);
+  const verified = useNip05(pubkey, profile.nip05) === 'verified';
   return (
     <CommandItem value={`person:${pubkey}`} onSelect={onSelect} disabled={existing}>
       <UserAvatar pubkey={pubkey} size="sm" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{profile.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {hint ?? (profile.nip05 ? displayNip05(profile.nip05) : profile.npub.slice(0, 20) + '…')}
-        </span>
+        {hint ? (
+          <span className="truncate text-xs text-muted-foreground">{hint}</span>
+        ) : verified ? (
+          <Nip05Badge pubkey={pubkey} nip05={profile.nip05} showAddress />
+        ) : (
+          <span className="truncate text-xs text-muted-foreground">{profile.npub.slice(0, 20)}…</span>
+        )}
       </span>
       {existing && <span className="text-xs text-muted-foreground">Already added</span>}
     </CommandItem>
@@ -92,16 +100,36 @@ function FindPerson({
   const searchText =
     input.kind === 'search' ? input.query : input.kind === 'nip05' && !query.includes('@') ? query : '';
   const matches = input.kind === 'empty' || searchText ? directory.search(searchText) : [];
+  // The running NIP-05 lookup and the address it is for; a changed query or a
+  // closed dialog aborts it, and a late answer for another address is ignored.
+  const pending = useRef<{ address: string; controller: AbortController }>(undefined);
+
+  const abortLookup = () => {
+    pending.current?.controller.abort();
+    pending.current = undefined;
+  };
+  useEffect(() => abortLookup, []);
 
   const resolve = async (address: { name: string; domain: string; address: string }) => {
+    abortLookup();
+    const controller = new AbortController();
+    pending.current = { address: address.address, controller };
     setLookup({ address: address.address, busy: true });
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(LOOKUP_TIMEOUT)]);
+    // Any edit of the query aborts the lookup, so only the current address's answer counts.
+    const stale = () => controller.signal.aborted || pending.current?.address !== address.address;
     try {
-      const pubkey = await resolveNip05(address, fetcher);
+      const pubkey = await resolveNip05(address, fetcher, signal);
+      if (stale()) return;
       if (existing.has(pubkey)) throw Error(`${address.address} already has an account`);
       setLookup(undefined);
       onPick(pubkey);
     } catch (e) {
-      setLookup({ address: address.address, busy: false, error: describeProblem(e).detail });
+      if (stale()) return;
+      const error = signal.aborted ? `${address.domain} took too long to answer` : describeProblem(e).detail;
+      setLookup({ address: address.address, busy: false, error });
+    } finally {
+      if (pending.current?.controller === controller) pending.current = undefined;
     }
   };
 
@@ -111,6 +139,7 @@ function FindPerson({
         placeholder="Name, NIP-05, npub or hex key"
         value={query}
         onValueChange={(v) => {
+          abortLookup();
           setQuery(v);
           setLookup(undefined);
         }}
@@ -294,6 +323,12 @@ export function AddAccountDialog({
   fetcher,
 }: AddAccountDialogProps) {
   const [picked, setPicked] = useState<string>();
+  // Closed from outside (or here), the next opening starts with the search again.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) setPicked(undefined);
+  }
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) setPicked(undefined);

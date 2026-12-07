@@ -1,6 +1,6 @@
 // Who may print where: accounts as rows, queues as switches. A switch flips at
 // once and rolls back if the server refuses.
-import { useState, type CSSProperties } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import { CrownIcon, LockIcon, ShieldIcon } from 'lucide-react';
 import { UserChip } from '@/components/nostr/UserChip';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +20,8 @@ export interface GrantMatrixProps {
   /** Grant or revoke; resolve once the change is saved and the rows reloaded. */
   onToggle(pubkey: string, printer: string, granted: boolean): Promise<unknown>;
 }
+
+const LOCKED_REASON = "Only the server owner changes the owner's printers";
 
 const cellKey = (pubkey: string, printer: string) => `${pubkey}\n${printer}`;
 
@@ -131,6 +133,7 @@ function GrantSwitch({
   onChange(granted: boolean): void;
 }) {
   const { name } = useProfile(pubkey);
+  const reasonId = useId();
   const control = (
     <Switch
       checked={checked}
@@ -138,6 +141,7 @@ function GrantSwitch({
       onCheckedChange={(next) => onChange(next)}
       aria-label={`${name} may print on ${queue}`}
       aria-busy={busy || undefined}
+      aria-describedby={editable ? undefined : reasonId}
     />
   );
   if (editable) return control;
@@ -146,8 +150,11 @@ function GrantSwitch({
       <TooltipTrigger render={<span className="inline-flex items-center gap-1" />}>
         {control}
         <LockIcon className="size-3 text-muted-foreground" aria-hidden />
+        <span id={reasonId} className="sr-only">
+          {LOCKED_REASON}
+        </span>
       </TooltipTrigger>
-      <TooltipContent>Only the server owner changes the owner's printers</TooltipContent>
+      <TooltipContent>{LOCKED_REASON}</TooltipContent>
     </Tooltip>
   );
 }

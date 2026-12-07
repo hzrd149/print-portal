@@ -4,6 +4,8 @@ import { EyeOffIcon, FilterXIcon, Loader2Icon, RotateCwIcon, ScrollTextIcon } fr
 import { EmptyState } from '@/components/app/EmptyState';
 import { Page, PageHeader } from '@/components/app/PageHeader';
 import { AccountPicker } from '@/components/admin/AccountPicker';
+import { keyParam, targetParam } from '@/components/admin/params';
+import { useAccountKeys } from '@/components/admin/useAccountKeys';
 import { AuditSentence } from '@/components/admin/AuditSentence';
 import { AUDIT_ACTIONS, describeAudit } from '@/components/admin/audit';
 import { QueryProblem } from '@/components/admin/common';
@@ -14,9 +16,9 @@ import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useServer } from '@/hooks/useServers';
-import { toolKey, useTool } from '@/hooks/useTool';
+import { toolKey } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
-import type { AuditEntry, PrinterAccess, PrinterStats } from '../../../../napplet/src/protocol';
+import type { AuditEntry } from '../../../../napplet/src/protocol';
 
 /** "Today", "Yesterday" or a date, for grouping rows. */
 function dayHeading(ms: number, now = new Date()) {
@@ -35,8 +37,8 @@ function dayHeading(ms: number, now = new Date()) {
 
 export function AuditPage() {
   const [params, setParams] = useSearchParams();
-  const actor = params.get('actor') ?? undefined;
-  const target = params.get('target') ?? undefined;
+  const actor = keyParam(params.get('actor'));
+  const target = targetParam(params.get('target'));
   const action = params.get('action') ?? undefined;
   const server = useServer();
   const client = server.client;
@@ -53,8 +55,7 @@ export function AuditPage() {
     },
     getNextPageParam: (last, pages) => (last.length >= PAGE_SIZE ? pages.length * PAGE_SIZE : undefined),
   });
-  const access = useTool<{ printers: PrinterStats[]; users: PrinterAccess[] }>('admin_printers_list', { offset: 0 });
-  const accounts = access.data?.users.map((u) => u.pubkey) ?? [];
+  const accounts = useAccountKeys();
 
   const update = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
@@ -98,7 +99,8 @@ export function AuditPage() {
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" role="group" aria-label="Filters">
         <AccountPicker
-          accounts={accounts}
+          accounts={accounts.keys}
+          complete={accounts.complete}
           value={actor}
           onChange={(pubkey) => update({ actor: pubkey })}
           label="Changed by"
@@ -106,7 +108,8 @@ export function AuditPage() {
           className="sm:w-56"
         />
         <AccountPicker
-          accounts={accounts}
+          accounts={accounts.keys}
+          complete={accounts.complete}
           value={target && /^[0-9a-f]{64}$/.test(target) ? target : undefined}
           onChange={(pubkey) => update({ target: pubkey })}
           label="Affected account"

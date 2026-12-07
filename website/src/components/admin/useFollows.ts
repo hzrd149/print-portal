@@ -2,6 +2,7 @@
 // event store holds, for searching people by name. Profiles of follows are
 // only requested while `active` (the add-account palette is open).
 import { useEffect } from 'react';
+import { npubEncode } from 'nostr-tools/nip19';
 import { merge } from 'rxjs';
 import { getProfileContent } from 'applesauce-core/helpers';
 import type { EventStore } from 'applesauce-core';
@@ -17,7 +18,7 @@ export const MAX_FOLLOW_PROFILES = 1000;
 export interface FollowEntry {
   pubkey: string;
   name: string;
-  nip05?: string;
+  npub: string;
 }
 
 export function useFollows(owner: string | undefined, active: boolean) {
@@ -45,22 +46,22 @@ export function useFollows(owner: string | undefined, active: boolean) {
   const named = new Map<string, FollowEntry>();
   for (const event of profiles ?? []) {
     const content = getProfileContent(event) as Record<string, unknown> | undefined;
-    const name = profileName(content);
+    // NIP-05 is only a claim until checked, so it neither names nor finds anyone here.
+    const name = profileName(content && { ...content, nip05: undefined });
     if (!name) continue;
-    const nip05 = typeof content?.nip05 === 'string' ? content.nip05 : undefined;
-    named.set(event.pubkey, { pubkey: event.pubkey, name, nip05 });
+    named.set(event.pubkey, { pubkey: event.pubkey, name, npub: npubEncode(event.pubkey) });
   }
 
   return {
     /** Whether the contact list has loaded (it may never, for a new key). */
     loaded: contacts !== undefined,
     follows,
-    /** Follows whose name or NIP-05 matches `query`, named ones first, at most `limit`. */
+    /** Follows whose name or key (npub or hex) matches `query`, at most `limit`. */
     search(query: string, limit = 30): FollowEntry[] {
       const out: FollowEntry[] = [];
       for (const entry of named.values()) {
         if (out.length >= limit) break;
-        if (!query || matchesQuery(query, entry.name, entry.nip05)) out.push(entry);
+        if (!query || matchesQuery(query, entry.name, entry.npub, entry.pubkey)) out.push(entry);
       }
       return out;
     },

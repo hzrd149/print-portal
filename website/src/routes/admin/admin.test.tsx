@@ -91,7 +91,21 @@ describe('Printers page', () => {
     const ownerOffice = await screen.findByRole('switch', { name: 'Olivia may print on office' });
     expect(locked(ownerOffice)).toBe(true);
     expect(locked(screen.getByRole('switch', { name: 'Olivia may print on lab' }))).toBe(true);
-    expect(screen.getByText(/Only the server owner changes the owner's printers/)).toBeInTheDocument();
+    // The reason reaches screen readers, not only the tooltip.
+    expect(ownerOffice).toHaveAccessibleDescription("Only the server owner changes the owner's printers");
+  });
+
+  it('does not report a saved grant on yourself as failed when the reload fails', async () => {
+    const user = userEvent.setup();
+    const { server } = setup('/app/admin/printers', ownerKey, [profile(ownerKey, 'Olivia')]);
+    const mine = await screen.findByRole('switch', { name: 'Olivia may print on lab' });
+    const before = screen.queryAllByText(/Could not grant/).length;
+    server.failNext.set('printers_list', 'relay connection lost');
+    await user.click(mine);
+    await waitFor(() => expect(server.accounts.find((a) => a.pubkey === owner)?.printers).toBe('office,lab'));
+    await waitFor(() => expect(server.callsTo('printers_list').length).toBeGreaterThan(1));
+    // Toasts from earlier tests may linger; no new one may appear.
+    expect(screen.queryAllByText(/Could not grant/)).toHaveLength(before);
   });
 
   it('shares the server as a web link, a Kehto Paja link and an nprofile', async () => {
@@ -113,6 +127,7 @@ describe('Accounts page', () => {
 
     const ownerEnabled = await screen.findByRole('switch', { name: 'Olivia is enabled' });
     expect(locked(ownerEnabled)).toBe(true);
+    expect(ownerEnabled).toHaveAccessibleDescription(/owner/i);
     expect(locked(screen.getByRole('switch', { name: 'Olivia is an admin' }))).toBe(true);
     expect(locked(screen.getByRole('switch', { name: 'Bob is an admin' }))).toBe(false);
 

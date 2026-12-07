@@ -11,8 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useTool, useToolMutation } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
 import { ConfirmDialog, CopyField, JobStatusBadge, QueryProblem } from './common';
-import { fullTime, jobTimeline, shortId, statusInfo, timeAgo, type StepState } from './format';
+import { fullTime, jobTimeline, shortId, timeAgo, type StepState } from './format';
 import { jobOptionRows, type AdminJob as Job } from './jobs';
+import { canCancel } from '@/components/jobs/job-model';
 
 const STEP_ICON: Record<StepState, typeof CheckIcon> = {
   done: CheckIcon,
@@ -83,7 +84,6 @@ export function JobDetailSheet({ id, onClose }: { id: string | undefined; onClos
   const [confirming, setConfirming] = useState(false);
   const data = job.data;
   const options = data ? jobOptionRows(data.options) : [];
-  const active = data ? statusInfo(data.status).active : false;
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
@@ -174,7 +174,7 @@ export function JobDetailSheet({ id, onClose }: { id: string | undefined; onClos
             <RotateCwIcon className={cn(job.isFetching && 'animate-spin')} />
             Check again
           </Button>
-          {data && active && (
+          {data && canCancel(data) && (
             <Button variant="destructive" onClick={() => setConfirming(true)} className="ml-auto">
               <BanIcon />
               Cancel job

@@ -33,6 +33,17 @@ export function shortNpub(pubkey: string) {
 
 const safeUrl = (url: string | undefined) => (url && /^https:\/\//i.test(url) ? url : undefined);
 
+/**
+ * A claimed NIP-05 address from untrusted metadata, with control and format
+ * characters (Cc, Cf) and spaces stripped, or undefined when it is not an
+ * address. It is still only a claim: show it through `useNip05`.
+ */
+export function cleanNip05(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const clean = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, '').toLowerCase();
+  return clean.length <= 320 && parseNip05(clean) ? clean : undefined;
+}
+
 export function useProfile(pubkey: string): ProfileInfo {
   // The provider holds the app's EventStore, which casts accept; the hook types it as the narrower interface.
   const eventStore = useEventStore() as unknown as CastRefEventStore;
@@ -49,7 +60,7 @@ export function useProfile(pubkey: string): ProfileInfo {
     name: name || shortNpub(pubkey),
     named: !!name,
     picture: safeUrl(profile?.picture),
-    nip05: profile?.dnsIdentity || undefined,
+    nip05: cleanNip05(profile?.dnsIdentity),
     about: profile?.about,
     loaded: !!profile,
   };

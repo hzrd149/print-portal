@@ -58,7 +58,7 @@ export interface UseToolMutationOptions<T, A extends ToolArgs> extends Omit<
 > {
   /** A saved server's pubkey; defaults to the active server. */
   server?: string;
-  /** Tool names whose cached results to refetch after success, e.g. ['jobs_list']. */
+  /** Tool names whose cached results to refetch once it settles (success or error), e.g. ['jobs_list']. */
   invalidates?: string[];
 }
 
@@ -67,7 +67,7 @@ export function useToolMutation<T, A extends ToolArgs = ToolArgs>(
   name: string,
   options: UseToolMutationOptions<T, A> = {},
 ) {
-  const { server, invalidates = [], onSuccess, ...rest } = options;
+  const { server, invalidates = [], onSettled, ...rest } = options;
   const queryClient = useQueryClient();
   const active = useServer();
   const other = useServerConnection(server);
@@ -78,13 +78,15 @@ export function useToolMutation<T, A extends ToolArgs = ToolArgs>(
       if (!target.client) throw Error('Not signed in to this server');
       return target.client.call<T>(name, args);
     },
-    onSuccess: async (...params) => {
+    // After an error too: a timed-out call may still have changed the server,
+    // so optimistic switches resync with what it really holds.
+    onSettled: async (...params) => {
       await Promise.all(
         invalidates.map((tool) =>
           queryClient.invalidateQueries({ queryKey: toolKey(target.server?.pubkey, target.user, tool) }),
         ),
       );
-      await onSuccess?.(...params);
+      await onSettled?.(...params);
     },
   });
 }

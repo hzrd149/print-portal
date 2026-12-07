@@ -12,9 +12,12 @@ import { JOB_STATUSES, fullTime, shortId, statusInfo, timeAgo } from '@/componen
 import { JobDetailSheet } from '@/components/admin/JobDetailSheet';
 import type { AdminJob as Job } from '@/components/admin/jobs';
 import { toastProblem } from '@/components/admin/notify';
+import { keyParam, pageOffset } from '@/components/admin/params';
+import { useAccountKeys } from '@/components/admin/useAccountKeys';
 import { UserChip } from '@/components/nostr/UserChip';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useProfile } from '@/hooks/useProfile';
 import { useServer } from '@/hooks/useServers';
 import { toolKey, useTool } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
@@ -24,11 +27,11 @@ type PrintersPage = { printers: PrinterStats[]; users: PrinterAccess[] };
 
 export function AdminJobsPage() {
   const [params, setParams] = useSearchParams();
-  const owner = params.get('owner') ?? undefined;
+  const owner = keyParam(params.get('owner'));
   const printer = params.get('printer') ?? undefined;
   const status = params.get('status') ?? undefined;
   const selected = params.get('job') ?? undefined;
-  const offset = Math.max(0, Number(params.get('offset')) || 0);
+  const offset = pageOffset(params.get('offset'));
 
   const server = useServer();
   const queryClient = useQueryClient();
@@ -73,7 +76,7 @@ export function AdminJobsPage() {
   const jobs = list.data?.jobs;
   const filtered = !!(owner || printer || status);
   const queues = access.data?.printers.map((p) => p.name) ?? server.printers?.printers ?? [];
-  const accounts = access.data?.users.map((u) => u.pubkey) ?? [];
+  const accounts = useAccountKeys();
 
   return (
     <Page>
@@ -90,7 +93,8 @@ export function AdminJobsPage() {
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" role="group" aria-label="Filters">
         <AccountPicker
-          accounts={accounts}
+          accounts={accounts.keys}
+          complete={accounts.complete}
           value={owner}
           onChange={(pubkey) => update({ owner: pubkey })}
           placeholder="Anyone"
@@ -181,12 +185,13 @@ export function AdminJobsPage() {
 
 function JobRow({ job, onOpen }: { job: Job; onOpen(): void }) {
   const settings = jobOptionsText(job);
+  const { name } = useProfile(job.owner);
   return (
     <button
       type="button"
       onClick={onOpen}
       className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none md:grid-cols-[minmax(0,14rem)_8rem_minmax(0,1fr)_7rem_auto]"
-      aria-label={`Job ${shortId(job.id)}, ${statusInfo(job.status).label}, on ${job.printer}`}
+      aria-label={`${name}'s job ${shortId(job.id)} on ${job.printer}, ${statusInfo(job.status).label}, ${timeAgo(job.created)}`}
     >
       <UserChip pubkey={job.owner} />
       <span className="flex items-center justify-end gap-2 md:order-last">

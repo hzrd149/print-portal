@@ -1,6 +1,6 @@
 // One allowlisted account: profile, role, quota and printers, with switches
 // for enabled and admin that flip at once and roll back on refusal.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { CrownIcon, LockIcon, PrinterIcon, Settings2Icon, ShieldIcon } from 'lucide-react';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { UserName } from '@/components/nostr/UserName';
@@ -36,6 +36,7 @@ function FlagSwitch({
   onChange(next: boolean): Promise<unknown>;
 }) {
   const [pending, setPending] = useState<boolean>();
+  const reasonId = useId();
   const flip = async (next: boolean) => {
     setPending(next);
     try {
@@ -53,6 +54,7 @@ function FlagSwitch({
       onCheckedChange={(next) => void flip(next)}
       aria-label={label}
       aria-busy={pending !== undefined || undefined}
+      aria-describedby={locked ? reasonId : undefined}
     />
   );
   if (!locked) return control;
@@ -61,6 +63,9 @@ function FlagSwitch({
       <TooltipTrigger render={<span className="inline-flex items-center gap-1" />}>
         {control}
         <LockIcon className="size-3 text-muted-foreground" aria-hidden />
+        <span id={reasonId} className="sr-only">
+          {OWNER_LOCK}
+        </span>
       </TooltipTrigger>
       <TooltipContent>{OWNER_LOCK}</TooltipContent>
     </Tooltip>
