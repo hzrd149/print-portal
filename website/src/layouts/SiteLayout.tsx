@@ -150,6 +150,7 @@ const FOOTER_COLUMNS: { title: string; links: { label: string; to?: string; href
     links: [
       { label: 'Napplet in Kehto Paja', href: NAPPLET_URL },
       { label: 'VR station', to: VR_PATH },
+      { label: 'Build your own', to: '/#build' },
       { label: 'Protocol spec', href: SPEC_URL },
     ],
   },

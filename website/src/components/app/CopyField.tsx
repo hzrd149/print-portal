@@ -1,22 +1,17 @@
 // A read-only value (a key, an id, a link) with a copy button.
 import { useState } from 'react';
 import { CheckIcon, CopyIcon } from 'lucide-react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { copyText } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
 
 /** A read-only value with a copy button. */
 export function CopyField({ label, value, className }: { label: string; value: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      toast.success(`${label} copied`);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error('The browser blocked the clipboard', { description: 'Select the text and copy it by hand.' });
-    }
+    if (!(await copyText(value, label))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>

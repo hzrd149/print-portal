@@ -7,9 +7,11 @@ import {
   RotateCwIcon,
   Share2Icon,
   Trash2Icon,
+  WandSparklesIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { BuildClientDialog } from '@/components/build/BuildClientDialog';
 import { ServerStatusBadge } from '@/components/servers/ServerStatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,6 +40,7 @@ export function ServerCard({ handle, server, active }: { handle: ServerHandle; s
   const { setActive } = useServerList();
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [building, setBuilding] = useState(false);
   const nprofile = serverNprofile(server);
   const connected = status !== 'idle';
   const role = isOwner ? 'Owner' : isAdmin ? 'Admin' : account ? 'Member' : undefined;
@@ -78,6 +81,10 @@ export function ServerCard({ handle, server, active }: { handle: ServerHandle; s
               <DropdownMenuItem onClick={() => void copy(connectLink(server), 'Share link')}>
                 <Share2Icon />
                 Copy share link
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setBuilding(true)}>
+                <WandSparklesIcon />
+                Build your own client
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>
@@ -125,6 +132,12 @@ export function ServerCard({ handle, server, active }: { handle: ServerHandle; s
       </CardContent>
       <RenameServerDialog server={server} open={renaming} onOpenChange={setRenaming} />
       <RemoveServerDialog server={server} open={removing} onOpenChange={setRemoving} />
+      <BuildClientDialog
+        open={building}
+        onOpenChange={setBuilding}
+        nprofile={nprofile}
+        serverName={serverLabel(server)}
+      />
     </Card>
   );
 }
