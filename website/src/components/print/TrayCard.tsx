@@ -117,12 +117,32 @@ export function TrayCard({ item, problem, onPreview, onSettings, onRemove, onRet
           </div>
         </div>
 
-        <div aria-live="polite" className="text-xs">
+        <div className="text-xs">
           <Status item={item} problem={problem} onRetry={onRetry} />
         </div>
+        {/* Only status changes are announced; progress lives in the progressbar. */}
+        <span role="status" className="sr-only">
+          {announcement(item)}
+        </span>
       </div>
     </li>
   );
+}
+
+/** What a screen reader hears when the document's status changes. */
+function announcement({ doc, status, problem }: TrayItem) {
+  switch (status) {
+    case 'queued':
+      return `${doc.name} is waiting to send`;
+    case 'sending':
+      return `Sending ${doc.name}`;
+    case 'done':
+      return `${doc.name} was sent`;
+    case 'failed':
+      return `${doc.name} was not sent: ${problem?.title ?? 'something went wrong'}`;
+    default:
+      return '';
+  }
 }
 
 function Status({ item, problem, onRetry }: { item: TrayItem; problem: string; onRetry(): void }) {
