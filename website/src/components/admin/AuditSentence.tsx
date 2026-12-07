@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { useProfile } from '@/hooks/useProfile';
 import type { AuditToken } from './audit';
-import { shortId } from './format';
+import { shortJobId } from '@/components/jobs/job-model';
 
 function Person({ pubkey, possessive }: { pubkey: string; possessive?: boolean }) {
   const profile = useProfile(pubkey);
@@ -29,7 +29,7 @@ export function AuditSentence({ tokens }: { tokens: AuditToken[] }) {
               className="rounded bg-muted px-1 font-mono text-xs text-foreground underline-offset-2 hover:underline"
               title={token.id}
             >
-              {shortId(token.id)}
+              {shortJobId(token.id)}
             </Link>
           )}
         </Fragment>

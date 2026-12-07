@@ -16,7 +16,7 @@ import { CHUNK_BYTES, type Job } from '../../../../napplet/src/protocol';
 import type { Problem } from '@/lib/errors';
 import type { Library } from '@/lib/library';
 import { mergeOptions } from './options';
-import { errorText } from '@print-portal/client/jobs';
+import { errorText, jobOptions } from '@print-portal/client/jobs';
 import { describeSendProblem, uploadLimit, uploadLost } from './problems';
 import { TaskQueue } from './queue';
 
@@ -102,16 +102,6 @@ export interface TrayOptions {
   release?(id: string): void;
   /** How long to wait after `Upload limit reached`, in milliseconds. */
   limitWait?: number;
-}
-
-/** The job's stored settings, or {} when they do not parse. */
-function jobOptions(job: Job): PrintOptions {
-  try {
-    const parsed: unknown = JSON.parse(job.options || '{}');
-    return parsed && typeof parsed === 'object' ? (parsed as PrintOptions) : {};
-  } catch {
-    return {};
-  }
 }
 
 function sameOptions(a: PrintOptions, b: PrintOptions) {

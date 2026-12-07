@@ -11,7 +11,7 @@ import { AUDIT_ACTIONS, describeAudit } from '@/components/admin/audit';
 import { QueryProblem } from '@/components/admin/common';
 import { PAGE_SIZE } from '@/components/admin/policy';
 import { FilterSelect } from '@/components/admin/FilterSelect';
-import { fullTime, timeAgo } from '@/components/admin/format';
+import { formatWhen } from '@/components/jobs/job-model';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -177,10 +177,9 @@ export function AuditPage() {
                 </p>
                 <time
                   dateTime={new Date(entry.created).toISOString()}
-                  title={fullTime(entry.created)}
                   className="shrink-0 pt-0.5 text-xs text-muted-foreground"
                 >
-                  {timeAgo(entry.created)}
+                  {formatWhen(entry.created)}
                 </time>
               </li>
             ))}

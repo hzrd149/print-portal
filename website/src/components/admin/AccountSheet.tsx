@@ -11,7 +11,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useProfile } from '@/hooks/useProfile';
 import { useTool } from '@/hooks/useTool';
 import type { Account } from '../../../../napplet/src/protocol';
-import { ConfirmDialog, CopyField } from './common';
+import { ConfirmDialog } from '@/components/app/ConfirmDialog';
+import { CopyField } from '@/components/app/CopyField';
 import { toastProblem } from './notify';
 import { accountProtections, without } from './policy';
 import { grantsOf, plural } from './format';

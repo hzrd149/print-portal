@@ -1,11 +1,11 @@
 // Pure helpers for the jobs views: status groups and labels, merging jobs from
 // several servers with the local library's names, filters kept in the URL, and
 // the status timeline. No React here, so the tests and the watcher share them.
-import { isTerminal, jobOptionsText } from '@print-portal/client/jobs';
+import { isTerminal, jobOptionRows, jobOptionsText } from '@print-portal/client/jobs';
 import type { JobRecord } from '@/lib/library';
 import { TERMINAL_JOB_STATUSES, type Job } from '../../../../napplet/src/protocol';
 
-export { isTerminal, jobOptionsText };
+export { isTerminal, jobOptionRows, jobOptionsText };
 
 /** How the jobs list groups statuses in its filter. */
 export type StatusGroup = 'active' | 'done' | 'failed' | 'cancelled';
@@ -26,6 +26,13 @@ export function statusGroup(status: string): StatusGroup {
 
 export type StatusTone = 'success' | 'warning' | 'info' | 'destructive' | 'secondary';
 
+export interface StatusInfo {
+  label: string;
+  tone: StatusTone;
+  /** Still changing (not terminal): queued, printing, cancelling and so on. */
+  active: boolean;
+}
+
 const STATUS: Record<string, { label: string; tone: StatusTone }> = {
   unknown: { label: 'Unconfirmed', tone: 'warning' },
   accepted: { label: 'Sent to printer', tone: 'info' },
@@ -40,9 +47,23 @@ const STATUS: Record<string, { label: string; tone: StatusTone }> = {
   rejected: { label: 'Rejected', tone: 'destructive' },
 };
 
-/** A friendly label and badge tone for a job status (unknown statuses pass through). */
-export function statusInfo(status: string): { label: string; tone: StatusTone } {
-  return STATUS[status] ?? { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'secondary' };
+/** A bar or dot color for each status tone, for charts and breakdowns. */
+export const TONE_BAR: Record<StatusTone, string> = {
+  success: 'bg-success',
+  info: 'bg-cyan',
+  warning: 'bg-warning',
+  destructive: 'bg-destructive',
+  secondary: 'bg-muted-foreground/50',
+};
+
+/** Every status the server reports, in the order a job moves through them. */
+export const JOB_STATUSES = Object.keys(STATUS);
+
+/** A friendly label and badge tone for a job status (statuses this app does not know pass through, as not active). */
+export function statusInfo(status: string): StatusInfo {
+  const known = STATUS[status];
+  if (!known) return { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'secondary', active: false };
+  return { ...known, active: !TERMINAL_JOB_STATUSES.includes(status) };
 }
 
 /** Whether a job can still be cancelled by its owner. */
@@ -71,7 +92,11 @@ export interface JobRow {
   optionsText: string;
 }
 
-export const fallbackName = (id: string) => `Job ${id.replace(/-/g, '').slice(0, 8)}`;
+/** The first 8 characters of a job id, the way people quote it. */
+export const shortJobId = (id: string) => id.replace(/-/g, '').slice(0, 8);
+
+/** "Job abcd1234", for a job whose filename this browser does not know. */
+export const fallbackName = (id: string) => `Job ${shortJobId(id)}`;
 
 export interface ServerJobs {
   server: string;
@@ -298,19 +323,6 @@ export function finishedMessage(name: string, job: Job): { title: string; body: 
     default:
       return { title: `${name} failed`, body: reason || `Something went wrong on ${job.printer}.`, tone };
   }
-}
-
-/** Human-friendly byte sizes: 512 B, 1.2 MB. */
-export function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KB', 'MB', 'GB'];
-  let n = bytes / 1024;
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
 }
 
 /** A compact local time: "Today, 14:05", "Dec 3, 14:05" this year, else "Dec 3, 2025". */

@@ -2,7 +2,8 @@ import { ChevronRightIcon } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatOf } from '../../../../napplet/src/formats';
 import { cn } from '@/lib/utils';
-import { formatBytes, formatWhen, statusGroup, type JobRow } from './job-model';
+import { formatBytes } from '@/lib/format';
+import { formatWhen, statusGroup, type JobRow } from './job-model';
 import { FormatIcon, JobStatusBadge } from './JobStatusBadge';
 
 export interface JobListProps {

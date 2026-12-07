@@ -14,7 +14,8 @@ import {
 import { LinkButton } from '@/components/app/LinkButton';
 import { Page, PageHeader } from '@/components/app/PageHeader';
 import { QueryProblem, Stat } from '@/components/admin/common';
-import { JOB_STATUSES, plural, statusInfo } from '@/components/admin/format';
+import { plural } from '@/components/admin/format';
+import { JOB_STATUSES, statusInfo, TONE_BAR } from '@/components/jobs/job-model';
 import { UserChip } from '@/components/nostr/UserChip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -241,15 +242,6 @@ function QueueCard({ queue }: { queue: PrinterStats }) {
     </Card>
   );
 }
-
-const TONE_BAR: Record<string, string> = {
-  success: 'bg-success',
-  info: 'bg-cyan',
-  warning: 'bg-yellow',
-  destructive: 'bg-destructive',
-  secondary: 'bg-muted-foreground/50',
-  outline: 'bg-key/60',
-};
 
 function StatusBreakdown({ byStatus }: { byStatus: Record<string, number> }) {
   const entries = Object.entries(byStatus)

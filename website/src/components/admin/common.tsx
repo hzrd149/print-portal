@@ -1,44 +1,11 @@
 // Small building blocks shared by the admin pages.
-import { useState, type ReactNode } from 'react';
-import {
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CircleAlertIcon,
-  CopyIcon,
-  Loader2Icon,
-  RotateCwIcon,
-} from 'lucide-react';
-import { toast } from 'sonner';
+import type { ReactNode } from 'react';
+import { ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, Loader2Icon, RotateCwIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { describeProblem } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import { statusInfo } from './format';
-import { toastProblem } from './notify';
 import { PAGE_SIZE } from './policy';
-
-export function JobStatusBadge({ status, className }: { status: string; className?: string }) {
-  const info = statusInfo(status);
-  return (
-    <Badge variant={info.tone} className={className} title={status}>
-      {info.active && status !== 'unknown' && (
-        <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden />
-      )}
-      {info.label}
-    </Badge>
-  );
-}
 
 /** A failed tool call in kind words, with a retry. */
 export function QueryProblem({
@@ -112,91 +79,6 @@ export function Pager({
         </Button>
       </div>
     </nav>
-  );
-}
-
-export interface ConfirmDialogProps {
-  open: boolean;
-  onOpenChange(open: boolean): void;
-  title: string;
-  children?: ReactNode;
-  confirm: string;
-  cancel?: string;
-  destructive?: boolean;
-  /** Resolve to close; reject to keep the dialog open (the caller reports the error). */
-  onConfirm(): Promise<unknown> | void;
-}
-
-/** "Are you sure?" with a busy state while the action runs. */
-export function ConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  children,
-  confirm,
-  cancel = 'Keep it',
-  destructive,
-  onConfirm,
-}: ConfirmDialogProps) {
-  const [busy, setBusy] = useState(false);
-  const run = async () => {
-    setBusy(true);
-    try {
-      await onConfirm();
-      onOpenChange(false);
-    } catch (e) {
-      toastProblem(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {children && <DialogDescription render={<div />}>{children}</DialogDescription>}
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" disabled={busy} />}>{cancel}</DialogClose>
-          <Button variant={destructive ? 'destructive' : 'default'} onClick={() => void run()} disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {confirm}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** A read-only value with a copy button. */
-export function CopyField({ label, value, className }: { label: string; value: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      toast.success(`${label} copied`);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error('The browser blocked the clipboard', { description: 'Select the text and copy it by hand.' });
-    }
-  };
-  return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <code
-          className="min-w-0 flex-1 truncate rounded-lg bg-muted px-2.5 py-1.5 font-mono text-xs select-all"
-          title={value}
-        >
-          {value}
-        </code>
-        <Button size="icon-sm" variant="outline" onClick={() => void copy()} aria-label={`Copy ${label.toLowerCase()}`}>
-          {copied ? <CheckIcon /> : <CopyIcon />}
-        </Button>
-      </div>
-    </div>
   );
 }
 

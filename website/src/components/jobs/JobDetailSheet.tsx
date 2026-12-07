@@ -1,21 +1,13 @@
 // One job in a side sheet (a bottom sheet on phones): its progress, the
 // reason, its settings, and cancel / print again / forget.
 import { useQueryClient } from '@tanstack/react-query';
-import { BanIcon, CopyIcon, Loader2Icon, PrinterIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { BanIcon, PrinterIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react';
+import { useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/app/ConfirmDialog';
 import { LinkButton } from '@/components/app/LinkButton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,22 +16,14 @@ import { useJobRecords } from '@/hooks/useLibrary';
 import { useServerConnection } from '@/hooks/useServers';
 import { toolKey, useTool, useToolMutation } from '@/hooks/useTool';
 import { describeProblem } from '@/lib/errors';
+import { formatBytes } from '@/lib/format';
 import { library } from '@/lib/library';
 import { serverLabel } from '@/lib/servers';
 import { formatOf } from '../../../../napplet/src/formats';
 import type { Job } from '../../../../napplet/src/protocol';
-import {
-  canCancel,
-  fallbackName,
-  formatBytes,
-  isTerminal,
-  jobOptionsText,
-  jobRef,
-  parseJobRef,
-  statusInfo,
-} from './job-model';
-import { FormatIcon, JobStatusBadge } from './JobStatusBadge';
-import { JobTimeline } from './JobTimeline';
+import { canCancel, fallbackName, isTerminal, jobRef, parseJobRef, statusInfo } from './job-model';
+import { JobDetailBody } from './JobDetailBody';
+import { FormatIcon } from './JobStatusBadge';
 import { pollInterval, useDocumentVisible } from './useDocumentVisible';
 
 export interface JobDetailSheetProps {
@@ -92,15 +76,7 @@ function JobDetail({ server, id, initial, onClose }: { server: string; id: strin
   const cancel = useToolMutation<Job, { id: string }>('jobs_cancel', {
     server,
     invalidates: ['jobs_list', 'jobs_stats'],
-    onSuccess: (updated) => {
-      qc.setQueryData(toolKey(server, handle.user, 'jobs_get', { id }), updated);
-      setCancelling(false);
-      toast(`${name}: ${statusInfo(updated.status).label.toLowerCase()}`);
-    },
-    onError: (e) => {
-      const p = describeProblem(e);
-      toast.error("Couldn't cancel the job", { description: p.kind === 'unknown' ? p.detail : p.hint });
-    },
+    onSuccess: (updated) => qc.setQueryData(toolKey(server, handle.user, 'jobs_get', { id }), updated),
   });
 
   const name = record?.name || fallbackName(id);
@@ -139,9 +115,6 @@ function JobDetail({ server, id, initial, onClose }: { server: string; id: strin
     );
   }
 
-  const reasonTone = statusInfo(job.status).tone;
-  const options = jobOptionsText(job);
-
   return (
     <>
       <SheetHeader className="flex-row items-center gap-3 pr-12">
@@ -156,51 +129,17 @@ function JobDetail({ server, id, initial, onClose }: { server: string; id: strin
         </div>
       </SheetHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
-        <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-          <JobStatusBadge status={job.status} />
-          {query.isFetching && (
-            <Loader2Icon className="size-3.5 animate-spin text-muted-foreground" aria-label="Checking" />
-          )}
-        </div>
-        {job.reason && (
-          <Alert
-            variant={reasonTone === 'destructive' ? 'destructive' : reasonTone === 'warning' ? 'warning' : 'default'}
-          >
-            <TriangleAlertIcon />
-            <AlertTitle>What the printer said</AlertTitle>
-            <AlertDescription className="break-words">{job.reason}</AlertDescription>
-          </Alert>
-        )}
-        <div className="paper p-4">
-          <JobTimeline job={job} />
-        </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-          <Detail label="Sent">{new Date(job.created).toLocaleString()}</Detail>
-          <Detail label="Settings">{options || 'Printer defaults'}</Detail>
-          {record && (
-            <Detail label="File">
-              {format?.label ?? record.format} · {formatBytes(record.size)}
-            </Detail>
-          )}
-          <Detail label="Printer">{job.printer}</Detail>
-          <Detail label="Server">{serverName}</Detail>
-          <Detail label="Job id">
-            <button
-              type="button"
-              className="inline-flex max-w-full items-center gap-1 rounded font-mono text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              onClick={() =>
-                void navigator.clipboard?.writeText(job.id).then(
-                  () => toast.success('Job id copied'),
-                  () => toast.error('Could not copy the job id'),
-                )
-              }
-              title="Copy job id"
-            >
-              <span className="truncate">{job.id}</span>
-              <CopyIcon className="size-3 shrink-0" aria-hidden />
-            </button>
-          </Detail>
-        </dl>
+        <JobDetailBody
+          job={job}
+          checking={query.isFetching}
+          details={[
+            ...(record
+              ? [['File', `${format?.label ?? record.format} · ${formatBytes(record.size)}`] as [string, string]]
+              : []),
+            ['Printer', job.printer],
+            ['Server', serverName],
+          ]}
+        />
         <Separator />
         <div className="flex flex-col gap-2">
           {record?.kept ? (
@@ -222,44 +161,29 @@ function JobDetail({ server, id, initial, onClose }: { server: string; id: strin
             </Button>
           )}
           {record && (
-            <Button
-              variant="ghost"
-              onClick={() =>
-                void forgetWithUndo(server, id, name)
-              }
-            >
+            <Button variant="ghost" onClick={() => void forgetWithUndo(server, id, name)}>
               <Trash2Icon />
               Forget on this device
             </Button>
           )}
         </div>
       </div>
-      <Dialog open={cancelling} onOpenChange={setCancelling}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Cancel {name}?</DialogTitle>
-            <DialogDescription>
-              The printer stops the job if it hasn't printed yet. Pages already printing may still come out.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>Keep printing</DialogClose>
-            <Button variant="destructive" disabled={cancel.isPending} onClick={() => cancel.mutate({ id })}>
-              {cancel.isPending ? <Loader2Icon className="animate-spin" /> : <BanIcon />}
-              Cancel job
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+      <ConfirmDialog
+        open={cancelling}
+        onOpenChange={setCancelling}
+        title={`Cancel ${name}?`}
+        confirm="Cancel job"
+        icon={<BanIcon />}
+        cancel="Keep printing"
+        destructive
+        failed="Couldn't cancel the job"
+        onConfirm={async () => {
+          const updated = await cancel.mutateAsync({ id });
+          toast(`${name}: ${statusInfo(updated.status).label.toLowerCase()}`);
+        }}
+      >
+        The printer stops the job if it hasn't printed yet. Pages already printing may still come out.
+      </ConfirmDialog>
     </>
   );
 }

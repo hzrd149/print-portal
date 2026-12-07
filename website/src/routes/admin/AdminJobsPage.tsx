@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronRightIcon, FilterXIcon, ListChecksIcon, RotateCwIcon } from 'lucide-react';
-import { jobOptionsText } from '@print-portal/client/jobs';
 import { EmptyState } from '@/components/app/EmptyState';
 import { Page, PageHeader } from '@/components/app/PageHeader';
 import { AccountPicker } from '@/components/admin/AccountPicker';
-import { JobStatusBadge, Pager, QueryProblem } from '@/components/admin/common';
+import { Pager, QueryProblem } from '@/components/admin/common';
 import { FilterSelect } from '@/components/admin/FilterSelect';
-import { JOB_STATUSES, fullTime, shortId, statusInfo, timeAgo } from '@/components/admin/format';
+import { formatWhen, JOB_STATUSES, jobOptionsText, shortJobId, statusInfo } from '@/components/jobs/job-model';
+import { JobStatusBadge } from '@/components/jobs/JobStatusBadge';
 import { JobDetailSheet } from '@/components/admin/JobDetailSheet';
 import type { AdminJob as Job } from '@/components/admin/jobs';
 import { toastProblem } from '@/components/admin/notify';
@@ -191,7 +191,7 @@ function JobRow({ job, onOpen }: { job: Job; onOpen(): void }) {
       type="button"
       onClick={onOpen}
       className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none md:grid-cols-[minmax(0,14rem)_8rem_minmax(0,1fr)_7rem_auto]"
-      aria-label={`${name}'s job ${shortId(job.id)} on ${job.printer}, ${statusInfo(job.status).label}, ${timeAgo(job.created)}`}
+      aria-label={`${name}'s job ${shortJobId(job.id)} on ${job.printer}, ${statusInfo(job.status).label}, ${formatWhen(job.created)}`}
     >
       <UserChip pubkey={job.owner} />
       <span className="flex items-center justify-end gap-2 md:order-last">
@@ -201,14 +201,12 @@ function JobRow({ job, onOpen }: { job: Job; onOpen(): void }) {
       <span className="truncate text-sm font-medium md:order-none">{job.printer}</span>
       <span className="col-span-2 flex min-w-0 flex-col text-xs text-muted-foreground max-md:order-1 md:col-span-1">
         <span className="truncate">
-          <span className="font-mono">{shortId(job.id)}</span>
+          <span className="font-mono">{shortJobId(job.id)}</span>
           {settings && ` · ${settings}`}
         </span>
         {job.reason && <span className="truncate text-warning-foreground dark:text-warning">{job.reason}</span>}
       </span>
-      <span className="text-right text-xs text-muted-foreground" title={fullTime(job.created)}>
-        {timeAgo(job.created)}
-      </span>
+      <span className="text-right text-xs text-muted-foreground">{formatWhen(job.created)}</span>
     </button>
   );
 }

@@ -1,79 +1,19 @@
 // One job in a side sheet: who printed it, where, with which settings, why it
 // is in its state, and how far it got. Opening it asks CUPS again.
 import { useState } from 'react';
-import { BanIcon, CheckIcon, CircleIcon, InfoIcon, Loader2Icon, RotateCwIcon, XIcon } from 'lucide-react';
+import { BanIcon, RotateCwIcon } from 'lucide-react';
+import { ConfirmDialog } from '@/components/app/ConfirmDialog';
+import { canCancel, fallbackName, formatWhen } from '@/components/jobs/job-model';
+import { JobDetailBody } from '@/components/jobs/JobDetailBody';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { UserName } from '@/components/nostr/UserName';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useTool, useToolMutation } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
-import { ConfirmDialog, CopyField, JobStatusBadge, QueryProblem } from './common';
-import { fullTime, jobTimeline, shortId, timeAgo, type StepState } from './format';
-import { jobOptionRows, type AdminJob as Job } from './jobs';
-import { canCancel } from '@/components/jobs/job-model';
-
-const STEP_ICON: Record<StepState, typeof CheckIcon> = {
-  done: CheckIcon,
-  current: Loader2Icon,
-  todo: CircleIcon,
-  bad: XIcon,
-};
-const STEP_STYLE: Record<StepState, string> = {
-  done: 'bg-success text-success-foreground',
-  current: 'bg-cyan text-primary-foreground',
-  todo: 'bg-muted text-muted-foreground',
-  bad: 'bg-destructive text-destructive-foreground',
-};
-
-function Timeline({ job }: { job: Job }) {
-  const steps = jobTimeline(job);
-  return (
-    <ol className="flex flex-col" aria-label="Progress">
-      {steps.map((step, i) => {
-        const Icon = STEP_ICON[step.state];
-        return (
-          <li key={step.label} className="relative flex gap-3 pb-4 last:pb-0">
-            {i < steps.length - 1 && (
-              <span className="absolute top-6 bottom-0 left-[11px] w-0.5 bg-border" aria-hidden />
-            )}
-            <span
-              className={cn(
-                'relative flex size-6 shrink-0 items-center justify-center rounded-full',
-                STEP_STYLE[step.state],
-              )}
-              aria-hidden
-            >
-              <Icon
-                className={cn(
-                  'size-3.5',
-                  step.state === 'current' && 'animate-spin',
-                  step.state === 'todo' && 'size-2',
-                )}
-              />
-            </span>
-            <span className="flex flex-col pt-0.5">
-              <span className={cn('text-sm', step.state === 'todo' ? 'text-muted-foreground' : 'font-medium')}>
-                {step.label}
-                <span className="sr-only">
-                  {' '}
-                  ({{ done: 'done', current: 'now', todo: 'not yet', bad: 'stopped here' }[step.state]})
-                </span>
-              </span>
-              {step.at && (
-                <span className="text-xs text-muted-foreground" title={fullTime(step.at)}>
-                  {fullTime(step.at)}
-                </span>
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
+import { QueryProblem } from './common';
+import type { AdminJob as Job } from './jobs';
 
 export function JobDetailSheet({ id, onClose }: { id: string | undefined; onClose(): void }) {
   const open = !!id;
@@ -83,20 +23,17 @@ export function JobDetailSheet({ id, onClose }: { id: string | undefined; onClos
   });
   const [confirming, setConfirming] = useState(false);
   const data = job.data;
-  const options = data ? jobOptionRows(data.options) : [];
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
         <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
-            Job <span className="font-mono">{id ? shortId(id) : ''}</span>
-          </SheetTitle>
+          <SheetTitle>{id ? fallbackName(id) : 'Job'}</SheetTitle>
           <SheetDescription>
             {data ? (
-              <span title={fullTime(data.created)}>
-                {timeAgo(data.created)} on <span className="font-medium text-foreground">{data.printer}</span>
-              </span>
+              <>
+                {formatWhen(data.created)} on <span className="font-medium text-foreground">{data.printer}</span>
+              </>
             ) : (
               'Checking with the printer…'
             )}
@@ -112,60 +49,23 @@ export function JobDetailSheet({ id, onClose }: { id: string | undefined; onClos
             </div>
           )}
           {data && (
-            <>
-              <div className="paper flex items-center gap-3 p-3">
-                <UserAvatar pubkey={data.owner} size="lg" />
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-xs text-muted-foreground">Printed by</span>
-                  <UserName pubkey={data.owner} showNip05 />
+            <JobDetailBody
+              job={data}
+              checking={job.isFetching}
+              lead={
+                <div className="paper flex items-center gap-3 p-3">
+                  <UserAvatar pubkey={data.owner} size="lg" />
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-xs text-muted-foreground">Printed by</span>
+                    <UserName pubkey={data.owner} showNip05 />
+                  </div>
                 </div>
-                <JobStatusBadge status={data.status} />
-              </div>
-
-              {data.reason && (
-                <Alert variant={data.status === 'completed' ? 'info' : 'warning'}>
-                  <InfoIcon />
-                  <AlertDescription className="break-words text-foreground">{data.reason}</AlertDescription>
-                </Alert>
-              )}
-
-              <section aria-labelledby="job-progress" className="flex flex-col gap-2">
-                <h3 id="job-progress" className="text-sm font-semibold">
-                  Progress
-                </h3>
-                <Timeline job={data} />
-              </section>
-
-              <section aria-labelledby="job-settings" className="flex flex-col gap-2">
-                <h3 id="job-settings" className="text-sm font-semibold">
-                  Settings
-                </h3>
-                {options.length ? (
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                    {options.map(([label, value]) => (
-                      <div key={label} className="contents">
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : (
-                  <p className="text-sm text-muted-foreground">The queue's defaults.</p>
-                )}
-              </section>
-
-              <section aria-labelledby="job-ids" className="flex flex-col gap-2">
-                <h3 id="job-ids" className="text-sm font-semibold">
-                  Identifiers
-                </h3>
-                <CopyField label="Job id" value={data.id} />
-                {data.cups_id != null && (
-                  <p className="text-xs text-muted-foreground">
-                    CUPS job <span className="font-mono">{data.cups_id}</span>
-                  </p>
-                )}
-              </section>
-            </>
+              }
+              details={[
+                ['Printer', data.printer],
+                ...(data.cups_id != null ? [['CUPS job', String(data.cups_id)] as [string, string]] : []),
+              ]}
+            />
           )}
         </div>
 
@@ -186,12 +86,13 @@ export function JobDetailSheet({ id, onClose }: { id: string | undefined; onClos
           <ConfirmDialog
             open={confirming}
             onOpenChange={setConfirming}
-            title={`Cancel job ${shortId(data.id)}?`}
+            title={`Cancel ${fallbackName(data.id).toLowerCase()}?`}
             confirm="Cancel job"
+            icon={<BanIcon />}
             destructive
             onConfirm={async () => {
               const result = await cancel.mutateAsync({ id: data.id });
-              if (result?.status) job.refetch();
+              if (result?.status) void job.refetch();
             }}
           >
             The printer stops it if it has not printed yet. The person who printed it sees it as cancelled, and the

@@ -1,12 +1,7 @@
 // Small display helpers for the print screen.
 import type { StagedDoc } from '@print-portal/client/documents';
+import { jobRef } from '@/components/jobs/job-model';
 import type { TrayItem } from './tray';
-
-export function formatBytes(n: number) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-  return `${(n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0)} MB`;
-}
 
 /** The opening characters of a plain-text document. */
 export function textExcerpt(doc: StagedDoc, chars = 1200) {
@@ -21,5 +16,5 @@ export function fitNote(formats: string[] | undefined, items: TrayItem[]) {
   return `Takes ${ok} of ${items.length}`;
 }
 
-/** Opens the job sheet on the Jobs page (`?job=<server>:<id>`, see `jobRef` in components/jobs/job-model.ts). */
-export const jobLink = (server: string, job: string) => `/app/jobs?job=${encodeURIComponent(`${server}:${job}`)}`;
+/** Opens the job sheet on the Jobs page (`?job=<server>:<id>`). */
+export const jobLink = (server: string, job: string) => `/app/jobs?job=${encodeURIComponent(jobRef(server, job))}`;

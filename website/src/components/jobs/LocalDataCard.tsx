@@ -1,27 +1,19 @@
 // Settings → Local data: the opt-in file keeping for reprints, its size cap,
 // what this browser remembers, the forget buttons and job notifications.
 import { useQuery } from '@tanstack/react-query';
-import { BellIcon, DatabaseIcon, Loader2Icon } from 'lucide-react';
+import { BellIcon, DatabaseIcon } from 'lucide-react';
 import { useId, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/app/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { describeProblem } from '@/lib/errors';
 import { library as appLibrary, type Library } from '@/lib/library';
-import { formatBytes } from './job-model';
+import { formatBytes } from '@/lib/format';
 import { NotifyToggle } from './NotifyToggle';
 
 const MB = 1024 * 1024;
@@ -63,24 +55,30 @@ export function LocalDataCard({ library = appLibrary }: { library?: Library }) {
     }
   };
 
-  const dialogs: Record<Exclude<Confirm, null>, { title: string; body: string; action: string; run(): void }> = {
+  const dialogs: Record<
+    Exclude<Confirm, null>,
+    { title: string; body: string; action: string; run(): Promise<void>; done: string }
+  > = {
     stop: {
       title: 'Stop keeping files?',
       body: `The ${data?.files ?? 0} kept ${data?.files === 1 ? 'file' : 'files'} will be deleted from this browser. Job names stay.`,
       action: 'Stop and delete files',
-      run: () => void run(() => library.setSettings({ keepFiles: false }), 'Kept files deleted'),
+      run: () => library.setSettings({ keepFiles: false }),
+      done: 'Kept files deleted',
     },
     files: {
       title: 'Forget kept files?',
       body: "Every kept file is deleted from this browser, so those jobs can't be printed again from here. Job names stay.",
       action: 'Forget files',
-      run: () => void run(() => library.forgetFiles(), 'Kept files forgotten'),
+      run: () => library.forgetFiles(),
+      done: 'Kept files forgotten',
     },
     all: {
       title: 'Forget everything?',
       body: 'Every job name and kept file is deleted from this browser. Your jobs on the print servers stay as they are; they just show as "Job …" here.',
       action: 'Forget everything',
-      run: () => void run(() => library.forgetAll(), 'Local job history forgotten'),
+      run: () => library.forgetAll(),
+      done: 'Local job history forgotten',
     },
   };
   const dialog = confirm ? dialogs[confirm] : undefined;
@@ -173,25 +171,22 @@ export function LocalDataCard({ library = appLibrary }: { library?: Library }) {
         </div>
       </CardContent>
 
-      <Dialog open={!!dialog} onOpenChange={(open) => !open && setConfirm(null)}>
-        <DialogContent>
-          {dialog && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{dialog.title}</DialogTitle>
-                <DialogDescription>{dialog.body}</DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <DialogClose render={<Button variant="outline" />}>Keep them</DialogClose>
-                <Button variant="destructive" disabled={busy} onClick={dialog.run}>
-                  {busy && <Loader2Icon className="animate-spin" />}
-                  {dialog.action}
-                </Button>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      {dialog && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setConfirm(null)}
+          title={dialog.title}
+          confirm={dialog.action}
+          cancel="Keep them"
+          destructive
+          onConfirm={async () => {
+            await dialog.run();
+            toast.success(dialog.done);
+          }}
+        >
+          {dialog.body}
+        </ConfirmDialog>
+      )}
     </Card>
   );
 }

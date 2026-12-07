@@ -6,7 +6,7 @@ import { QrCode } from '@/components/auth/QrCode';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { serverLabel, type SavedServer } from '@/lib/servers';
-import { CopyField } from './common';
+import { CopyField } from '@/components/app/CopyField';
 import { shareLinks } from './share';
 
 export function ShareServerDialog({

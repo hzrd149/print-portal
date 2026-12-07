@@ -3,7 +3,8 @@
 // of it is checked and clipped, and a row that does not parse still reads well.
 import type { AuditEntry } from '../../../../napplet/src/protocol';
 import { HEX64 } from '../../../../napplet/src/address';
-import { grantsOf, listText, plural, shortId } from './format';
+import { shortJobId } from '@/components/jobs/job-model';
+import { grantsOf, listText, plural } from './format';
 
 /** One piece of a sentence: plain text, a person, a highlighted value or a job id. */
 export type AuditToken =
@@ -191,7 +192,7 @@ export function auditText(tokens: AuditToken[], nameOf: (pubkey: string) => stri
         case 'user':
           return nameOf(token.pubkey) + (token.possessive ? "'s" : '');
         case 'job':
-          return shortId(token.id);
+          return shortJobId(token.id);
       }
     })
     .join('');

@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/app/EmptyState';
 import { LinkButton } from '@/components/app/LinkButton';
 import { Page, PageHeader } from '@/components/app/PageHeader';
 import { JobStatusBadge } from '@/components/jobs/JobStatusBadge';
-import { statusInfo } from '@/components/jobs/job-model';
+import { statusInfo, TONE_BAR } from '@/components/jobs/job-model';
 import { breakdown, bucketDays, nextUtcMidnight, readWindow, USAGE_WINDOWS } from '@/components/jobs/usage';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,14 +31,6 @@ const chartConfig = {
   jobs: { label: 'Jobs', color: 'var(--chart-1)' },
   copies: { label: 'Copies', color: 'var(--chart-2)' },
 } satisfies ChartConfig;
-
-const TONE_BAR: Record<string, string> = {
-  success: 'bg-success',
-  info: 'bg-cyan',
-  warning: 'bg-warning',
-  destructive: 'bg-destructive',
-  secondary: 'bg-muted-foreground/50',
-};
 
 export function UsagePage() {
   const [params, setParams] = useSearchParams();
