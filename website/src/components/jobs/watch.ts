@@ -4,7 +4,7 @@
 // every view agrees, and the stats are refetched.
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { toolKey } from '@/hooks/useTool';
-import type { Job } from '../../../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import { JobTracker, isTerminal, jobRef, type JobFinished } from './job-model';
 
 /** A job the watcher keeps polling. */

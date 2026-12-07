@@ -1,7 +1,7 @@
 // A fake print server for the jobs tests: answers CVM tools from a table.
 import type { Link } from '@print-portal/client/cvm';
 import type { Connector } from '@/lib/connections';
-import type { Job, JobStats } from '../../../../napplet/src/protocol';
+import type { Job, JobStats } from '@print-portal/client/protocol';
 
 export interface FakeServer {
   jobs: Job[];

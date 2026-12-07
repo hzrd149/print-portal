@@ -3,7 +3,7 @@
 // back to its abbreviated form.
 import { useSyncExternalStore } from 'react';
 import { common } from '@napplet/sdk';
-import { HEX64 } from './address.js';
+import { HEX64 } from '@print-portal/client/address';
 import { runtimeHasDomain } from './domain-availability.js';
 import { profileName, shortKey } from './names.js';
 

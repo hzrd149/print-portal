@@ -1,9 +1,10 @@
 // Pure helpers for the jobs views: status groups and labels, merging jobs from
 // several servers with the local library's names, filters kept in the URL, and
 // the status timeline. No React here, so the tests and the watcher share them.
-import { isTerminal, jobOptionRows, jobOptionsText } from '@print-portal/client/jobs';
+import { isTerminal } from '@print-portal/client/jobs';
+import { jobOptionRows, jobOptionsText } from './job-text';
 import type { JobRecord } from '@/lib/library';
-import { TERMINAL_JOB_STATUSES, type Job } from '../../../../napplet/src/protocol';
+import { TERMINAL_JOB_STATUSES, type Job } from '@print-portal/client/protocol';
 
 export { isTerminal, jobOptionRows, jobOptionsText };
 

@@ -3,8 +3,9 @@
 // and the selected job's details.
 import { Panel, type Painter } from './panel';
 import { NEON, TONE_COLORS, place, statusColor } from './theme';
-import { optionRows, typePages } from '@print-portal/client/options';
-import { isTerminal, jobOptionsText } from '@print-portal/client/jobs';
+import { optionRows, typePages } from '@/lib/print/option-rows';
+import { isTerminal } from '@print-portal/client/jobs';
+import { jobOptionsText } from '@/components/jobs/job-text';
 import type { VrBridge } from '../bridge';
 import { ago } from './conveyor';
 

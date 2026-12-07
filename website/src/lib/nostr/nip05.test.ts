@@ -1,6 +1,6 @@
 // How a NIP-05 address becomes a bunker:// link.
-import { expect, test } from 'bun:test';
-import { bunkerFromNostrJson, FALLBACK_BUNKER_RELAYS, parseNip05 } from '../src/nip05.ts';
+import { expect, test } from 'vitest';
+import { bunkerFromNostrJson, FALLBACK_BUNKER_RELAYS, parseNip05 } from './nip05';
 
 const key = 'ab'.repeat(32);
 const relays = (uri: string) => new URL(uri).searchParams.getAll('relay');

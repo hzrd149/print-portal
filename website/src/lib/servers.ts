@@ -2,7 +2,7 @@
 // localStorage (the list plus the active server). Pure apart from the storage
 // it is given, so it is easy to test.
 import { decode as decodeNip19 } from 'nostr-tools/nip19';
-import { DEFAULT_RELAYS, HEX64, parseServerAddress, serverAddress, type ServerRef } from '../../../napplet/src/address';
+import { DEFAULT_RELAYS, HEX64, parseServerAddress, serverAddress, type ServerRef } from '@print-portal/client/address';
 import { intentServer } from '../../../napplet/src/intent';
 
 export const SERVERS_KEY = 'print-portal-web:servers';

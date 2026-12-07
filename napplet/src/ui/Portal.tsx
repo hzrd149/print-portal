@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { jobMessage } from '@print-portal/client/jobs';
+import { jobMessage } from '@/components/jobs/job-text';
 import { RoleBadge } from '@/components/admin/RoleBadge';
 import { formatWhen, jobOptionsText } from '@/components/jobs/job-model';
 import { JobStatusBadge } from '@/components/jobs/JobStatusBadge';
@@ -34,7 +34,7 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { parsePubkey, parseServerAddress } from '../address.js';
+import { parsePubkey, parseServerAddress } from '@print-portal/client/address';
 import {
   ACCEPT,
   client,
@@ -49,11 +49,11 @@ import {
   type LoginStep,
   type PickedFile,
 } from '../api.js';
-import type { BlobRef } from '../blob.js';
+import type { BlobRef } from '@print-portal/client/blob';
 import { runtimeHasDomain } from '../domain-availability.js';
-import { describe, PDF } from '../formats.js';
+import { describe, PDF } from '@print-portal/client/formats';
 import { intentServer, NAPPLET_NADDR, PAJA_URL, pajaIntentLink, PRINT_OPEN, printOpenUri } from '../intent.js';
-import { describeInvite, INVITE_DAY_PRESETS, INVITE_JOB_PRESETS, inviteLink, WEB_APP_URL } from '../invite.js';
+import { describeInvite, INVITE_DAY_PRESETS, INVITE_JOB_PRESETS, inviteLink, WEB_APP_URL } from '@/lib/invite-link';
 import { npub, shortKey as short } from '../names.js';
 import { PaperPresetsProvider } from '../paper-presets';
 import { paperError, withPaper, type Paper } from '../paper.js';
@@ -63,7 +63,7 @@ import {
   parsePageRanges,
   type PrintCapabilities,
   type PrintOptions as JobOptions,
-} from '../print-options.js';
+} from '@print-portal/client/print-options';
 import { useNames } from '../profiles';
 import {
   CHUNK_BYTES,
@@ -77,7 +77,7 @@ import {
   type Job,
   type PrinterAccess,
   type PrinterStats,
-} from '../protocol.js';
+} from '@print-portal/client/protocol';
 import { forget, remember, type RecentServer } from '../recent.js';
 import { Button } from '@/components/ui/button';
 import { CheckBox, Input, NativeSelect } from './kit';

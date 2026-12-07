@@ -1,10 +1,11 @@
-// @print-portal/client: the print portal's browser client code, used by the
-// website (and open to other clients). Free of three.js, Svelte and @napplet/sdk.
-export * from './cvm.js';
-export * from './blossom.js';
-export * from './nip05.js';
-export * from './nostr.js';
-export * from './documents.js';
-export * from './options.js';
-export * from './jobs.js';
-export * from './tools.js';
+// @print-portal/client: the print portal's client code, used by the server,
+// the website, the gateway and the napplet. Free of three.js, Svelte and @napplet/sdk.
+export * from './protocol.ts';
+export * from './formats.ts';
+export * from './print-options.ts';
+export * from './blob.ts';
+export * from './cvm.ts';
+export * from './blossom.ts';
+export * from './documents.ts';
+export * from './jobs.ts';
+export * from './tools.ts';

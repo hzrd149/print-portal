@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { usePaperPresets } from '../paper-presets';
 import { SLIP, paperError, type Paper } from '../paper.js';
-import { mediaLabel, type PrintCapabilities } from '../print-options.js';
+import { mediaLabel, type PrintCapabilities } from '@print-portal/client/print-options';
 import { Button } from '@/components/ui/button';
 import { Input, NativeSelect } from './kit';
 

@@ -1,8 +1,8 @@
 // Every print portal tool with its arguments and result, as listed in
 // specs/cvm-print-portal.md, so callers pass a tool name and get its argument
 // and result types from it, plus which reads each change makes stale. Pure.
-import type { BlobRef } from '../../napplet/src/blob.js';
-import type { PrintCapabilities, PrintOptions } from '../../napplet/src/print-options.js';
+import type { BlobRef } from './blob.ts';
+import type { PrintCapabilities, PrintOptions } from './print-options.ts';
 import type {
   Account,
   AccountCounts,
@@ -13,7 +13,7 @@ import type {
   JobStats,
   PrinterAccess,
   PrinterStats,
-} from '../../napplet/src/protocol.js';
+} from './protocol.ts';
 
 /** A login proof (kind 21316), as `login` takes it. */
 export interface ProofEvent {

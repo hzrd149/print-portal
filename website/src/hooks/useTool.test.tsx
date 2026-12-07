@@ -3,11 +3,11 @@ import { QueryClient } from '@tanstack/react-query';
 import { PrivateKeyAccount } from 'applesauce-accounts/accounts';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
-import { createNostr } from '@print-portal/client/nostr';
+import { createNostr } from '@/lib/nostr/accounts';
 import { ACTIVE_SERVER_KEY, SERVERS_KEY } from '@/lib/servers';
 import { AppProviders } from '@/providers/AppProviders';
 import { fakeConnector, type FakeServer } from '@/routes/jobs/fake-server';
-import type { Job } from '../../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import { toolKey, usePrinters, useTool, useToolMutation } from './useTool';
 
 const SERVER = 'a'.repeat(64);

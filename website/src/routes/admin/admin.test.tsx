@@ -9,10 +9,10 @@ import { PrivateKeyAccount } from 'applesauce-accounts/accounts';
 import { EventStore } from 'applesauce-core';
 import { RelayPool } from 'applesauce-relay';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import type { NostrContext } from '@print-portal/client/nostr';
+import type { NostrContext } from '@/lib/nostr/accounts';
 import { AppProviders } from '@/providers/AppProviders';
 import { routes } from '@/routes';
-import type { Account } from '../../../../napplet/src/protocol';
+import type { Account } from '@print-portal/client/protocol';
 import { parseInvite } from '@/lib/invite';
 import { FakeServer, storageWith } from './fake-server';
 

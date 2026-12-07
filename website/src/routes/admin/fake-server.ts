@@ -3,7 +3,7 @@
 // real server needs bun:sqlite, which Vitest under Node cannot load).
 import type { Link } from '@print-portal/client/cvm';
 import type { Connector } from '@/lib/connections';
-import type { Account, AuditEntry, Job } from '../../../../napplet/src/protocol';
+import type { Account, AuditEntry, Job } from '@print-portal/client/protocol';
 
 export interface FakeServerOptions {
   queues: string[];

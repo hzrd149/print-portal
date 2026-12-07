@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { stageDocument, type PickedFile } from '../api.js';
 import { CARD_DEFAULTS, cardToPdf, noteToPdf, noteFileName, type CardStyle } from '../note.js';
 import { initialPaper, layoutPaper, paperError, type Paper } from '../paper.js';
-import type { PrintCapabilities } from '../print-options.js';
+import type { PrintCapabilities } from '@print-portal/client/print-options';
 import { Button } from '@/components/ui/button';
 import { Input, NativeSelect, Textarea } from './kit';
 import { PaperPicker } from './PaperPicker';

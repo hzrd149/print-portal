@@ -1,5 +1,5 @@
 // Who may change what on the admin pages. Pure, so it is unit-tested.
-import type { Account } from '../../../../napplet/src/protocol';
+import type { Account } from '@print-portal/client/protocol';
 
 /** Rows per page for every paged admin tool. */
 export const PAGE_SIZE = 50;

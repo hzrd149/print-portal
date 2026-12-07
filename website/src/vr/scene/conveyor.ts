@@ -18,11 +18,12 @@ import {
   Vector3,
   type Scene,
 } from 'three';
-import type { Job } from '../../../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import type { Grabbed, Input, Pointer, Target, Zone } from './input';
 import { Panel } from './panel';
 import { NEON, statusColor } from './theme';
-import { isTerminal, jobOptionsText } from '@print-portal/client/jobs';
+import { isTerminal } from '@print-portal/client/jobs';
+import { jobOptionsText } from '@/components/jobs/job-text';
 
 const START = 16;
 const STEP = 6.5;

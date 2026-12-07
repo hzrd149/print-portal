@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { AccountsProvider, EventStoreProvider } from 'applesauce-react/providers';
-import type { NostrContext } from '@print-portal/client/nostr';
+import type { NostrContext } from '@/lib/nostr/accounts';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Connector } from '@/lib/connections';

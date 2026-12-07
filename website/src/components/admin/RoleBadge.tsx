@@ -2,7 +2,7 @@
 // Presentational only, so the napplet shows the same badges.
 import { CrownIcon, ShieldIcon, TicketIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import type { Account } from '../../../../napplet/src/protocol';
+import type { Account } from '@print-portal/client/protocol';
 
 export function RoleBadge({
   account,

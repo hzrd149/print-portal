@@ -1,7 +1,7 @@
 import { BookmarkIcon, BookmarkPlusIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
-import { describeOptions, type PrintOptions } from '../../../../napplet/src/print-options';
+import { describeOptions, type PrintOptions } from '@print-portal/client/print-options';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

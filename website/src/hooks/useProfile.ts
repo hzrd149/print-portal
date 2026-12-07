@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { castUser, type CastRefEventStore } from 'applesauce-common/casts';
 import { useEventStore } from 'applesauce-react/hooks';
 import { npubEncode } from 'nostr-tools/nip19';
-import { parseNip05 } from '@print-portal/client/nip05';
-import { HEX64 } from '../../../napplet/src/address';
+import { parseNip05 } from '@/lib/nostr/nip05';
+import { HEX64 } from '@print-portal/client/address';
 import { profileName } from '../../../napplet/src/names';
 import { useObservableValue } from './useObservableValue';
 

@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useServer } from '@/hooks/useServers';
 import { usePrinters, useTool, useToolMutation } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
-import type { PrinterAccess, PrinterStats } from '../../../../napplet/src/protocol';
+import type { PrinterAccess, PrinterStats } from '@print-portal/client/protocol';
 
 export function PrintersPage() {
   const server = useServer();

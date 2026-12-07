@@ -24,7 +24,7 @@ import { PUBLIC_SITE, SHAKESPEARE_URL, fullContext, inlinePrompt, linkedPrompt, 
 import { copyText } from '@/lib/clipboard';
 import { parseServerInput } from '@/lib/servers';
 import { cn } from '@/lib/utils';
-import { serverAddress } from '../../../../napplet/src/address';
+import { serverAddress } from '@print-portal/client/address';
 
 export const SHAKESPEARE_TOAST = 'Prompt copied — paste it into Shakespeare';
 

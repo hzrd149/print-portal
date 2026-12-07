@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScanLineIcon } from 'lucide-react';
 import { useAccountManager } from 'applesauce-react/hooks';
-import { loginBunker } from '@print-portal/client/nostr';
+import { loginBunker } from '@/lib/nostr/accounts';
 import { errorText } from '@print-portal/client/jobs';
 import { Button } from '@/components/ui/button';
 import { cameraAvailable, parseBunkerScan, startScanner, type Scanner } from './scanner';

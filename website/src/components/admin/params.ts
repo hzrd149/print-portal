@@ -1,6 +1,6 @@
 // Search parameters from the address bar are user input: normalize them before
 // they reach a tool call or a query key.
-import { parsePubkey } from '../../../../napplet/src/address';
+import { parsePubkey } from '@print-portal/client/address';
 
 /** The most a page offset may be; far past any real list. */
 const MAX_OFFSET = 1_000_000;

@@ -1,6 +1,6 @@
 // Recently used print servers, kept in NAP-STORAGE by `api.ts`. Pure, so it
 // can be unit-tested outside a runtime.
-import { parseServerAddress, serverAddress } from './address.js';
+import { parseServerAddress, serverAddress } from '@print-portal/client/address';
 
 /** A print server the user signed in to, with the last queue they printed on. */
 export interface RecentServer {

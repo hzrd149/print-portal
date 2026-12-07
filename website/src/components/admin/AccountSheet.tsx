@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useProfile } from '@/hooks/useProfile';
 import { useTool } from '@/hooks/useTool';
-import type { Account } from '../../../../napplet/src/protocol';
+import type { Account } from '@print-portal/client/protocol';
 import { ConfirmDialog } from '@/components/app/ConfirmDialog';
 import { CopyField } from '@/components/app/CopyField';
 import { toastProblem } from './notify';

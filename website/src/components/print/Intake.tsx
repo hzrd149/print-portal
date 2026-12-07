@@ -1,6 +1,6 @@
 import { ClipboardIcon, FilePlus2Icon, NotebookPenIcon, UploadIcon } from 'lucide-react';
 import { useRef } from 'react';
-import { ACCEPT } from '@print-portal/client/documents';
+import { ACCEPT } from '@/lib/print/documents';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 

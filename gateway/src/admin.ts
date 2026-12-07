@@ -1,4 +1,4 @@
-import { TERMINAL_JOB_STATUSES } from '../../napplet/src/protocol.ts';
+import { TERMINAL_JOB_STATUSES } from '@print-portal/client/protocol';
 import { adminAsset } from './admin-assets.ts';
 
 export interface AdminSnapshot {

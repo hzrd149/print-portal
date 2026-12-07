@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { serverAddress } from '../src/address.ts';
-import { describeInvite, hasInviteKey, inviteLink, inviteState, parseInvite, WEB_APP_URL } from '../src/invite.ts';
+import { serverAddress } from '@print-portal/client/address';
+import { describeInvite, hasInviteKey, inviteLink, inviteState, parseInvite, WEB_APP_URL } from './invite-link';
 
 const server = serverAddress({ pubkey: 'ab'.repeat(32), relays: ['wss://relay.example.com'] });
 

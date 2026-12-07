@@ -10,8 +10,8 @@ import { generateSecretKey, getPublicKey, finalizeEvent } from 'nostr-tools/pure
 import { npubEncode } from 'nostr-tools/nip19';
 import { Portal, type Queue } from '../src/portal.ts';
 import { makeServer } from '../src/cvm.ts';
-import { PROOF_KIND, type AdminStats, type AuditEntry, type JobStats } from '../../napplet/src/protocol.ts';
-import { NO_CAPABILITIES } from '../../napplet/src/print-options.ts';
+import { PROOF_KIND, type AdminStats, type AuditEntry, type JobStats } from '@print-portal/client/protocol';
+import { NO_CAPABILITIES } from '@print-portal/client/print-options';
 
 const DAY = 86_400_000;
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);

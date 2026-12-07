@@ -4,11 +4,11 @@
 // in: the kind-21316 login proof that binds that session to the user.
 import { Client } from '@contextvm/mcp-sdk/client/index.js';
 import type { Transport } from '@contextvm/mcp-sdk/shared/transport.js';
-import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account } from '../../napplet/src/protocol.js';
-import type { ServerRef } from '../../napplet/src/address.js';
-import type { BlobRef } from '../../napplet/src/blob.js';
-import type { PrintCapabilities, PrintOptions } from '../../napplet/src/print-options.js';
-import type { ToolArgs, ToolName, ToolResult } from './tools.js';
+import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account } from './protocol.ts';
+import type { ServerRef } from './address.ts';
+import type { BlobRef } from './blob.ts';
+import type { PrintCapabilities, PrintOptions } from './print-options.ts';
+import type { ToolArgs, ToolName, ToolResult } from './tools.ts';
 
 export interface EventTemplate {
   kind: number;

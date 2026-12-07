@@ -46,7 +46,7 @@ The level is checked again on every call against the current database row, so re
 
 ## 2. Shared constants and types
 
-These are defined in `napplet/src/protocol.ts`, `napplet/src/formats.ts` and `napplet/src/print-options.ts`.
+These are defined in `client/src/protocol.ts`, `client/src/formats.ts` and `client/src/print-options.ts` (package `@print-portal/client`).
 
 | Name                     | Value                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------ |

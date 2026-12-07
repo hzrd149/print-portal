@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useProfile } from '@/hooks/useProfile';
 import { describeInvite } from '@/lib/invite';
 import { cn } from '@/lib/utils';
-import type { Account } from '../../../../napplet/src/protocol';
+import type { Account } from '@print-portal/client/protocol';
 import { toastProblem } from './notify';
 import { accountProtections, OWNER_LOCK } from './policy';
 import { grantsOf, plural } from './format';

@@ -25,7 +25,7 @@ import { useTool } from '@/hooks/useTool';
 import { describeProblem } from '@/lib/errors';
 import { serverLabel } from '@/lib/servers';
 import { cn } from '@/lib/utils';
-import type { JobStats } from '../../../../napplet/src/protocol';
+import type { JobStats } from '@print-portal/client/protocol';
 
 const chartConfig = {
   jobs: { label: 'Jobs', color: 'var(--chart-1)' },

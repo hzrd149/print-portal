@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useActiveAccount } from 'applesauce-react/hooks';
-import { folderPickSupported } from '@print-portal/client/documents';
+import { folderPickSupported } from '@/lib/print/documents';
 import { LinkButton } from '@/components/app/LinkButton';
 import { SignInPanel } from '@/components/auth/SignInPanel';
 import { UserChip } from '@/components/nostr/UserChip';

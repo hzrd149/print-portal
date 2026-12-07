@@ -9,7 +9,7 @@ import {
   type IppOperationId,
   type IppResponse,
 } from '@pnosolutions/ipp-core';
-import { PDF, sniffFormat } from '../../napplet/src/formats.ts';
+import { PDF, sniffFormat } from '@print-portal/client/formats';
 import {
   checkOptions,
   MAX_COPIES,
@@ -17,7 +17,7 @@ import {
   NO_CAPABILITIES,
   type PrintCapabilities,
   type PrintOptions,
-} from '../../napplet/src/print-options.ts';
+} from '@print-portal/client/print-options';
 
 interface Printer {
   id: string;

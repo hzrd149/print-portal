@@ -1,7 +1,7 @@
 // What the owner types into the "add an account" palette: a key in any common
 // form, a NIP-05 address to look up, or a name to search among their follows.
-import { parseNip05 } from '@print-portal/client/nip05';
-import { parsePubkey } from '../../../../napplet/src/address';
+import { parseNip05 } from '@/lib/nostr/nip05';
+import { parsePubkey } from '@print-portal/client/address';
 
 export type AccountInput =
   | { kind: 'empty' }

@@ -2,7 +2,7 @@ import { PaperPicker } from './PaperPicker';
 import { withPaper } from '../../../../napplet/src/paper';
 import { ChevronDownIcon, MinusIcon, PlusIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { optionRows } from '@print-portal/client/options';
+import { optionRows } from '@/lib/print/option-rows';
 import {
   COLOR_LABELS,
   MAX_COPIES,
@@ -12,7 +12,7 @@ import {
   type Choice,
   type PrintCapabilities,
   type PrintOptions,
-} from '../../../../napplet/src/print-options';
+} from '@print-portal/client/print-options';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

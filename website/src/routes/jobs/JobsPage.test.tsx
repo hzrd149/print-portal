@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { PrivateKeyAccount } from 'applesauce-accounts/accounts';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { createNostr } from '@print-portal/client/nostr';
+import { createNostr } from '@/lib/nostr/accounts';
 import { AppProviders } from '@/providers/AppProviders';
 import { routes } from '@/routes';
 import { ACTIVE_SERVER_KEY, SERVERS_KEY } from '@/lib/servers';
-import type { Job } from '../../../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import { fakeConnector, type FakeServer } from './fake-server';
 
 const HOME = 'a'.repeat(64);

@@ -11,7 +11,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useActiveAccount } from 'applesauce-react/hooks';
 import { toast } from 'sonner';
-import { ACCEPT, MAX_STAGED, printableName } from '@print-portal/client/documents';
+import { ACCEPT, MAX_STAGED, printableName } from '@/lib/print/documents';
 import { errorText } from '@print-portal/client/jobs';
 import { JobWatcher } from '@/components/jobs/JobWatcher';
 import { usePageDrop } from '@/components/print/useIntake';

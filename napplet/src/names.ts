@@ -1,6 +1,6 @@
 // Display names for pubkeys. Pure, so it can be unit-tested outside a runtime.
 import { npubEncode } from 'nostr-tools/nip19';
-import { HEX64 } from './address.js';
+import { HEX64 } from '@print-portal/client/address';
 
 export const MAX_NAME = 40;
 

@@ -21,7 +21,7 @@ import {
   type MediaSizeRange,
   type PrintCapabilities,
   type PrintOptions,
-} from '../../napplet/src/print-options.ts';
+} from '@print-portal/client/print-options';
 import { PrintRejected, type Queue } from './portal.ts';
 
 // CUPS extension outside the codec's enum of standard IPP operations.

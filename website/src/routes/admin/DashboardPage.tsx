@@ -26,7 +26,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useServer } from '@/hooks/useServers';
 import { useTool } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
-import type { AdminStats, PrinterStats } from '../../../../napplet/src/protocol';
+import type { AdminStats, PrinterStats } from '@print-portal/client/protocol';
 
 const WINDOWS = [7, 30, 90] as const;
 

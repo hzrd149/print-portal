@@ -1,7 +1,7 @@
 import { usePresets } from '@/hooks/useLibrary';
 import { useState } from 'react';
 import { SLIP, STANDARD_PAPERS, paperError, type Paper } from '../../../../napplet/src/paper';
-import { mediaLabel, type PrintCapabilities } from '../../../../napplet/src/print-options';
+import { mediaLabel, type PrintCapabilities } from '@print-portal/client/print-options';
 
 export function PaperPicker({
   caps,

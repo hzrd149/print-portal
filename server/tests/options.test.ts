@@ -10,7 +10,7 @@ import {
   optionRows,
   NO_CAPABILITIES,
   parsePageRanges,
-} from '../../napplet/src/print-options.ts';
+} from '@print-portal/client/print-options';
 
 const range = (lo: number, hi: number) => {
   const b = new Uint8Array(8);

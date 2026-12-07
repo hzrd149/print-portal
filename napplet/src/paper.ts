@@ -4,7 +4,7 @@ import {
   type MediaDimensions,
   type PrintCapabilities,
   type PrintOptions,
-} from './print-options.js';
+} from '@print-portal/client/print-options';
 
 export const SLIP: MediaDimensions = { x: 7620, y: 21590 };
 export const STANDARD_PAPERS = ['iso_a4_210x297mm', 'na_letter_8.5x11in'];

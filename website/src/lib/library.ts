@@ -4,7 +4,7 @@
 // document bytes are kept too so a job can be printed again; kept files are
 // capped in total size and dropped oldest first. Option presets live here as
 // well. Everything is per browser and can be forgotten from Settings.
-import type { PrintOptions } from '../../../napplet/src/print-options.js';
+import type { PrintOptions } from '@print-portal/client/print-options';
 
 /** What this browser knows about one submitted job. */
 export interface JobRecord {
@@ -17,7 +17,7 @@ export interface JobRecord {
   /** The original filename, or a label like "Pasted image" or "Note". */
   name: string;
   size: number;
-  /** Sniffed MIME type (`napplet/src/formats.ts`). */
+  /** Sniffed MIME type (`@print-portal/client/formats`). */
   format: string;
   printer: string;
   options: PrintOptions;

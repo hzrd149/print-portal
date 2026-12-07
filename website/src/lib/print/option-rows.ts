@@ -11,7 +11,7 @@ import {
   type Choice,
   type PrintCapabilities,
   type PrintOptions,
-} from '../../napplet/src/print-options.js';
+} from '@print-portal/client/print-options';
 
 export interface OptionRow {
   key: keyof PrintOptions;

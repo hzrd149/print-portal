@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { serverAddress } from '../src/address.ts';
+import { serverAddress } from '@print-portal/client/address';
 import { decode } from 'nostr-tools/nip19';
 import { intentServer, NAPPLET_NADDR, PAJA_URL, pajaIntentLink, PRINT_OPEN, printOpenUri } from '../src/intent.ts';
 

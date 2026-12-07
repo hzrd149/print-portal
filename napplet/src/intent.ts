@@ -1,7 +1,7 @@
 // NAP-INTENT entry point: `napplet:print/open` with a `server` parameter opens
 // the portal on that print server. Pure, so the server CLI can build links and
 // tests can run outside a runtime.
-import { parseServerAddress } from './address.js';
+import { parseServerAddress } from '@print-portal/client/address';
 
 /** Archetype role this napplet fulfills. */
 export const PRINT_ARCHETYPE = 'print';

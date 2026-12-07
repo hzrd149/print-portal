@@ -15,7 +15,7 @@ import { EventStore } from 'applesauce-core';
 import { createEventLoaderForStore } from 'applesauce-loaders/loaders';
 import { RelayPool } from 'applesauce-relay';
 import { NostrConnectSigner } from 'applesauce-signers';
-import { parseNip05, resolveNip05Bunker } from './nip05.js';
+import { parseNip05, resolveNip05Bunker } from './nip05';
 
 /** Relays that index profiles and server lists, used when the user's own are unknown. */
 export const LOOKUP_RELAYS = ['wss://purplepag.es', 'wss://index.hzrd149.com', 'wss://relay.damus.io', 'wss://nos.lol'];

@@ -1,4 +1,4 @@
-import type { PrintOptions } from '../../../../napplet/src/print-options';
+import type { PrintOptions } from '@print-portal/client/print-options';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Page, PageHeader } from '@/components/app/PageHeader';

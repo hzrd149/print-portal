@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { CheckIcon, CopyIcon, ExternalLinkIcon, Loader2Icon, LinkIcon } from 'lucide-react';
 import { useAccountManager } from 'applesauce-react/hooks';
-import { loginBunker, loginNip05, startNostrConnect } from '@print-portal/client/nostr';
+import { loginBunker, loginNip05, startNostrConnect } from '@/lib/nostr/accounts';
 import { errorText } from '@print-portal/client/jobs';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

@@ -2,8 +2,8 @@
 // the tray (stage, remove, printer, settings, send) and the tray's progress
 // comes back as the station's state and cues.
 import { describe, expect, it } from 'vitest';
-import { NO_CAPABILITIES, type PrintCapabilities } from '../../../napplet/src/print-options';
-import type { Account, Job } from '../../../napplet/src/protocol';
+import { NO_CAPABILITIES, type PrintCapabilities } from '@print-portal/client/print-options';
+import type { Account, Job } from '@print-portal/client/protocol';
 import { stageBytes } from '@/lib/print/stage';
 import { Tray, type SendTarget } from '@/lib/print/tray';
 import { buildState, VrBridge, type Cue, type StateInput } from './bridge';

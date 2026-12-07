@@ -15,14 +15,14 @@ import {
   type DayStats,
   type Job,
   type JobStats,
-} from '../../napplet/src/protocol.ts';
+} from '@print-portal/client/protocol';
 
 /** SQL over the `accounts` view: an invite that can still sign in and print (one `?`: now, Unix ms). */
 const ACTIVE_GUEST = '(enabled=1 AND (expires IS NULL OR expires>?) AND (jobs_left IS NULL OR jobs_left>0))';
-import { FORMATS, PDF, sniffFormat } from '../../napplet/src/formats.ts';
-import { checkOptions, type PrintCapabilities, type PrintOptions } from '../../napplet/src/print-options.ts';
+import { FORMATS, PDF, sniffFormat } from '@print-portal/client/formats';
+import { checkOptions, type PrintCapabilities, type PrintOptions } from '@print-portal/client/print-options';
 import { npub, shortKey } from '../../napplet/src/names.ts';
-import { decryptDocument, TAG_BYTES, type BlobRef } from '../../napplet/src/blob.ts';
+import { decryptDocument, TAG_BYTES, type BlobRef } from '@print-portal/client/blob';
 import type { Downloader } from './blob.ts';
 
 /** A short npub for console lines, matching what the napplet shows for the account. */

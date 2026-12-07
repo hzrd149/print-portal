@@ -1,6 +1,6 @@
 import { Loader2Icon, PuzzleIcon } from 'lucide-react';
 import { useAccountManager } from 'applesauce-react/hooks';
-import { loginExtension } from '@print-portal/client/nostr';
+import { loginExtension } from '@/lib/nostr/accounts';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useLoginAction } from './useLoginAction';

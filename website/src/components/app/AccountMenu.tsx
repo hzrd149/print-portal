@@ -2,7 +2,7 @@ import { CopyIcon, LogOutIcon, SettingsIcon, UserRoundPlusIcon } from 'lucide-re
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useAccountManager, useActiveAccount } from 'applesauce-react/hooks';
-import { signOut } from '@print-portal/client/nostr';
+import { signOut } from '@/lib/nostr/accounts';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { UserName } from '@/components/nostr/UserName';
 import { Button } from '@/components/ui/button';

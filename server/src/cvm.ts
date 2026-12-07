@@ -2,8 +2,8 @@ import { McpServer } from '@contextvm/mcp-sdk/server/mcp.js';
 import { verifyEvent } from 'nostr-tools/pure';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
-import { CHUNK_BYTES, MAX_INVITE_JOBS, MAX_STATS_DAYS, PROOF_KIND } from '../../napplet/src/protocol.ts';
-import { parsePubkey } from '../../napplet/src/address.ts';
+import { CHUNK_BYTES, MAX_INVITE_JOBS, MAX_STATS_DAYS, PROOF_KIND } from '@print-portal/client/protocol';
+import { parsePubkey } from '@print-portal/client/address';
 import { errorText, who, type Portal } from './portal.ts';
 import { VERSION } from './version.ts';
 

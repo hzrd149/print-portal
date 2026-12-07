@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toolKey } from '@/hooks/useTool';
-import type { Job } from '../../../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import { watchJobCache } from './watch';
 
 const server = 'a'.repeat(64);

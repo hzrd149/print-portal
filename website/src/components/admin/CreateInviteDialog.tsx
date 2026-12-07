@@ -22,8 +22,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { siteInviteLink } from '@/lib/invite';
 import { cn } from '@/lib/utils';
-import { INVITE_DAY_PRESETS, INVITE_JOB_PRESETS } from '../../../../napplet/src/invite';
-import { MAX_INVITE_DAYS, MAX_INVITE_JOBS } from '../../../../napplet/src/protocol';
+import { INVITE_DAY_PRESETS, INVITE_JOB_PRESETS } from '@/lib/invite-link';
+import { MAX_INVITE_DAYS, MAX_INVITE_JOBS } from '@print-portal/client/protocol';
 import { toastProblem } from './notify';
 
 const DAY_MS = 86_400_000;

@@ -1,7 +1,7 @@
 // Quick notes: typed text laid out as a simple, tidy PDF with pdf-lib. The
 // standard PDF fonts cover Latin-1 and a little more; any other character is
 // replaced so the note always renders.
-import { isDimension, type MediaDimensions } from './print-options.js';
+import { isDimension, type MediaDimensions } from '@print-portal/client/print-options';
 import type { PDFFont } from 'pdf-lib';
 
 export type NotePaper = 'a4' | 'letter';

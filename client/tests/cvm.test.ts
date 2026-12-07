@@ -8,8 +8,8 @@ import { InMemoryTransport } from '@contextvm/mcp-sdk/inMemory.js';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { Portal } from '../../server/src/portal.ts';
 import { makeServer } from '../../server/src/cvm.ts';
-import { CHUNK_BYTES } from '../../napplet/src/protocol.ts';
-import { NO_CAPABILITIES, type PrintOptions } from '../../napplet/src/print-options.ts';
+import { CHUNK_BYTES } from '../src/protocol.ts';
+import { NO_CAPABILITIES, type PrintOptions } from '../src/print-options.ts';
 import { PrintClient, type ProofSigner } from '../src/cvm.ts';
 
 function setup() {

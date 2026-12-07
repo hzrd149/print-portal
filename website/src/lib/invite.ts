@@ -1,13 +1,13 @@
 // Invite links on the website: built under this site's own address, and read
 // from the fragment of /invite, which is then removed from the address bar and
-// history at once. The link format lives in napplet/src/invite.ts.
+// history at once. The link format lives in lib/invite-link.ts.
 import { PrivateKeyAccount } from 'applesauce-accounts/accounts';
 import type { AccountManager } from 'applesauce-accounts';
-import { inviteLink, type InviteLinkInput, type ParsedInvite } from '../../../napplet/src/invite';
+import { inviteLink, type InviteLinkInput, type ParsedInvite } from '@/lib/invite-link';
 import { defaultServerName } from './servers';
 
-export { describeInvite, hasInviteKey, inviteState, parseInvite } from '../../../napplet/src/invite';
-export type { InviteState, ParsedInvite } from '../../../napplet/src/invite';
+export { describeInvite, hasInviteKey, inviteState, parseInvite } from '@/lib/invite-link';
+export type { InviteState, ParsedInvite } from '@/lib/invite-link';
 
 /** This site's root URL (origin plus the deploy base). */
 export function siteBase() {

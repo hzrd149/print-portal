@@ -1,7 +1,7 @@
 import { CheckIcon, FileQuestionIcon } from 'lucide-react';
 import { useId, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { StagedDoc } from '@print-portal/client/documents';
-import type { PrintCapabilities, PrintOptions } from '../../../../napplet/src/print-options';
+import type { PrintCapabilities, PrintOptions } from '@print-portal/client/print-options';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';

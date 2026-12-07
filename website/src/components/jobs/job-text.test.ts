@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test';
-import { jobOptionRows, jobOptions, jobOptionsText } from '../src/jobs.ts';
+import { expect, test } from 'vitest';
+import { jobOptionRows, jobOptions, jobOptionsText } from './job-text';
 
 const job = (options: string) => ({ options });
 

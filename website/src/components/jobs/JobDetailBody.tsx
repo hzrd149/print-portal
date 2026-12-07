@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Loader2Icon, TriangleAlertIcon } from 'lucide-react';
 import { CopyField } from '@/components/app/CopyField';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import type { Job } from '../../../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import { jobOptionRows, statusInfo } from './job-model';
 import { JobStatusBadge } from './JobStatusBadge';
 import { JobTimeline } from './JobTimeline';

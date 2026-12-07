@@ -13,10 +13,9 @@ RUN bun install --frozen-lockfile --production --linker hoisted --filter @napple
   && bun pm cache rm
 COPY gateway/src gateway/src
 COPY client/src client/src
-COPY napplet/src/*.ts napplet/src/
 COPY website/src/theme.css website/src/theme-dark.css website/src/
 RUN chmod a+r package.json gateway/package.json client/package.json \
-  && chmod -R a+rX gateway/src client/src napplet/src website/src
+  && chmod -R a+rX gateway/src client/src website/src
 ENV NODE_ENV=production
 USER bun
 VOLUME /data

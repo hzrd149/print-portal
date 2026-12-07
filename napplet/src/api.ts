@@ -1,10 +1,10 @@
 import { cvm, fs, identity, outbox, storage, upload } from '@napplet/sdk';
-import { parseServerAddress } from './address.js';
+import { parseServerAddress } from '@print-portal/client/address';
 import { runtimeHasDomain } from './domain-availability.js';
 import { parseRecent, type RecentServer } from './recent.js';
-import { FORMATS, formatOf, sniffFormat } from './formats.js';
-import { MAX_BYTES, PROOF_KIND, type Account } from './protocol.js';
-import { encryptDocument, formatBlossomUri, type BlobRef } from './blob.js';
+import { FORMATS, formatOf, sniffFormat } from '@print-portal/client/formats';
+import { MAX_BYTES, PROOF_KIND, type Account } from '@print-portal/client/protocol';
+import { encryptDocument, formatBlossomUri, type BlobRef } from '@print-portal/client/blob';
 
 /** NAP-FS read size: large enough that a big document is not thousands of round trips. */
 const READ_BYTES = 512 * 1024;

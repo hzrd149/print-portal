@@ -8,7 +8,7 @@ import { decodeNbunksec } from 'applesauce-signers/helpers/nbunksec';
 import { nsecEncode } from 'nostr-tools/nip19';
 import { BunkerSigner } from 'nostr-tools/nip46';
 import { Identity } from '../src/identity';
-import type { Job } from '../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import type { PrintClient } from '@print-portal/client/cvm';
 import { GatewayCore } from '../src/core';
 

@@ -5,18 +5,19 @@
 // the chunks it already holds) and never prints twice.
 import type { PrintClient } from '@print-portal/client/cvm';
 import { docProblem, isLarge, type StagedDoc } from '@print-portal/client/documents';
-import type { BlobRef } from '../../../../napplet/src/blob';
+import type { BlobRef } from '@print-portal/client/blob';
 import {
   checkOptions,
   NO_CAPABILITIES,
   type PrintCapabilities,
   type PrintOptions,
-} from '../../../../napplet/src/print-options';
-import { CHUNK_BYTES, type Job } from '../../../../napplet/src/protocol';
+} from '@print-portal/client/print-options';
+import { CHUNK_BYTES, type Job } from '@print-portal/client/protocol';
 import type { Problem } from '@/lib/errors';
 import type { Library } from '@/lib/library';
 import { mergeOptions } from './options';
-import { errorText, jobOptions } from '@print-portal/client/jobs';
+import { errorText } from '@print-portal/client/jobs';
+import { jobOptions } from '@/components/jobs/job-text';
 import { describeSendProblem, uploadLimit, uploadLost } from './problems';
 import { TaskQueue } from './queue';
 

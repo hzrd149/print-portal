@@ -5,7 +5,7 @@ import { errorText } from '@print-portal/client/jobs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { parseServerInput } from '@/lib/servers';
-import { serverAddress } from '../../../../napplet/src/address';
+import { serverAddress } from '@print-portal/client/address';
 import { cn } from '@/lib/utils';
 
 /**

@@ -2,8 +2,9 @@
 // worker receives the Web Share Target POST, stores the files here and opens
 // `/app?share=<id>`; the print page takes them out again. Plain IndexedDB, no
 // app imports, because the service worker bundles this file too.
-import { mib, READ_LIMIT } from '@print-portal/client/documents';
-import { FORMATS } from '../../../../napplet/src/formats';
+import { mib } from '@print-portal/client/documents';
+import { READ_LIMIT } from '@/lib/print/documents';
+import { FORMATS } from '@print-portal/client/formats';
 
 export interface SharedFile {
   name: string;

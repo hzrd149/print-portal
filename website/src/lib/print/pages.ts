@@ -8,7 +8,7 @@ import {
   MAX_RANGES,
   mediaSize,
   parsePageRanges,
-} from '../../../../napplet/src/print-options';
+} from '@print-portal/client/print-options';
 
 /**
  * The pages (1-based) a range string picks from a document of `count` pages.

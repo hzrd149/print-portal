@@ -16,7 +16,7 @@ import { useServer } from '@/hooks/useServers';
 import { useTool, useToolMutation } from '@/hooks/useTool';
 import { serverNprofile } from '@/lib/servers';
 import { cn } from '@/lib/utils';
-import type { AccountCounts, AccountKind } from '../../../../napplet/src/protocol';
+import type { AccountCounts, AccountKind } from '@print-portal/client/protocol';
 
 /** "3 active · 1 expired or used up", or the fallback when the server reports no counts. */
 function guestSummary(counts: AccountCounts) {

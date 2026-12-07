@@ -4,8 +4,8 @@
 // the encrypted CVM channel.
 import { uploadEncrypted, type BlobSigner } from '@print-portal/client/blossom';
 import type { StagedDoc } from '@print-portal/client/documents';
-import { blossomServers } from '@print-portal/client/nostr';
-import type { BlobRef } from '../../../../napplet/src/blob';
+import { blossomServers } from '@/lib/nostr/accounts';
+import type { BlobRef } from '@print-portal/client/blob';
 import { getNostr } from '@/lib/nostr';
 import { signing } from '@/lib/signing';
 

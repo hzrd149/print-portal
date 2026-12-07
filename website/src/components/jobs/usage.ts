@@ -1,5 +1,5 @@
 // Pure helpers for the usage page: chart buckets and breakdown rows from `jobs_stats`.
-import type { DayStats } from '../../../../napplet/src/protocol';
+import type { DayStats } from '@print-portal/client/protocol';
 
 export const USAGE_WINDOWS = [7, 30, 90, 365] as const;
 export type UsageWindow = (typeof USAGE_WINDOWS)[number];

@@ -10,7 +10,7 @@ import {
   type IppAttribute,
   type IppOperationId,
 } from '@pnosolutions/ipp-core';
-import { NO_CAPABILITIES } from '../../napplet/src/print-options.ts';
+import { NO_CAPABILITIES } from '@print-portal/client/print-options';
 import { createIppHandler, type IppCore } from '../src/ipp.ts';
 
 const paper = 'iso_a4_210x297mm';

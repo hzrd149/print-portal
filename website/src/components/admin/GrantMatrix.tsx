@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProfile } from '@/hooks/useProfile';
-import type { PrinterAccess } from '../../../../napplet/src/protocol';
+import type { PrinterAccess } from '@print-portal/client/protocol';
 import { toastProblem } from './notify';
 import { canEditGrants, without } from './policy';
 import { grantsOf } from './format';

@@ -9,13 +9,13 @@ import { PrivateKeyAccount } from 'applesauce-accounts/accounts';
 import { EventStore } from 'applesauce-core';
 import { RelayPool } from 'applesauce-relay';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import type { NostrContext } from '@print-portal/client/nostr';
+import type { NostrContext } from '@/lib/nostr/accounts';
 import { AppProviders } from '@/providers/AppProviders';
 import { routes } from '@/routes';
 import { accountLabel } from '@/lib/accounts';
 import { scrubFragment, siteInviteLink } from '@/lib/invite';
 import { ACTIVE_SERVER_KEY, serverNprofile, SERVERS_KEY } from '@/lib/servers';
-import type { Account } from '../../../../napplet/src/protocol';
+import type { Account } from '@print-portal/client/protocol';
 import { FakeServer } from '../admin/fake-server';
 
 const ownerKey = generateSecretKey();

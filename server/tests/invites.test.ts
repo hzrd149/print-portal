@@ -9,8 +9,8 @@ import { InMemoryTransport } from '@contextvm/mcp-sdk/inMemory.js';
 import { generateSecretKey, getPublicKey, finalizeEvent } from 'nostr-tools/pure';
 import { Portal, PrintRejected, type Queue } from '../src/portal.ts';
 import { makeServer } from '../src/cvm.ts';
-import { PROOF_KIND, type Account, type AuditEntry, type JobStats } from '../../napplet/src/protocol.ts';
-import { NO_CAPABILITIES } from '../../napplet/src/print-options.ts';
+import { PROOF_KIND, type Account, type AuditEntry, type JobStats } from '@print-portal/client/protocol';
+import { NO_CAPABILITIES } from '@print-portal/client/print-options';
 
 const DAY = 86_400_000;
 

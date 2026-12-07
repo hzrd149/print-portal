@@ -1,8 +1,8 @@
 // Audit rows as human sentences ("Alice granted Bob access to office"). The
 // `detail` column is untrusted text from the server, so everything parsed out
 // of it is checked and clipped, and a row that does not parse still reads well.
-import type { AuditEntry } from '../../../../napplet/src/protocol';
-import { HEX64 } from '../../../../napplet/src/address';
+import type { AuditEntry } from '@print-portal/client/protocol';
+import { HEX64 } from '@print-portal/client/address';
 import { shortJobId } from '@/components/jobs/job-model';
 import { grantsOf, listText, plural } from './format';
 

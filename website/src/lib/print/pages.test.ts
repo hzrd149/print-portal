@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANDSCAPE, PORTRAIT } from '../../../../napplet/src/print-options';
+import { LANDSCAPE, PORTRAIT } from '@print-portal/client/print-options';
 import {
   clickPage,
   pagesFromRange,

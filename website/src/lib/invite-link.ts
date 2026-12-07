@@ -5,8 +5,8 @@
 // of truth. Pure, so the website, the napplet and tests share it.
 import { decode as decodeNip19, nsecEncode, npubEncode } from 'nostr-tools/nip19';
 import { getPublicKey } from 'nostr-tools/pure';
-import { parseServerAddress, type ServerRef } from './address.js';
-import type { Account } from './protocol.js';
+import { parseServerAddress, type ServerRef } from '@print-portal/client/address';
+import type { Account } from '@print-portal/client/protocol';
 
 /** The canonical web app that opens invite links. Builds may override it. */
 export const WEB_APP_URL = 'https://print-portal.ink/';

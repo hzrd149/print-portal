@@ -2,7 +2,7 @@
 // server lists accounts 50 at a time (`admin_printers_list`), so this pages
 // until a short page, up to a cap; past it, the pickers still take a pasted key.
 import { useQuery } from '@tanstack/react-query';
-import type { PrinterAccess, PrinterStats } from '../../../../napplet/src/protocol';
+import type { PrinterAccess, PrinterStats } from '@print-portal/client/protocol';
 import { toolKey } from '@/hooks/useTool';
 import { useServer } from '@/hooks/useServers';
 

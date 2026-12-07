@@ -8,7 +8,7 @@ import { getProfileContent } from 'applesauce-core/helpers';
 import type { EventStore } from 'applesauce-core';
 import { useEventStore } from 'applesauce-react/hooks';
 import { useObservableValue } from '@/hooks/useObservableValue';
-import { HEX64 } from '../../../../napplet/src/address';
+import { HEX64 } from '@print-portal/client/address';
 import { profileName } from '../../../../napplet/src/names';
 import { matchesQuery } from './account-input';
 

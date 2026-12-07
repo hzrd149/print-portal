@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { NO_CAPABILITIES, type PrintOptions } from '../../napplet/src/print-options.ts';
+import { NO_CAPABILITIES, type PrintOptions } from '@print-portal/client/print-options';
 import { createIppHandler, type IppCore } from '../src/ipp.ts';
 
 const sample = '/usr/share/cups/data/default-testpage.pdf';

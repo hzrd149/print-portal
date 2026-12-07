@@ -245,8 +245,8 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
     assert.ok(new RegExp(`[\`']${name}[\`'\\s]`).test(guide), `context.md does not mention ${name}`);
   }
 
-  // The constants it quotes match napplet/src/protocol.ts.
-  const protocol = await import('../napplet/src/protocol.ts');
+  // The constants it quotes match client/src/protocol.ts.
+  const protocol = await import('../client/src/protocol.ts');
   const quoted = (name) => Number(guide.match(new RegExp(`\\| \`${name}\` +\\| \`(\\d+)\``))?.[1]);
   assert.equal(quoted('PROOF_KIND'), protocol.PROOF_KIND);
   assert.equal(quoted('CHUNK_BYTES'), protocol.CHUNK_BYTES);
@@ -262,7 +262,7 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
       assert.equal(Number(a ?? b), protocol.CHUNK_BYTES);
     }
   }
-  const { DEFAULT_RELAYS } = await import('../napplet/src/address.ts');
+  const { DEFAULT_RELAYS } = await import('../client/src/address.ts');
   assert.ok(
     guide.includes(`[${DEFAULT_RELAYS.map((r) => `'${r}'`).join(', ')}]`),
     'context.md quotes the default relays',
@@ -276,7 +276,7 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
 
   // Every error the guide lists comes from the server or the shared modules.
   const code = [...sources]
-    .filter(([path]) => /^(server|napplet)\/src\/.*\.ts$/.test(path))
+    .filter(([path]) => /^(server|napplet|client)\/src\/.*\.ts$/.test(path))
     .map(([, source]) => source)
     .join('\n');
   const errors = guide.match(/## 6\. Errors[\s\S]*?\n## /)?.[0];

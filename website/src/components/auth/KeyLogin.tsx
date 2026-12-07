@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EyeIcon, EyeOffIcon, KeyRoundIcon, SparklesIcon, TriangleAlertIcon } from 'lucide-react';
 import { useAccountManager } from 'applesauce-react/hooks';
-import { generateAccount, loginPrivateKey } from '@print-portal/client/nostr';
+import { generateAccount, loginPrivateKey } from '@/lib/nostr/accounts';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

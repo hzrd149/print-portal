@@ -2,8 +2,8 @@
 // lazily: a server is contacted only when a screen asks for it. Switching the
 // account closes every connection; the next screen builds fresh ones.
 import { connectNostr, PrintClient, type Link, type LoginStep, type ProofSigner } from '@print-portal/client/cvm';
-import type { Account } from '../../../napplet/src/protocol';
-import type { ServerRef } from '../../../napplet/src/address';
+import type { Account } from '@print-portal/client/protocol';
+import type { ServerRef } from '@print-portal/client/address';
 import { describeProblem, type Problem } from './errors';
 import { CLIENT_NAME } from './nostr';
 

@@ -3,8 +3,8 @@
 // the file hosts only ever see ciphertext.
 import { multiServerUpload } from 'blossom-client-sdk/actions/multi-server';
 import { createUploadAuth } from 'blossom-client-sdk/auth';
-import { encryptDocument, formatBlossomUri, type BlobRef } from '../../napplet/src/blob.js';
-import type { EventTemplate, SignedEvent } from './cvm.js';
+import { encryptDocument, formatBlossomUri, type BlobRef } from './blob.ts';
+import type { EventTemplate, SignedEvent } from './cvm.ts';
 
 export interface BlobSigner {
   signEvent(template: EventTemplate): Promise<SignedEvent>;

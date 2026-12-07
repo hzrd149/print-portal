@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { CARD_DEFAULTS, cardToPdf, noteToPdf, type CardStyle } from '@/lib/print/note';
 import { initialPaper, layoutPaper, paperError, type Paper } from '../../../../napplet/src/paper';
-import type { PrintCapabilities, PrintOptions } from '../../../../napplet/src/print-options';
+import type { PrintCapabilities, PrintOptions } from '@print-portal/client/print-options';
 import { PaperPicker } from './PaperPicker';
 
 export interface NoteDraft {

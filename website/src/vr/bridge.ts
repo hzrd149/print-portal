@@ -7,11 +7,12 @@
 // belongs to the scene: which document sits in the printer, the selected job,
 // the job cards thrown off the conveyor and the status line. No React, no
 // three.js.
-import { isTerminal, jobMessage } from '@print-portal/client/jobs';
+import { isTerminal } from '@print-portal/client/jobs';
+import { jobMessage } from '@/components/jobs/job-text';
 import type { StagedDoc } from '@print-portal/client/documents';
-import type { Format } from '../../../napplet/src/formats';
-import type { PrintCapabilities, PrintOptions } from '../../../napplet/src/print-options';
-import type { Account, Job } from '../../../napplet/src/protocol';
+import type { Format } from '@print-portal/client/formats';
+import type { PrintCapabilities, PrintOptions } from '@print-portal/client/print-options';
+import type { Account, Job } from '@print-portal/client/protocol';
 import type { Problem } from '@/lib/errors';
 import { itemProblem, type ItemStatus, type Progress, type TrayState } from '@/lib/print/tray';
 

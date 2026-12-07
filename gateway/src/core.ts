@@ -5,15 +5,15 @@ import { join, resolve } from 'node:path';
 import { npubEncode } from 'nostr-tools/nip19';
 import { PrintClient, connectNostr, type ProofSigner } from '@print-portal/client/cvm';
 import { uploadEncrypted } from '@print-portal/client/blossom';
-import { parseServerAddress, type ServerRef } from '../../napplet/src/address';
-import { sniffFormat } from '../../napplet/src/formats';
-import { MAX_BYTES, TERMINAL_JOB_STATUSES, type Job } from '../../napplet/src/protocol';
+import { parseServerAddress, type ServerRef } from '@print-portal/client/address';
+import { sniffFormat } from '@print-portal/client/formats';
+import { MAX_BYTES, TERMINAL_JOB_STATUSES, type Job } from '@print-portal/client/protocol';
 import {
   NO_CAPABILITIES,
   checkOptions,
   type PrintCapabilities,
   type PrintOptions,
-} from '../../napplet/src/print-options';
+} from '@print-portal/client/print-options';
 import { Identity, privateDir, startPairing, writePrivate } from './identity';
 
 type Remote = Pick<PrintClient, 'printers' | 'upload' | 'submit' | 'job' | 'cancel'> & { close(): Promise<void> };

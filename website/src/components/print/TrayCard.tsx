@@ -8,7 +8,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react';
-import { describeOptions } from '../../../../napplet/src/print-options';
+import { describeOptions } from '@print-portal/client/print-options';
 import { LinkButton } from '@/components/app/LinkButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

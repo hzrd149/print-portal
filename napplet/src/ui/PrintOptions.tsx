@@ -10,7 +10,7 @@ import {
   SIDES_LABELS,
   type PrintCapabilities,
   type PrintOptions as Options,
-} from '../print-options.js';
+} from '@print-portal/client/print-options';
 import { Input, NativeSelect } from './kit';
 import { PaperPicker } from './PaperPicker';
 

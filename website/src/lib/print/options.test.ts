@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_CAPABILITIES, type PrintCapabilities } from '../../../../napplet/src/print-options';
+import { NO_CAPABILITIES, type PrintCapabilities } from '@print-portal/client/print-options';
 import { diffOptions, fitOptions, mergeOptions, notePaper, setOption } from './options';
 
 const caps: PrintCapabilities = {

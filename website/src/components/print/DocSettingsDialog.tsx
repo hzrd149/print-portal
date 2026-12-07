@@ -1,5 +1,5 @@
 import { EyeIcon, RotateCcwIcon } from 'lucide-react';
-import type { PrintCapabilities, PrintOptions } from '../../../../napplet/src/print-options';
+import type { PrintCapabilities, PrintOptions } from '@print-portal/client/print-options';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

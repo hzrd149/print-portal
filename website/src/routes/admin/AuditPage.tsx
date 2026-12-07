@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useServer } from '@/hooks/useServers';
 import { toolKey } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
-import type { AuditEntry } from '../../../../napplet/src/protocol';
+import type { AuditEntry } from '@print-portal/client/protocol';
 
 /** "Today", "Yesterday" or a date, for grouping rows. */
 function dayHeading(ms: number, now = new Date()) {

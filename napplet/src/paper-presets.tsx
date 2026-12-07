@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useState, type ReactNode } from 'react';
 import { storage } from '@napplet/sdk';
 import { runtimeHasDomain } from './domain-availability.js';
-import { isDimension, type MediaDimensions } from './print-options.js';
+import { isDimension, type MediaDimensions } from '@print-portal/client/print-options';
 
 type Preset = { name: string; size: MediaDimensions };
 interface PaperPresets {

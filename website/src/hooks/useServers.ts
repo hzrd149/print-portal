@@ -1,11 +1,11 @@
 // Saved servers and their signed-in clients. See src/lib/connections.ts.
 import { useContext, useEffect, useSyncExternalStore } from 'react';
 import type { PrintClient } from '@print-portal/client/cvm';
-import type { Account } from '../../../napplet/src/protocol';
+import type { Account } from '@print-portal/client/protocol';
 import type { Connection, ConnectionStatus, PoolSnapshot } from '@/lib/connections';
 import type { Problem } from '@/lib/errors';
 import type { SavedServer } from '@/lib/servers';
-import type { ServerRef } from '../../../napplet/src/address';
+import type { ServerRef } from '@print-portal/client/address';
 import { ServerContext, type ServerContextValue } from '@/providers/server-context';
 
 export function useServerContext(): ServerContextValue {

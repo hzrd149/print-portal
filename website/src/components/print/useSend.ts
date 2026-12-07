@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { jobMessage } from '@print-portal/client/jobs';
+import { jobMessage } from '@/components/jobs/job-text';
 import { INVALIDATES, toolKey } from '@/hooks/useTool';
 import { uploadLarge } from '@/lib/print/blossom';
 import { jobLink } from '@/lib/print/format';

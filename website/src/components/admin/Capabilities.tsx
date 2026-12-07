@@ -2,7 +2,7 @@
 // the rest of its CUPS capabilities, with the queue's defaults marked.
 import type { ReactNode } from 'react';
 import { CheckIcon, XIcon } from 'lucide-react';
-import { formatOf } from '../../../../napplet/src/formats';
+import { formatOf } from '@print-portal/client/formats';
 import {
   COLOR_LABELS,
   MAX_COPIES,
@@ -12,7 +12,7 @@ import {
   mediaLabel,
   type Choice,
   type PrintCapabilities,
-} from '../../../../napplet/src/print-options';
+} from '@print-portal/client/print-options';
 import { cn } from '@/lib/utils';
 
 const short = (label: string) => label.replace(/ \(.*\)$/, '');

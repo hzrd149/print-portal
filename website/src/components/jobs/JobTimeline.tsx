@@ -1,6 +1,6 @@
 import { CheckIcon, MinusIcon, XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { Job } from '../../../../napplet/src/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import { formatWhen, jobTimeline, type StepState } from './job-model';
 
 const dot: Record<StepState, string> = {

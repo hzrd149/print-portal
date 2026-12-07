@@ -7,7 +7,7 @@ import {
   type Choice,
   type PrintCapabilities,
   type PrintOptions,
-} from '../../../../napplet/src/print-options';
+} from '@print-portal/client/print-options';
 
 const CHOICES = ['sides', 'color', 'orientation', 'scaling', 'numberUp'] as const;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { npubEncode, nprofileEncode } from 'nostr-tools/nip19';
-import { DEFAULT_RELAYS } from '../../../napplet/src/address';
+import { DEFAULT_RELAYS } from '@print-portal/client/address';
 import { pajaIntentLink, printOpenUri } from '../../../napplet/src/intent';
 import {
   ACTIVE_SERVER_KEY,

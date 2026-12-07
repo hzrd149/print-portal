@@ -1,6 +1,6 @@
 import { PrinterIcon } from 'lucide-react';
 import { useId } from 'react';
-import { describe as describeFormats } from '../../../../napplet/src/formats';
+import { describe as describeFormats } from '@print-portal/client/formats';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { fitNote } from '@/lib/print/format';

@@ -1,6 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { sniffFormat } from '../../../../napplet/src/formats';
+import { sniffFormat } from '@print-portal/client/formats';
 import { CARD_DEFAULTS, cardToPdf, noteFileName, noteToPdf, wrapText } from './note';
 
 describe('quick notes', () => {

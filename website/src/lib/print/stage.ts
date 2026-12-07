@@ -1,9 +1,10 @@
 // Getting documents into the tray: picked, dropped or pasted files, shared
 // files and kept files from the local library for a reprint.
-import { mib, READ_LIMIT, readDocument, type StagedDoc } from '@print-portal/client/documents';
-import { sha256Hex } from '../../../../napplet/src/blob';
-import { formatOf, sniffFormat } from '../../../../napplet/src/formats';
-import type { PrintOptions } from '../../../../napplet/src/print-options';
+import { mib, type StagedDoc } from '@print-portal/client/documents';
+import { READ_LIMIT, readDocument } from '@/lib/print/documents';
+import { sha256Hex } from '@print-portal/client/blob';
+import { formatOf, sniffFormat } from '@print-portal/client/formats';
+import type { PrintOptions } from '@print-portal/client/print-options';
 import type { JobRecord, Library } from '@/lib/library';
 
 export interface Staged {

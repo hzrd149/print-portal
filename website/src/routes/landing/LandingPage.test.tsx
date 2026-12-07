@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { createNostr } from '@print-portal/client/nostr';
+import { createNostr } from '@/lib/nostr/accounts';
 import type { Connector } from '@/lib/connections';
 import { AppProviders } from '@/providers/AppProviders';
 import { routes } from '@/routes';
