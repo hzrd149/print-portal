@@ -200,11 +200,12 @@ function dashboard(state: AdminSnapshot, session: Session) {
 
 export function createAdminHandler(core: AdminCore, origin: string, setupCode: string) {
   const site = new URL(origin);
+  setupCode = setupCode.trim();
   if (
     !['127.0.0.1', '[::1]', 'localhost'].includes(site.hostname) ||
     !['http:', 'https:'].includes(site.protocol) ||
     site.origin !== origin ||
-    !setupCode.trim()
+    !setupCode
   ) {
     throw new Error('A canonical loopback origin and a terminal setup code are required');
   }
@@ -246,7 +247,7 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
     if (body === null || body.length > 16384) return response('Invalid form', 400);
     const data = new URLSearchParams(body);
     if (url.pathname === '/login') {
-      if (!setupCode || data.get('code') !== setupCode) return response('Invalid or used setup code', 403);
+      if (!setupCode || data.get('code')?.trim() !== setupCode) return response('Invalid or used setup code', 403);
       setupCode = '';
       session = { token: crypto.randomUUID(), csrf: crypto.randomUUID(), expires: Date.now() + SESSION_SECONDS * 1000 };
       return showDashboard(session);

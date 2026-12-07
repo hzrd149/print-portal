@@ -104,7 +104,8 @@ test('only the terminal code opens a session; concurrent redemption succeeds onc
   expect(core.snapshot).not.toHaveBeenCalled();
   expect((await post('/refresh', { id: 'keyB' })).status).toBe(401);
   expect((await post('/login', { code: 'wrong' })).status).toBe(403);
-  const attempts = await Promise.all([post('/login', { code: setupCode }), post('/login', { code: setupCode })]);
+  const pasted = ` \t${setupCode}\r\n`;
+  const attempts = await Promise.all([post('/login', { code: pasted }), post('/login', { code: pasted })]);
   expect(attempts.map((res) => res.status).sort()).toEqual([200, 403]);
 });
 
