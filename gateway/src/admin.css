@@ -44,12 +44,6 @@ h2 {
 section {
   @apply min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-paper sm:p-6;
 }
-nav {
-  @apply flex flex-wrap gap-2;
-}
-nav a {
-  @apply rounded-lg bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground hover:bg-accent;
-}
 ul {
   @apply grid gap-4;
 }

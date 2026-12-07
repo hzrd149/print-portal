@@ -115,8 +115,7 @@ function dashboard(state: AdminSnapshot, session: Session) {
     ${TERMINAL_JOB_STATUSES.includes(j.status) ? '' : form('cancel', idField(j.id), 'Cancel job')}</li>`,
     )
     .join('');
-  return page(`<nav><a href="#printers">Printers</a> · <a href="#servers">Servers</a> · <a href="#jobs">Jobs</a> · <a href="#settings">Settings</a></nav>
-    ${form('dashboard', '', 'Refresh dashboard')}
+  return page(`${form('dashboard', '', 'Refresh dashboard')}
     <section id="printers"><h2>Printers</h2>${printers ? `<ul>${printers}</ul>` : 'No queues discovered.'}</section>
     <section id="servers"><h2>Servers</h2><ul>${servers}</ul>${form(
       'server',
