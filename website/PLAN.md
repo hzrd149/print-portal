@@ -51,6 +51,8 @@ Status: done (2026-12-07). React Router 7, the app shell, the friendly print-sho
 
 ### 3. Printing
 
+Status: done (2026-12-07). Drop, pick, paste and quick-note intake, the batch tray with per-document settings and presets, the pdf.js preview with click-to-select page ranges and an N-up sheet simulation, a submit queue capped at `max_pending_uploads` with resume and Blossom for large files, reprint from `/app?reprint=<server>:<job>`, plus the PWA (manifest, offline shell, share target to `/app?share=<id>`) from phase 7.
+
 - Drop zone and file picker, paste handler (images and text), and a quick-note editor that renders text to a PDF.
 - Batch tray: per-file and print-all options from `printers_list` capabilities, presets, and an upload queue that respects the server's pending cap.
 - Full preview: page thumbnails, page-range selection by click, N-up and orientation simulation.

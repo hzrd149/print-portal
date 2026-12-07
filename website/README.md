@@ -21,6 +21,8 @@ bun run --cwd website lint   # oxlint
 - `src/providers/`: `AppProviders` (TanStack Query, applesauce `EventStore` and accounts, theme, servers, sign-in dialog).
 - `src/lib/`: `nostr.ts` (the one applesauce context, accounts saved under `print-portal-web:*`), `servers.ts` (saved servers), `connections.ts` (one signed-in `PrintClient` per server), `errors.ts` (kind error messages), `theme.ts`.
 - `src/hooks/`: `useServers` (`useServer`, `useServerList`, `useServerClients`), `useTool` (TanStack Query over CVM tools), `useProfile`, `useTheme`, `useSignIn`, `useObservableValue`.
+- `src/lib/print/` and `src/components/print/`: the print screen. `tray.ts` holds the batch tray and its submit queue (`queue.ts`, at most `max_pending_uploads` per server), `pages.ts` the page-range selection and N-up sheet maths, `note.ts` the quick-note PDF (pdf-lib), `pdf.ts` the lazy pdf.js previews, `stage.ts` staging and `/app?reprint=<server>:<job>`, `shared.ts` the files the service worker receives.
+- `src/sw.ts`: the service worker (vite-plugin-pwa, `injectManifest`): offline app shell and the Web Share Target, which stores shared files and opens `/app?share=<id>`. The manifest lives in `vite.config.ts`; its icons are in `public/`.
 - `src/components/`: `ui/` (shadcn, style `base-vega`), `app/` (shell, nav, page header, empty states), `auth/` (sign-in), `nostr/` (avatars and names), `servers/`, `brand/`, `theme/`.
 
 Add shadcn components with `bunx --bun shadcn@latest add <name>`. With the React Compiler on, never call applesauce's `use$` directly; use `useObservableValue`.
