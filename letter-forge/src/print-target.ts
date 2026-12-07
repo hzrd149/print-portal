@@ -4,7 +4,7 @@
 // downloaded PDF. The duplex plan and the job settings are pure and tested.
 import { cvm, fs, identity, outbox, storage, upload } from '@napplet/sdk';
 import { parseServerAddress, serverAddress } from '@print-portal/client/address';
-import { PrintClient, type LoginStep, type PrinterList } from '@print-portal/client/client';
+import { PrintClient, type LoginStep, type PrinterList, type WatchOptions } from '@print-portal/client/client';
 import { prepare } from '@print-portal/client/documents';
 import { nappletSigner, nappletTransport, nappletUploader } from '@print-portal/client/napplet';
 import { type PrintProgress, type PrintState } from '@print-portal/client/print';
@@ -17,7 +17,6 @@ import {
   type PrintOptions,
 } from '@print-portal/client/print-options';
 import { MAX_BYTES, type Account, type Job, type ServerRef } from '@print-portal/client/protocol';
-import { watchJob, type WatchOptions } from '@print-portal/client/watch';
 import { runtimeHasDomain } from './domain-availability.ts';
 import type { Paper } from './model.ts';
 
@@ -250,9 +249,9 @@ export async function sendPdf(
   });
 }
 
-/** Follow a job until it finishes (or `signal` aborts); see `watchJob`. */
+/** Follow a job until it finishes (or `signal` aborts); see `PrintClient.watch`. */
 export function watchLetterJob(session: PrintServerSession, id: string, options?: WatchOptions): AsyncGenerator<Job> {
-  return watchJob(session.client, id, options);
+  return session.client.watch(id, options);
 }
 
 // ---------------------------------------------------------------------------
