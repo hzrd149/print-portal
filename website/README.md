@@ -16,7 +16,7 @@ bun run --cwd website lint   # oxlint
 
 ## Deploy
 
-Every build also writes `dist/404.html` (`scripts/spa-fallback.mjs`), a copy of `index.html` that static hosts serve for unknown paths, so deep links such as `/app/jobs` reach the router. Under a subpath it first sends visitors of paths outside `WEB_BASE` to the site's start page.
+Every build also writes `404.html` next to `index.html` (the `spaFallback` plugin in `vite.config.ts`, so `--outDir` and other `vite build` flags apply), a copy of `index.html` that static hosts serve for unknown paths, so deep links such as `/app/jobs` reach the router. Under a subpath it first sends visitors of paths outside `WEB_BASE` to the site's start page.
 
 - **GitHub Pages.** `.github/workflows/pages.yml` publishes one site with both web clients on every push to `master` that touches them: the VR portal at https://hzrd149.github.io/napplet-print-portal/ (unchanged) and this website at https://hzrd149.github.io/napplet-print-portal/web/, built with `WEB_BASE=/<repo>/web/`. The website's `404.html` goes to the site root, because Pages serves only one. The job runs the client, VR and website tests, the website lint and both builds (with their type-checks) first.
 - **nsite.** `bun run website:deploy` builds with the root base and publishes `dist/` as the named nsite `print-portal` (`.nsite/config.json`, with `fallback: /index.html` for client-side routes); `bun run --cwd website deploy:dry` previews it. Signing needs a key: link your nsyte bunker once with `nsyte bunker use` in `website/` (it writes `bunkerPubkey` to the config), or pass `--sec`. Like the VR portal, the deploy passes `--skip-secrets-scan`, because the scan flags the bundle's `bunker://` help text and crypto constants.

@@ -127,6 +127,7 @@
         "workbox-core": "^7.4.1",
         "workbox-precaching": "^7.4.1",
         "workbox-routing": "^7.4.1",
+        "workbox-window": "^7.4.1",
       },
       "devDependencies": {
         "@babel/core": "^7.29.13",

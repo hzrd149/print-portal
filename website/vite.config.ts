@@ -1,7 +1,8 @@
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -26,19 +27,49 @@ const SHARE_ACCEPT = [
   '.txt',
 ];
 
+/**
+ * Writes 404.html next to index.html, the single-page-app fallback: static
+ * hosts (GitHub Pages, nsite gateways) serve it for any path they have no file
+ * for, such as a deep link to /app/jobs, and the router renders that route.
+ * Under a subpath the host's 404 page also answers for paths outside the
+ * site, so the copy first sends those visitors to the site's start page.
+ */
+function spaFallback(): Plugin {
+  let outDir = '';
+  return {
+    name: 'spa-fallback',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      let html = await readFile(path.join(outDir, 'index.html'), 'utf8');
+      if (base !== '/') {
+        const guard =
+          `<script>(function(){var b=${JSON.stringify(base)},p=location.pathname;` +
+          `if(p.indexOf(b)!==0&&p+'/'!==b)location.replace(b)})()</script>`;
+        html = html.replace('<head>', `<head>\n    ${guard}`);
+      }
+      await writeFile(path.join(outDir, '404.html'), html);
+    },
+  };
+}
+
 export default defineConfig({
   base,
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
+    spaFallback(),
     // An installable app with an offline shell and a share target; src/sw.ts is the worker.
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      registerType: 'autoUpdate',
-      injectRegister: 'script-defer',
+      // src/main.tsx registers the worker and asks before an update takes over.
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['icon-256.png', 'apple-touch-icon.png'],
       injectManifest: {
         globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest}', '**/*latin*.woff2'],
