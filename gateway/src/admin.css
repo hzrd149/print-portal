@@ -86,3 +86,28 @@ button {
 .ready {
   @apply bg-success/15 text-foreground;
 }
+summary {
+  @apply cursor-pointer rounded-sm py-1 text-sm font-medium;
+}
+.setting {
+  @apply border-t border-border py-3;
+}
+.setting > summary {
+  @apply font-heading text-lg;
+}
+.setting[open] > :not(summary) {
+  @apply mt-3;
+}
+.setting p {
+  @apply text-sm text-muted-foreground;
+}
+.setting select,
+.setting textarea {
+  @apply min-w-0 rounded-lg border border-input bg-background p-2 text-foreground;
+}
+.setting textarea {
+  @apply w-full font-mono text-sm;
+}
+form[action='/logout'] button {
+  @apply bg-secondary text-secondary-foreground;
+}

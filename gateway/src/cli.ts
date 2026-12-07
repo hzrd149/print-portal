@@ -34,7 +34,7 @@ async function main() {
         printers: printers.map((p) => ({ ...p, uri: `${ippOrigin}/printers/${encodeURIComponent(p.id)}` })),
         jobs: jobs.map((j) => ({
           id: j.id,
-          printer: names.get(j.printerId) ?? j.printerId,
+          printer: names.get(j.printerId) ?? 'Removed printer',
           status: j.status,
           reason: j.reason,
           uuid: j.uuid,
