@@ -126,7 +126,7 @@ function render() {
                <button id="connect" class="hot" type="button" ${!account || state.busy ? 'disabled' : ''}>CONNECT</button>
              </div>
              ${state.recent.length ? `<div class="chips">${state.recent.map((r, i) => `<button type="button" data-recent="${i}" title="${esc(r.address)}">${esc(shortKey(r.pubkey))}${r.printer ? ` · ${esc(r.printer)}` : ''}</button>`).join('')}</div>` : ''}
-             <p class="note">Ask the printer's owner for the server nprofile (<code>bun run cli pubkey</code>). ${account ? '' : 'Sign in first.'}</p>`
+             <p class="note">Ask the printer's owner for the server nprofile (<code>bun run server:cli pubkey</code>). ${account ? '' : 'Sign in first.'}</p>`
       }
       ${status(state.uplink)}
     </section>

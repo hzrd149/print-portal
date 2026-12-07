@@ -70,7 +70,7 @@ A public landing site plus a full print management web app in `website/`, built 
 
 ### 6. Landing site
 
-- Hero with the privacy story (no open ports, end-to-end encrypted over Nostr, npub allowlist), how it works, self-host quick start (Docker, `CUPS_PRINTERS`, `bun run cli pubkey`), other clients (napplet in Kehto Paja, VR portal), and a "Connect" box that takes an nprofile or share link straight into the app.
+- Hero with the privacy story (no open ports, end-to-end encrypted over Nostr, npub allowlist), how it works, self-host quick start (Docker, `CUPS_PRINTERS`, `bun run server:cli pubkey`), other clients (napplet in Kehto Paja, VR portal), and a "Connect" box that takes an nprofile or share link straight into the app.
 
 ### 7. Ship
 

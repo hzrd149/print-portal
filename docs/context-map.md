@@ -10,7 +10,7 @@ Read the smallest set that covers the change.
 | Which `@napplet` package to import   | `docs/package-surfaces.md`                                             |
 | Missing NAP interface or wire format | `docs/new-nap-proposals.md`                                            |
 | Pre-merge checklist                  | `docs/authoring-checklist.md`                                          |
-| Conformance testing                  | `bun run test:conformance` / `:ui` (see README)                        |
+| Conformance testing                  | `bun run napplet:test:conformance` / `:ui` (see README)                |
 | Agent workflow                       | `bunx --bun skills add napplet/napplet`, then the `napplet-make` skill |
 | Layout and visual contract           | `napplet-ui` skill; `napplet/src/styles.css` header comment            |
 

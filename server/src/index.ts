@@ -22,7 +22,7 @@ export async function serve(
     .split(',')
     .map((q) => q.trim())
     .filter(Boolean);
-  if (!queues.length) throw Error('Set --printers or PRINTERS. Run `bun run cli printers` to list local queues.');
+  if (!queues.length) throw Error('Set --printers or PRINTERS. Run `bun run server:cli printers` to list local queues.');
   if (queues.some((q) => !/^[\w.-]+$/.test(q))) throw Error('Invalid queue name in --printers or PRINTERS');
   const relays = resolveRelays(options.relays);
   const maxBlobMib = options.maxBlobMib ?? Number(process.env.MAX_BLOB_MIB ?? 50);

@@ -7,14 +7,14 @@ You stand on a glowing platform in a synthwave void. Staged documents float as h
 ## Run it
 
 ```bash
-bun run dev:vr                      # http://localhost:5180
-VR_HTTPS=1 bun run dev:vr -- --host # HTTPS on the LAN, for a headset
-bun run build:vr                    # static site in vr-portal/dist/ (relative paths; host it anywhere)
+bun run vr-portal:dev                      # http://localhost:5180
+VR_HTTPS=1 bun run vr-portal:dev -- --host  # HTTPS on the LAN, for a headset
+bun run vr-portal:build                    # static site in vr-portal/dist/ (relative paths; host it anywhere)
 ```
 
 WebXR only works in a secure context, so a headset needs HTTPS (or `localhost` through `adb reverse`). With `VR_HTTPS=1`, Vite serves a self-signed certificate. Accept it once in the headset browser.
 
-Publish it as an nsite named `print-vr` (configured in `.nsite/config.json`) with `bun run deploy:vr`. Signing goes through the user's nsyte bunker, so the user has to approve it, and `bun run --cwd vr-portal deploy:dry` previews the deploy. The deploy passes `--skip-secrets-scan` on purpose: in the built bundle, nsyte's scan flags the bunker:// help text, secp256k1 constants and minified token identifiers as secrets.
+Publish it as an nsite named `print-vr` (configured in `.nsite/config.json`) with `bun run vr-portal:deploy`. Signing goes through the user's nsyte bunker, so the user has to approve it, and `bun run --cwd vr-portal deploy:dry` previews the deploy. The deploy passes `--skip-secrets-scan` on purpose: in the built bundle, nsyte's scan flags the bunker:// help text, secp256k1 constants and minified token identifiers as secrets.
 
 Every push to `master` that touches the VR portal or the shared modules also publishes it to GitHub Pages at https://hzrd149.github.io/napplet-print-portal/ (`.github/workflows/pages.yml`), after its tests and type-check pass.
 
@@ -65,12 +65,12 @@ Shared protocol code comes from `../napplet/src/` (`protocol.ts`, `address.ts`, 
 
 ## Tests
 
-`bun run test:vr` runs:
+`bun run vr-portal:test` runs:
 
 - The session state machine.
 - The settings rows.
 - The bunker scan parser.
 
-`bun run test:client` covers the shared package: `PrintClient` against the real server tools over an in-memory MCP link with a fake CUPS (sign-in, chunked upload with resume, retry without reprinting, cancel and automatic re-login) and the NIP-05 bunker lookup.
+`bun run client:test` covers the shared package: `PrintClient` against the real server tools over an in-memory MCP link with a fake CUPS (sign-in, chunked upload with resume, retry without reprinting, cancel and automatic re-login) and the NIP-05 bunker lookup.
 
 The scene has no automated tests. Dev builds expose `window.portal.session()` and `window.portal.world()` for browser automation.

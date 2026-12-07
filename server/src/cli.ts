@@ -4,7 +4,7 @@ import { loadServerKey, resolveRelays, serverAddress } from './keys.ts';
 import { NAPPLET_NADDR, PAJA_URL, pajaIntentLink } from '../../napplet/src/intent.ts';
 
 process.umask(0o077);
-const cli = new Command().name('bun run cli').description('Run and inspect the private print server.');
+const cli = new Command().name('bun run server:cli').description('Run and inspect the private print server.');
 
 function cvmCommand() {
   return new Command()
