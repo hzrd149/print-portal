@@ -1,38 +1,62 @@
 // The route table. Each feature owns its folder under src/routes/.
+// The landing page and the site layout load with the first chunk; everything
+// else (the app shell and every app page) is code-split and loads on demand,
+// so visitors to the landing page never download the app.
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Outlet, type RouteObject } from 'react-router';
+import { PageLoading } from '@/components/app/PageLoading';
 import { RequireRole } from '@/components/app/RequireRole';
-import { AppLayout } from '@/layouts/AppLayout';
 import { SiteLayout } from '@/layouts/SiteLayout';
-import { AccountsPage } from '@/routes/admin/AccountsPage';
-import { AdminJobsPage } from '@/routes/admin/AdminJobsPage';
-import { AuditPage } from '@/routes/admin/AuditPage';
-import { DashboardPage } from '@/routes/admin/DashboardPage';
-import { PrintersPage } from '@/routes/admin/PrintersPage';
-import { ConnectPage } from '@/routes/connect/ConnectPage';
-import { JobsPage } from '@/routes/jobs/JobsPage';
-import { UsagePage } from '@/routes/jobs/UsagePage';
 import { LandingPage } from '@/routes/landing/LandingPage';
-import { NotFoundPage } from '@/routes/NotFoundPage';
-import { PrintPage } from '@/routes/print/PrintPage';
-import { ServersPage } from '@/routes/servers/ServersPage';
-import { SettingsPage } from '@/routes/settings/SettingsPage';
+
+/** `React.lazy` for a named export. */
+function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return lazy(async () => ({ default: (await load())[name] as ComponentType }));
+}
+
+const AppLayout = lazyNamed(() => import('@/layouts/AppLayout'), 'AppLayout');
+const AccountsPage = lazyNamed(() => import('@/routes/admin/AccountsPage'), 'AccountsPage');
+const AdminJobsPage = lazyNamed(() => import('@/routes/admin/AdminJobsPage'), 'AdminJobsPage');
+const AuditPage = lazyNamed(() => import('@/routes/admin/AuditPage'), 'AuditPage');
+const DashboardPage = lazyNamed(() => import('@/routes/admin/DashboardPage'), 'DashboardPage');
+const PrintersPage = lazyNamed(() => import('@/routes/admin/PrintersPage'), 'PrintersPage');
+const ConnectPage = lazyNamed(() => import('@/routes/connect/ConnectPage'), 'ConnectPage');
+const JobsPage = lazyNamed(() => import('@/routes/jobs/JobsPage'), 'JobsPage');
+const UsagePage = lazyNamed(() => import('@/routes/jobs/UsagePage'), 'UsagePage');
+const NotFoundPage = lazyNamed(() => import('@/routes/NotFoundPage'), 'NotFoundPage');
+const PrintPage = lazyNamed(() => import('@/routes/print/PrintPage'), 'PrintPage');
+const ServersPage = lazyNamed(() => import('@/routes/servers/ServersPage'), 'ServersPage');
+const SettingsPage = lazyNamed(() => import('@/routes/settings/SettingsPage'), 'SettingsPage');
+
+/** A lazily loaded page with the friendly loading sheet while its chunk arrives. */
+function page(Page: ComponentType, label?: string) {
+  return (
+    <Suspense fallback={<PageLoading label={label} />}>
+      <Page />
+    </Suspense>
+  );
+}
 
 export const routes: RouteObject[] = [
   {
     element: <SiteLayout />,
     children: [
       { index: true, element: <LandingPage /> },
-      { path: 'connect', element: <ConnectPage /> },
-      { path: '*', element: <NotFoundPage /> },
+      { path: 'connect', element: page(ConnectPage, 'Connecting') },
+      { path: '*', element: page(NotFoundPage) },
     ],
   },
   {
     path: 'app',
-    element: <AppLayout />,
+    element: (
+      <Suspense fallback={<PageLoading label="Opening Print Portal" fullscreen />}>
+        <AppLayout />
+      </Suspense>
+    ),
     children: [
-      { index: true, element: <PrintPage /> },
-      { path: 'jobs', element: <JobsPage /> },
-      { path: 'usage', element: <UsagePage /> },
+      { index: true, element: page(PrintPage) },
+      { path: 'jobs', element: page(JobsPage) },
+      { path: 'usage', element: page(UsagePage) },
       {
         path: 'admin',
         element: (
@@ -41,23 +65,19 @@ export const routes: RouteObject[] = [
           </RequireRole>
         ),
         children: [
-          { index: true, element: <DashboardPage /> },
-          { path: 'jobs', element: <AdminJobsPage /> },
-          { path: 'printers', element: <PrintersPage /> },
-          { path: 'audit', element: <AuditPage /> },
+          { index: true, element: page(DashboardPage) },
+          { path: 'jobs', element: page(AdminJobsPage) },
+          { path: 'printers', element: page(PrintersPage) },
+          { path: 'audit', element: page(AuditPage) },
           {
             path: 'accounts',
-            element: (
-              <RequireRole role="owner">
-                <AccountsPage />
-              </RequireRole>
-            ),
+            element: <RequireRole role="owner">{page(AccountsPage)}</RequireRole>,
           },
         ],
       },
-      { path: 'servers', element: <ServersPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: '*', element: <NotFoundPage /> },
+      { path: 'servers', element: page(ServersPage) },
+      { path: 'settings', element: page(SettingsPage) },
+      { path: '*', element: page(NotFoundPage) },
     ],
   },
 ];
