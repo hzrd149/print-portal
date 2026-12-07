@@ -38,6 +38,7 @@
     "vr-portal:dev": "bun run --cwd vr-portal dev",
     "vr-portal:test": "bun run --cwd vr-portal test",
     "website:build": "bun run --cwd website build",
+    "website:deploy": "bun run --cwd website deploy",
     "website:dev": "bun run --cwd website dev",
     "website:test": "bun run --cwd website test"
   },

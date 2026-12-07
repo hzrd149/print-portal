@@ -18,4 +18,31 @@ export default defineConfig({
   server: {
     port: Number(process.env.VITE_PORT) || 5190,
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Split the first load into long-lived vendor chunks, so a deploy that
+        // only changes our code keeps them cached. `$initial` captures only
+        // modules the entry loads anyway; route pages and lazily imported
+        // libraries stay in their own on-demand chunks (see src/routes.tsx).
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,
+              tags: ['$initial'],
+            },
+            {
+              name: 'ui',
+              test: /node_modules[\\/](@base-ui|@floating-ui|tailwind-merge|sonner|cmdk)[\\/]/,
+              tags: ['$initial'],
+            },
+            { name: 'cvm', test: /node_modules[\\/](zod|@contextvm|@modelcontextprotocol)[\\/]/, tags: ['$initial'] },
+            { name: 'crypto', test: /node_modules[\\/](nostr-tools|@noble|@scure)[\\/]/, tags: ['$initial'] },
+            { name: 'nostr', test: /node_modules[\\/](applesauce-[a-z]+|rxjs|@tanstack)[\\/]/, tags: ['$initial'] },
+          ],
+        },
+      },
+    },
+  },
 });

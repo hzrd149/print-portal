@@ -1,0 +1,83 @@
+/*
+ * Landing page motion. Everything here is decoration, so it only runs when the
+ * visitor has not asked for reduced motion; without it the printer simply
+ * shows a finished page.
+ */
+
+.landing-sheet {
+  transform-box: fill-box;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+
+  /* The sheet feeds out of the printer, rests, then fades for the next one. */
+  .landing-sheet {
+    animation: landing-feed 6s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  }
+  /* Printed lines appear as the sheet passes the print head. */
+  .landing-ink {
+    animation: landing-ink 6s ease-out infinite;
+  }
+  .landing-light {
+    animation: landing-blink 1.2s steps(2, jump-none) infinite;
+  }
+  .landing-float {
+    animation: landing-float 7s ease-in-out infinite;
+  }
+  .landing-float-slow {
+    animation: landing-float 11s ease-in-out infinite reverse;
+  }
+}
+
+@keyframes landing-feed {
+  0% {
+    transform: translateY(-78%);
+    opacity: 1;
+  }
+  55%,
+  86% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  96% {
+    transform: translateY(4%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(-78%);
+    opacity: 0;
+  }
+}
+
+@keyframes landing-ink {
+  0%,
+  8% {
+    opacity: 0;
+  }
+  45%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes landing-blink {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes landing-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(4deg);
+  }
+}

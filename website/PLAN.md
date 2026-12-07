@@ -74,6 +74,8 @@ Status: done (2026-12-07). Jobs across servers with search, filters and a deep-l
 
 ### 6. Landing site
 
+Status: done (2026-12-07). Hero with an animated printer, connect box, privacy story, how it works, features, self-host quick start, other clients, FAQ; nav with a mobile menu, Open Graph tags; routes code-split.
+
 - Hero with the privacy story (no open ports, end-to-end encrypted over Nostr, npub allowlist), how it works, self-host quick start (Docker, `CUPS_PRINTERS`, `bun run server:cli pubkey`), other clients (napplet in Kehto Paja, VR portal), and a "Connect" box that takes an nprofile or share link straight into the app.
 
 ### 7. Ship
@@ -81,6 +83,7 @@ Status: done (2026-12-07). Jobs across servers with search, filters and a deep-l
 - PWA manifest, icons from `napplet/assets/`, offline app shell.
 - Root scripts: `website:dev`, `website:build`, `website:test`, added to `verify` and `type-check`.
 - GitHub Pages workflow (next to the VR portal's) and an nsyte config for nsite.
+  - Status: done (2026-12-07). One Pages site: VR portal at `/napplet-print-portal/`, website at `/napplet-print-portal/web/` with a `404.html` SPA fallback; nsite `print-portal` via `bun run website:deploy`.
 - Vitest plus Testing Library tests against the real `makeServer` over `InMemoryTransport`, like the VR portal's. Update the root README and CLAUDE.md.
 
 ## Implementation choices

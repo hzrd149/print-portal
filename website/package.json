@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && bun scripts/spa-fallback.mjs",
     "type-check": "tsc -b",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "NODE_OPTIONS=--no-webstorage vitest run"
+    "test": "NODE_OPTIONS=--no-webstorage vitest run",
+    "deploy": "bun run build && nsyte deploy ./dist --non-interactive --skip-secrets-scan",
+    "deploy:dry": "bun run build && nsyte deploy ./dist --dry-run --skip-secrets-scan"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
