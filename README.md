@@ -4,14 +4,14 @@ Print Portal is a private, invite-only print service over Nostr. A small server 
 
 ## Parts
 
-| Part       | What it is                                                                                                                | Docs                                                     |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `server/`  | The print server: Bun, SQLite and the local CUPS socket. Ships as a Docker image with its own CUPS.                       | This README                                              |
-| `website/` | The landing page and full web app at https://print-portal.ink/, with a WebXR print station at `/vr`.                      | [`website/README.md`](website/README.md)                 |
-| `napplet/` | A sandboxed NIP-5D napplet for Nostr shells such as Kehto Paja, covering printing and administration.                     | [Use the napplet](#the-napplet-in-kehto-paja)            |
-| `gateway/` | A Linux workstation service that exposes remote Print Portal queues as local IPP printers, so any app can print.          | [`gateway/README.md`](gateway/README.md)                 |
-| `client/`  | `@print-portal/client`, the shared TypeScript client (CVM, Nostr sign-in, Blossom upload) behind the website and gateway. | [`AGENTS.md`](AGENTS.md#architecture)                    |
-| `specs/`   | The public CVM protocol: every tool, its arguments, results, errors and access level.                                     | [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) |
+| Part       | What it is                                                                                                       | Docs                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `server/`  | The print server: Bun, SQLite and the local CUPS socket. Ships as a Docker image with its own CUPS.              | This README                                              |
+| `website/` | The landing page and full web app at https://print-portal.ink/, with a WebXR print station at `/vr`.             | [`website/README.md`](website/README.md)                 |
+| `napplet/` | A sandboxed NIP-5D napplet for Nostr shells such as Kehto Paja, covering printing and administration.            | [Use the napplet](#the-napplet-in-kehto-paja)            |
+| `gateway/` | A Linux workstation service that exposes remote Print Portal queues as local IPP printers, so any app can print. | [`gateway/README.md`](gateway/README.md)                 |
+| `client/`  | `@print-portal/client` on JSR: the TypeScript client library behind the website, napplet and gateway.            | [`client/README.md`](client/README.md)                   |
+| `specs/`   | The public CVM protocol: every tool, its arguments, results, errors and access level.                            | [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) |
 
 ## How it works
 
@@ -179,6 +179,14 @@ Every admin and owner change (account edits, grants and revokes, removals, admin
 
 Other clients and compatible servers can speak the same protocol. [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) documents every tool, the login proof, the upload flow and large documents.
 
+In TypeScript, [`@print-portal/client`](client/README.md) on JSR implements it for Bun, Deno, Node, browsers and napplets: typed tool calls with automatic re-login, resumable uploads (chunks, or an encrypted Blossom blob over 2 MiB), a `print()` that never prints twice, and job watching. The core has no dependencies; the ContextVM transport (`/nostr`), napplet adapters (`/napplet`) and Blossom uploader (`/blossom`) are separate entries.
+
+```sh
+deno add jsr:@print-portal/client   # or: npx jsr add @print-portal/client, bunx jsr add @print-portal/client
+```
+
+It is released in lockstep with the server: bump `server/package.json`, `client/package.json` and `client/jsr.json` together, then push a `client-v<version>` tag and `.github/workflows/jsr.yml` publishes it.
+
 ## Development
 
 ```sh
@@ -195,6 +203,7 @@ bun run gateway               # IPP gateway
 | `bun run test:guidance`                                                              | Static repository lint (`tests/guidance.test.mjs`).                                                             |
 | `bun run type-check`                                                                 | Type checks every workspace with `tsc`.                                                                         |
 | `bun run server:test`, `client:test`, `gateway:test`, `napplet:test`, `website:test` | One workspace's tests.                                                                                          |
+| `bun run client:smoke`, `client:check:jsr`                                           | Runs the client core's smoke tests under Node and Deno, and the JSR publish dry run.                            |
 | `bun run server:test:cups`                                                           | Runs the CUPS client against a private, throwaway `cupsd` with a paused null queue (Linux, CUPS 2.x tools).     |
 | `bun run napplet:test:conformance`                                                   | Builds the napplet and runs napplet-conformance in real Chromium (`:ui` for a live runtime UI).                 |
 | `bun run napplet:build`, `website:build`                                             | Production builds.                                                                                              |

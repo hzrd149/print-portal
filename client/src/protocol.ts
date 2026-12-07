@@ -86,7 +86,7 @@ export interface PrinterStats {
 /** An account as the admin printers view sees it (no quota). */
 export type PrinterAccess = Pick<Account, 'pubkey' | 'admin' | 'owner' | 'enabled' | 'printers' | 'invite'>;
 
-/** A print job. `status` is `unknown`, `pending`, `held`, `processing`, `stopped` or a terminal status (see `TERMINAL_JOB_STATUSES`). */
+/** A print job. `status` is `unknown`, `accepted`, `queued`, `held`, `printing`, `stopped`, `cancellation requested` or a terminal status (see `TERMINAL_JOB_STATUSES`). */
 export interface Job {
   /** The upload id the client chose (a UUID), also the CUPS job title. */
   id: string;
