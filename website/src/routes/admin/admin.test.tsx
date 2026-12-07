@@ -13,6 +13,7 @@ import type { NostrContext } from '@print-portal/client/nostr';
 import { AppProviders } from '@/providers/AppProviders';
 import { routes } from '@/routes';
 import type { Account } from '../../../../napplet/src/protocol';
+import { parseInvite } from '@/lib/invite';
 import { FakeServer, storageWith } from './fake-server';
 
 // cmdk measures its list; jsdom has no ResizeObserver.
@@ -40,8 +41,9 @@ const accounts: Account[] = [
   { pubkey: bob, admin: 0, owner: 0, enabled: 1, printers: '', daily_jobs: 10 },
 ];
 
-function setup(path: string, me: Uint8Array, events: Parameters<EventStore['add']>[0][] = []) {
-  const server = new FakeServer({ queues: ['office', 'lab'], accounts, me: getPublicKey(me) });
+function setup(path: string, me: Uint8Array, events: Parameters<EventStore['add']>[0][] = [], extra: Account[] = []) {
+  const server = new FakeServer({ queues: ['office', 'lab'], accounts: [...accounts, ...extra], me: getPublicKey(me) });
+  const storage = storageWith(server);
   const eventStore = new EventStore();
   for (const event of events) eventStore.add(event);
   const manager = new AccountManager();
@@ -51,11 +53,11 @@ function setup(path: string, me: Uint8Array, events: Parameters<EventStore['add'
   const nostr: NostrContext = { pool: new RelayPool(), eventStore, accounts: manager };
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
-    <AppProviders nostr={nostr} connector={server.connector} storage={storageWith(server)}>
+    <AppProviders nostr={nostr} connector={server.connector} storage={storage}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
-  return { server, router };
+  return { server, router, storage };
 }
 
 const profile = (key: Uint8Array, name: string) =>
@@ -200,6 +202,85 @@ describe('Accounts page', () => {
         enabled: true,
       }),
     );
+  });
+
+  it('creates an invite with the chosen limits, shows the link once and never stores the key', async () => {
+    const user = userEvent.setup();
+    const { server, storage } = setup('/app/admin/accounts', ownerKey, [profile(bobKey, 'Bob')]);
+    await screen.findByRole('button', { name: 'Edit Bob' });
+    await user.click(screen.getByRole('button', { name: 'Create invite' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create an invite' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'lab' }));
+    await user.click(within(dialog).getByRole('button', { name: '1 day' }));
+    await user.click(within(dialog).getByRole('button', { name: '20 prints' }));
+    const before = Date.now();
+    await user.click(within(dialog).getByRole('button', { name: 'Create invite' }));
+    const result = await screen.findByRole('dialog', { name: 'Your invite link' });
+    const args = server.callsTo('admin_invites_create')[0]!.args as Record<string, unknown>;
+    expect(args).toMatchObject({ printers: ['lab'], daily_jobs: 10, max_jobs: 20 });
+    expect(Number(args.expires)).toBeGreaterThanOrEqual(before + 86_400_000);
+    expect(Number(args.expires)).toBeLessThan(Date.now() + 86_400_000 + 1000);
+    // Only the public key went to the server; the link carries the matching secret.
+    expect(JSON.stringify(server.calls)).not.toMatch(/nsec1/);
+    const link = within(result).getByTitle(/\/invite#key=nsec1/).textContent!;
+    const invite = parseInvite(new URL(link).hash);
+    expect(invite.pubkey).toBe(args.pubkey);
+    expect(invite.server.pubkey).toBe(server.pubkey);
+    expect(invite.by).toBe(owner);
+    expect(within(result).getByText(/works like a password/)).toBeInTheDocument();
+    // Nothing the app saves holds the secret.
+    expect(storage.dump()).not.toMatch(/nsec1/);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/nsec1/);
+    await user.click(within(result).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByText(link)).toBeNull());
+    // The new guest is listed with its limits.
+    expect(await screen.findByText('Guest')).toBeInTheDocument();
+    expect(screen.getByText(/20 of 20 prints left/)).toBeInTheDocument();
+  });
+
+  it('refuses an invite without any limit before calling the server', async () => {
+    const user = userEvent.setup();
+    const { server } = setup('/app/admin/accounts', ownerKey);
+    await user.click(await screen.findByRole('button', { name: 'Create invite' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create an invite' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'office' }));
+    await user.click(within(dialog).getByRole('button', { name: 'No expiry' }));
+    await user.click(within(dialog).getByRole('button', { name: 'No limit' }));
+    expect(within(dialog).getByText(/needs an expiry, a print limit or both/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Create invite' })).toBeDisabled();
+    expect(server.callsTo('admin_invites_create')).toHaveLength(0);
+  });
+
+  it('ends an invite early', async () => {
+    const user = userEvent.setup();
+    const guest = getPublicKey(generateSecretKey());
+    const { server } = setup(
+      '/app/admin/accounts',
+      ownerKey,
+      [],
+      [
+        {
+          pubkey: guest,
+          admin: 0,
+          owner: 0,
+          enabled: 1,
+          printers: 'office',
+          daily_jobs: 10,
+          invite: 1,
+          expires: null,
+          max_jobs: 5,
+          jobs_left: 2,
+        },
+      ],
+    );
+    expect(await screen.findByText(/2 of 5 prints left/)).toBeInTheDocument();
+    expect(screen.getByText('Guests are never admins')).toBeInTheDocument();
+    const edit = screen.getAllByRole('button', { name: /^Edit / }).at(-1)!;
+    await user.click(edit);
+    await user.click(await screen.findByRole('button', { name: 'End invite' }));
+    const confirm = await screen.findByRole('dialog', { name: 'End this invite?' });
+    await user.click(within(confirm).getByRole('button', { name: 'End invite' }));
+    await waitFor(() => expect(server.accounts.find((a) => a.pubkey === guest)?.enabled).toBe(0));
   });
 
   it('is only for the owner', async () => {

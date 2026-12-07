@@ -1,22 +1,25 @@
 import { useState } from 'react';
-import { RotateCwIcon, UserPlusIcon, UsersIcon } from 'lucide-react';
+import { RotateCwIcon, TicketIcon, UserPlusIcon, UsersIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/app/EmptyState';
 import { Page, PageHeader } from '@/components/app/PageHeader';
 import { AccountRow } from '@/components/admin/AccountRow';
 import { AccountSheet } from '@/components/admin/AccountSheet';
 import { AddAccountDialog } from '@/components/admin/AddAccountDialog';
+import { CreateInviteDialog } from '@/components/admin/CreateInviteDialog';
 import { Pager, QueryProblem } from '@/components/admin/common';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useServer } from '@/hooks/useServers';
 import { useTool, useToolMutation } from '@/hooks/useTool';
+import { serverNprofile } from '@/lib/servers';
 import { cn } from '@/lib/utils';
 
 export function AccountsPage() {
   const server = useServer();
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<string>();
   const list = useTool('admin_users_list', { offset }, { placeholderData: (previous) => previous });
   const add = useToolMutation('admin_users_add');
@@ -24,6 +27,7 @@ export function AccountsPage() {
   const setRole = useToolMutation('admin_users_set_role');
   const grant = useToolMutation('admin_printers_grant');
   const remove = useToolMutation('admin_users_remove');
+  const invite = useToolMutation('admin_invites_create');
 
   const data = list.data;
   const queues = data?.queues ?? [];
@@ -50,6 +54,10 @@ export function AccountsPage() {
             >
               <RotateCwIcon className={cn(list.isFetching && 'animate-spin')} />
               <span className="max-sm:sr-only">Refresh</span>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setInviting(true)} disabled={!data || !server.server}>
+              <TicketIcon />
+              <span className="max-sm:sr-only">Create invite</span>
             </Button>
             <Button size="sm" onClick={() => setAdding(true)} disabled={!data}>
               <UserPlusIcon />
@@ -129,6 +137,18 @@ export function AccountsPage() {
         }}
       />
 
+      {server.server && (
+        <CreateInviteDialog
+          open={inviting}
+          onOpenChange={setInviting}
+          queues={queues}
+          server={serverNprofile(server.server)}
+          serverName={server.server.name}
+          owner={server.user}
+          onCreate={(args) => invite.mutateAsync(args)}
+        />
+      )}
+
       <AccountSheet
         account={editingAccount}
         queues={queues}
@@ -146,6 +166,11 @@ export function AccountsPage() {
           if (!editingAccount) return;
           await remove.mutateAsync({ pubkey: editingAccount.pubkey });
           toast.success('Account removed');
+        }}
+        onEndInvite={async () => {
+          if (!editingAccount) return;
+          await update.mutateAsync({ pubkey: editingAccount.pubkey, enabled: false });
+          toast.success('Invite ended');
         }}
       />
     </Page>

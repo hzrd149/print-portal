@@ -114,6 +114,40 @@ export class FakeServer {
       });
       return {};
     },
+    admin_invites_create: ({ pubkey, printers, daily_jobs = 10, expires, max_jobs }) => {
+      this.requireOwner();
+      if (expires === undefined && max_jobs === undefined)
+        throw Error('An invite needs an expiry, a job limit or both');
+      if (this.accounts.some((a) => a.pubkey === pubkey)) throw Error('Account already exists');
+      const account: Account = {
+        pubkey: String(pubkey),
+        admin: 0,
+        owner: 0,
+        enabled: 1,
+        printers: (printers as string[]).join(','),
+        daily_jobs: Number(daily_jobs),
+        invite: 1,
+        expires: expires === undefined ? null : Number(expires),
+        max_jobs: max_jobs === undefined ? null : Number(max_jobs),
+        jobs_left: max_jobs === undefined ? null : Number(max_jobs),
+      };
+      this.accounts.push(account);
+      return { account };
+    },
+    jobs_stats: () => {
+      const me = this.caller;
+      return {
+        today: 0,
+        daily_jobs: me.daily_jobs,
+        remaining: me.daily_jobs,
+        days: [],
+        by_status: {},
+        by_printer: {},
+        invite: me.invite
+          ? { expires: me.expires ?? null, max_jobs: me.max_jobs ?? null, jobs_left: me.jobs_left ?? null }
+          : null,
+      };
+    },
     admin_users_update: ({ pubkey, enabled, daily_jobs }) => {
       this.requireOwner();
       const target = this.account(pubkey);
@@ -138,7 +172,7 @@ export class FakeServer {
     admin_audit_list: ({ offset = 0, action }) => {
       const owner = !!this.caller.owner;
       const rows = this.audit.filter(
-        (e) => (owner || (e.action !== 'account' && e.action !== 'remove')) && (!action || e.action === action),
+        (e) => (owner || !['account', 'invite', 'remove'].includes(e.action)) && (!action || e.action === action),
       );
       return { entries: rows.slice(Number(offset), Number(offset) + 50) };
     },
@@ -206,5 +240,7 @@ export function storageWith(server: { pubkey: string }) {
     getItem: (k: string) => map.get(k) ?? null,
     setItem: (k: string, v: string) => void map.set(k, v),
     removeItem: (k: string) => void map.delete(k),
+    /** Everything stored, for tests that check what was saved. */
+    dump: () => JSON.stringify([...map]),
   };
 }

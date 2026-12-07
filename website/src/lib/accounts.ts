@@ -11,8 +11,17 @@ const TYPE_LABELS: Record<string, string> = {
   readonly: 'Read only',
 };
 
-export function accountTypeLabel(account: Pick<IAccount, 'type'>) {
-  return TYPE_LABELS[account.type] ?? account.type;
+/** What kind of account this is, after the app's own label for it (a guest from an invite link). */
+export function accountTypeLabel(account: Pick<IAccount, 'type' | 'metadata'>) {
+  const type = TYPE_LABELS[account.type] ?? account.type;
+  const label = accountLabel(account);
+  return label ? `${label} · ${type}` : type;
+}
+
+/** The label the app gave an account (`{ label }` metadata), or undefined. */
+export function accountLabel(account: Pick<IAccount, 'metadata'>): string | undefined {
+  const label = (account.metadata as { label?: unknown } | undefined)?.label;
+  return typeof label === 'string' && label ? label : undefined;
 }
 
 /** Forget an account in this browser, closing its remote signer connection. */

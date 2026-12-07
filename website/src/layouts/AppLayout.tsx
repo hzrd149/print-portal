@@ -9,6 +9,7 @@ import { JobWatcher } from '@/components/jobs/JobWatcher';
 import { SignInScreen } from '@/components/auth/SignInScreen';
 import { Logo, LogoMark } from '@/components/brand/Logo';
 import { AddServerForm } from '@/components/servers/AddServerForm';
+import { GuestBanner } from '@/components/invite/GuestBanner';
 import { ConnectionBanner } from '@/components/servers/ConnectionBanner';
 import { ServerSwitcher } from '@/components/servers/ServerSwitcher';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
@@ -89,6 +90,7 @@ function AppBody() {
   return (
     <>
       <ConnectionBanner />
+      <GuestBanner />
       <Outlet />
     </>
   );

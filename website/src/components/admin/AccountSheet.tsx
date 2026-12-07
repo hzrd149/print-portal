@@ -1,6 +1,6 @@
 // Edit one account: quota, printers, and removal (never for the owner).
 import { useState } from 'react';
-import { Loader2Icon, SaveIcon, Trash2Icon } from 'lucide-react';
+import { Loader2Icon, SaveIcon, TicketXIcon, Trash2Icon } from 'lucide-react';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { UserName } from '@/components/nostr/UserName';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { CopyField } from '@/components/app/CopyField';
 import { toastProblem } from './notify';
 import { accountProtections, without } from './policy';
 import { grantsOf, plural } from './format';
+import { describeInvite, inviteState } from '@/lib/invite';
 
 export interface AccountSheetProps {
   account: Account | undefined;
@@ -24,6 +25,8 @@ export interface AccountSheetProps {
   onSaveQuota(daily_jobs: number): Promise<unknown>;
   onGrant(printer: string, granted: boolean): Promise<unknown>;
   onRemove(): Promise<unknown>;
+  /** End an invite early (disables the guest account). */
+  onEndInvite?(): Promise<unknown>;
 }
 
 function QuotaEditor({ account, onSave }: { account: Account; onSave(n: number): Promise<unknown> }) {
@@ -113,8 +116,17 @@ function GrantList({
   );
 }
 
-export function AccountSheet({ account, queues, onClose, onSaveQuota, onGrant, onRemove }: AccountSheetProps) {
+export function AccountSheet({
+  account,
+  queues,
+  onClose,
+  onSaveQuota,
+  onGrant,
+  onRemove,
+  onEndInvite,
+}: AccountSheetProps) {
   const [removing, setRemoving] = useState(false);
+  const [ending, setEnding] = useState(false);
   const profile = useProfile(account?.pubkey ?? '');
   const usage = useTool('admin_users_get', { pubkey: account?.pubkey ?? '' }, { enabled: !!account });
   const guard = account ? accountProtections(account) : undefined;
@@ -137,6 +149,22 @@ export function AccountSheet({ account, queues, onClose, onSaveQuota, onGrant, o
                 <UserName pubkey={account.pubkey} showNip05 className="min-w-0 flex-1" />
               </div>
               <CopyField label="npub" value={profile.npub} />
+              {!!account.invite && (
+                <section className="flex flex-col gap-2 rounded-xl border p-3" aria-labelledby="sheet-invite">
+                  <h3 id="sheet-invite" className="text-sm font-medium">
+                    Guest invite
+                  </h3>
+                  <p className="text-sm">{describeInvite(account)}</p>
+                  {inviteState(account) === 'active' || inviteState(account) === 'used up' ? (
+                    <Button variant="outline" className="self-start" onClick={() => setEnding(true)}>
+                      <TicketXIcon />
+                      End invite
+                    </Button>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Create a new invite to let them print again.</p>
+                  )}
+                </section>
+              )}
               <QuotaEditor key={`${account.pubkey}:${account.daily_jobs}`} account={account} onSave={onSaveQuota} />
               <section className="flex flex-col gap-2" aria-labelledby="sheet-printers">
                 <h3 id="sheet-printers" className="text-sm font-medium">
@@ -173,6 +201,18 @@ export function AccountSheet({ account, queues, onClose, onSaveQuota, onGrant, o
               }}
             >
               They lose access to this print server right away. You can add them again later.
+            </ConfirmDialog>
+            <ConfirmDialog
+              open={ending}
+              onOpenChange={setEnding}
+              title="End this invite?"
+              confirm="End invite"
+              destructive
+              onConfirm={async () => {
+                await onEndInvite?.();
+              }}
+            >
+              The guest is signed out and can no longer print. Their past jobs stay in the history.
             </ConfirmDialog>
           </>
         )}

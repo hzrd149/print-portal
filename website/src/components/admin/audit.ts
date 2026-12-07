@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS: { value: string; label: string; ownerOnly?: boolean 
   { value: 'revoke', label: 'Printer revoked' },
   { value: 'cancel', label: 'Job cancelled' },
   { value: 'account', label: 'Account changed', ownerOnly: true },
+  { value: 'invite', label: 'Invite created', ownerOnly: true },
   { value: 'remove', label: 'Account removed', ownerOnly: true },
 ];
 
@@ -136,6 +137,24 @@ function accountClauses(target: string, detail: string): AuditToken[][] {
   return clauses;
 }
 
+/** ", for 5 prints until Dec 11" from an invite row's JSON detail; nothing when it does not parse. */
+function inviteLimits(detail: string): AuditToken[] {
+  let limits: { max_jobs?: unknown; expires?: unknown };
+  try {
+    limits = JSON.parse(detail) as typeof limits;
+  } catch {
+    return [];
+  }
+  const out: AuditToken[] = [];
+  if (Number.isSafeInteger(limits.max_jobs)) out.push(text(' for '), value(plural(limits.max_jobs as number, 'print')));
+  if (Number.isSafeInteger(limits.expires))
+    out.push(
+      text(' until '),
+      value(new Date(limits.expires as number).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
+    );
+  return out;
+}
+
 /** "a, b and c" over sentence fragments. */
 function joinClauses(clauses: AuditToken[][]): AuditToken[] {
   const out: AuditToken[] = [];
@@ -171,6 +190,8 @@ export function describeAudit(entry: Pick<AuditEntry, 'actor' | 'action' | 'targ
     }
     case 'account':
       return [...actor, text(' '), ...joinClauses(accountClauses(target, detail))];
+    case 'invite':
+      return [...actor, text(' invited '), ...who(target), ...inviteLimits(detail)];
     default:
       return [
         ...actor,

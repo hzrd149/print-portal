@@ -133,7 +133,7 @@ export function AuditPage() {
       {!server.isOwner && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <EyeOffIcon className="size-3.5" aria-hidden />
-          Account changes and removals carry quotas and keys, so only the server owner sees them here.
+          Account changes, invites and removals carry quotas and keys, so only the server owner sees them here.
         </p>
       )}
 

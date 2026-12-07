@@ -24,7 +24,7 @@ export function ConnectionBanner() {
     );
 
   if (status !== 'error' || !problem) return null;
-  const allowlist = problem.kind === 'allowlist';
+  const allowlist = problem.kind === 'allowlist' || problem.kind === 'invite';
   return (
     <Alert variant={allowlist ? 'warning' : 'destructive'} role="alert">
       {allowlist ? <ShieldXIcon /> : <CircleAlertIcon />}

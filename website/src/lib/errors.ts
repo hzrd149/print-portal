@@ -2,7 +2,7 @@
 // print server. The server's own error texts are listed in specs/cvm-print-portal.md.
 import { errorText } from '@print-portal/client/jobs';
 
-export type ProblemKind = 'allowlist' | 'unreachable' | 'signer' | 'identity' | 'busy' | 'unknown';
+export type ProblemKind = 'invite' | 'allowlist' | 'unreachable' | 'signer' | 'identity' | 'busy' | 'unknown';
 
 export interface Problem {
   kind: ProblemKind;
@@ -15,6 +15,24 @@ export interface Problem {
 }
 
 const rules: [RegExp, ProblemKind, string, string][] = [
+  [
+    /invite expired/i,
+    'invite',
+    'This invite has expired',
+    'Guest access to this server has ended. Ask the owner for a new invite.',
+  ],
+  [
+    /invite ended/i,
+    'invite',
+    'The owner ended this invite',
+    'Guest access to this server has ended. Ask the owner for a new invite.',
+  ],
+  [
+    /invite used up/i,
+    'invite',
+    'This invite has no prints left',
+    'You have used every print it allowed. Ask the owner for a new invite.',
+  ],
   [
     /not enabled on this server/i,
     'allowlist',

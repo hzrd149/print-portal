@@ -22,6 +22,7 @@ const AuditPage = lazyNamed(() => import('@/routes/admin/AuditPage'), 'AuditPage
 const DashboardPage = lazyNamed(() => import('@/routes/admin/DashboardPage'), 'DashboardPage');
 const PrintersPage = lazyNamed(() => import('@/routes/admin/PrintersPage'), 'PrintersPage');
 const ConnectPage = lazyNamed(() => import('@/routes/connect/ConnectPage'), 'ConnectPage');
+const InvitePage = lazyNamed(() => import('@/routes/invite/InvitePage'), 'InvitePage');
 const JobsPage = lazyNamed(() => import('@/routes/jobs/JobsPage'), 'JobsPage');
 const UsagePage = lazyNamed(() => import('@/routes/jobs/UsagePage'), 'UsagePage');
 const NotFoundPage = lazyNamed(() => import('@/routes/NotFoundPage'), 'NotFoundPage');
@@ -61,6 +62,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <LandingPage /> },
       { path: 'connect', element: page(ConnectPage, 'Connecting') },
+      { path: 'invite', element: page(InvitePage, 'Opening your invite') },
       { path: '*', element: page(NotFoundPage) },
     ],
   },

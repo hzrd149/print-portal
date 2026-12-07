@@ -1,7 +1,7 @@
 // One allowlisted account: profile, role, quota and printers, with switches
 // for enabled and admin that flip at once and roll back on refusal.
 import { useId, useState } from 'react';
-import { CrownIcon, LockIcon, PrinterIcon, Settings2Icon, ShieldIcon } from 'lucide-react';
+import { CrownIcon, LockIcon, PrinterIcon, Settings2Icon, ShieldIcon, TicketIcon } from 'lucide-react';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { UserName } from '@/components/nostr/UserName';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProfile } from '@/hooks/useProfile';
+import { describeInvite } from '@/lib/invite';
 import { cn } from '@/lib/utils';
 import type { Account } from '../../../../napplet/src/protocol';
 import { toastProblem } from './notify';
@@ -101,9 +102,15 @@ export function AccountRow({ account, me, onSetEnabled, onSetAdmin, onEdit }: Ac
                 <ShieldIcon />
                 Admin
               </Badge>
+            ) : account.invite ? (
+              <Badge variant="secondary">
+                <TicketIcon />
+                Guest
+              </Badge>
             ) : null}
             {!account.enabled && <Badge variant="secondary">Disabled</Badge>}
             <span className="text-xs text-muted-foreground">{plural(account.daily_jobs, 'job')} a day</span>
+            {!!account.invite && <span className="text-xs text-muted-foreground">· {describeInvite(account)}</span>}
           </span>
         </div>
       </div>
@@ -140,15 +147,19 @@ export function AccountRow({ account, me, onSetEnabled, onSetAdmin, onEdit }: Ac
         />
         Enabled
       </label>
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <FlagSwitch
-          label={`${name} is an admin`}
-          checked={!!account.admin}
-          locked={!guard.canDemote}
-          onChange={onSetAdmin}
-        />
-        Admin
-      </label>
+      {account.invite ? (
+        <span className="text-xs text-muted-foreground">Guests are never admins</span>
+      ) : (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <FlagSwitch
+            label={`${name} is an admin`}
+            checked={!!account.admin}
+            locked={!guard.canDemote}
+            onChange={onSetAdmin}
+          />
+          Admin
+        </label>
+      )}
     </div>
   );
 }
