@@ -12,6 +12,7 @@ import {
   UserCheckIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { FlowDiagram, type FlowStop } from './FlowDiagram';
 import { Section } from './Section';
 
 interface Point {
@@ -31,7 +32,7 @@ const POINTS: Point[] = [
   {
     icon: LockKeyholeIcon,
     title: 'End-to-end encrypted',
-    body: 'Every request is a ContextVM message, NIP-44 encrypted and gift wrapped to the server from a throwaway session key. In this app and its VR station even the login proof travels inside that channel, so relays never see your documents, settings or npub. (The napplet publishes its signed login proof to the server\'s relays, which shows them that your npub uses that server.)',
+    body: "Every request is a ContextVM message, NIP-44 encrypted and gift wrapped to the server from a throwaway session key. In this app and its VR station even the login proof travels inside that channel, so relays never see your documents, settings or npub. (The napplet publishes its signed login proof to the server's relays, which shows them that your npub uses that server.)",
     tint: 'bg-magenta/15 text-magenta',
   },
   {
@@ -54,7 +55,7 @@ const POINTS: Point[] = [
   },
 ];
 
-const FLOW = [
+const FLOW: FlowStop[] = [
   { icon: SmartphoneIcon, label: 'Your device', note: 'encrypts each request' },
   { icon: RadioTowerIcon, label: 'Nostr relays', note: 'see sealed envelopes' },
   { icon: ServerIcon, label: 'Your print server', note: 'connects out only' },
@@ -70,30 +71,7 @@ export function PrivacySection() {
       lede="Print Portal is built so the only machines that can read a page are yours. Here is how."
       className="bg-secondary/40"
     >
-      <ol
-        aria-label="The path of a print job"
-        className="paper mx-auto flex max-w-4xl flex-col gap-3 p-4 sm:flex-row sm:items-start sm:gap-0 sm:p-6"
-      >
-        {FLOW.map(({ icon: Icon, label, note }, i) => (
-          <li key={label} className="flex items-center gap-3 sm:flex-1 sm:flex-col sm:gap-2 sm:text-center">
-            <span className="relative flex w-full items-center gap-3 sm:flex-col sm:gap-2">
-              <span className="relative z-10 flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-foreground ring-4 ring-paper">
-                <Icon className="size-5" aria-hidden />
-              </span>
-              {i < FLOW.length - 1 && (
-                <span
-                  aria-hidden
-                  className="absolute top-6 left-[calc(50%+1.5rem)] hidden h-0 w-[calc(100%-3rem)] border-t-2 border-dashed border-magenta/50 sm:block"
-                />
-              )}
-              <span>
-                <span className="block font-heading font-semibold">{label}</span>
-                <span className="block text-sm text-muted-foreground">{note}</span>
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <FlowDiagram stops={FLOW} label="The path of a print job" />
       <p className="mx-auto mt-3 flex max-w-4xl items-center justify-center gap-1.5 text-center text-sm text-muted-foreground">
         <LockKeyholeIcon className="size-4 text-magenta" aria-hidden />
         Encrypted from your device all the way to the print server

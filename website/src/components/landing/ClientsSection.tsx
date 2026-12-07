@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ArrowRightIcon, ArrowUpRightIcon, CodeIcon, GlassesIcon, PuzzleIcon } from 'lucide-react';
+import { ArrowRightIcon, ArrowUpRightIcon, CodeIcon, GlassesIcon, PuzzleIcon, RouterIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Link } from 'react-router';
 import { NAPPLET_URL, VR_PATH } from './links';
@@ -33,6 +33,15 @@ const CLIENTS: {
     internal: true,
   },
   {
+    icon: RouterIcon,
+    title: 'The gateway',
+    body: 'A small service for your Linux computer that adds the server’s printers to CUPS, so word processors, browsers and every other app can print to them from their usual print dialog.',
+    href: '/#gateway',
+    cta: 'Print from any app',
+    tint: 'bg-key/10 text-foreground',
+    internal: true,
+  },
+  {
     icon: CodeIcon,
     title: 'Build your own',
     body: 'Every client speaks the same open protocol: ContextVM tools over Nostr. Hand an AI app builder our guide and it writes one for you.',
@@ -51,7 +60,7 @@ export function ClientsSection() {
       title="One print server, many ways in"
       lede="This web app is one door. The same server, accounts and jobs work from these too."
     >
-      <ul className="grid gap-5 md:grid-cols-3">
+      <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         {CLIENTS.map(({ icon: Icon, title, body, href, cta, tint, internal }) => (
           <li key={title} className="paper group relative flex flex-col p-6 transition-shadow hover:shadow-lifted">
             <span className={cn('flex size-12 items-center justify-center rounded-2xl', tint)}>

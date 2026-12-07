@@ -5,6 +5,7 @@ import { createNostr } from '@print-portal/client/nostr';
 import type { Connector } from '@/lib/connections';
 import { AppProviders } from '@/providers/AppProviders';
 import { routes } from '@/routes';
+import { GATEWAY_README_URL, GATEWAY_STEPS } from '@/components/gateway/steps';
 import { LANDING_TITLE } from './LandingPage';
 
 const offline: Connector = () => Promise.reject(Error('offline'));
@@ -33,6 +34,7 @@ describe('LandingPage', () => {
       ['features', /small print shop/],
       ['self-host', /Your own print server/],
       ['clients', /many ways in/],
+      ['gateway', /normal printer on your computer/],
       ['faq', /Questions, answered/],
     ] as const) {
       const section = document.getElementById(id);
@@ -65,6 +67,25 @@ describe('LandingPage', () => {
     expect(within(hero).getByRole('link', { name: /Enter VR/ })).toHaveAttribute('href', '/vr');
     const clients = screen.getByRole('region', { name: /many ways in/ });
     expect(within(clients).getByRole('link', { name: /Enter VR/ })).toHaveAttribute('href', '/vr');
+  });
+
+  it('shows the gateway path and its setup steps', async () => {
+    renderLanding();
+    const gateway = await screen.findByRole('region', { name: /normal printer on your computer/ });
+    expect(within(gateway).getByRole('list', { name: /printed through the gateway/ })).toBeInTheDocument();
+    const steps = within(within(gateway).getByRole('list', { name: 'Gateway setup' })).getAllByRole('listitem');
+    expect(steps.map((step) => within(step).getByRole('heading').textContent)).toEqual(
+      GATEWAY_STEPS.map((step) => step.title),
+    );
+    expect(within(gateway).getByRole('button', { name: 'Copy Install and start the gateway' })).toBeInTheDocument();
+    expect(within(gateway).getByText('bun gateway')).toBeInTheDocument();
+    expect(within(gateway).getByText(/lpadmin -p print-portal -E -v "\$uri" -m everywhere/)).toBeInTheDocument();
+    expect(within(gateway).getByRole('link', { name: /Read the gateway guide/ })).toHaveAttribute(
+      'href',
+      GATEWAY_README_URL,
+    );
+    const clients = screen.getByRole('region', { name: /many ways in/ });
+    expect(within(clients).getByRole('link', { name: /Print from any app/ })).toHaveAttribute('href', '/#gateway');
   });
 
   it('opens old /web/ links at the root', async () => {

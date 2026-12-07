@@ -1,9 +1,10 @@
 // Share the active server: this site's connect link, the raw nprofile, and the
 // Kehto Paja NAP-INTENT link that opens the napplet on it, each with a QR code.
 import { useState } from 'react';
-import { GlobeIcon, KeyRoundIcon, PuzzleIcon, WandSparklesIcon } from 'lucide-react';
+import { GlobeIcon, KeyRoundIcon, LaptopIcon, PuzzleIcon, WandSparklesIcon } from 'lucide-react';
 import { QrCode } from '@/components/auth/QrCode';
 import { BuildClientDialog } from '@/components/build/BuildClientDialog';
+import { GatewayDialog } from '@/components/gateway/GatewayDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -23,6 +24,7 @@ export function ShareServerDialog({
   const links = shareLinks(server);
   const [tab, setTab] = useState('web');
   const [building, setBuilding] = useState(false);
+  const [gateway, setGateway] = useState(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -70,13 +72,25 @@ export function ShareServerDialog({
             <CopyField label="Server address" value={links.nprofile} className="w-full" />
           </TabsContent>
         </Tabs>
-        <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">Want an app of your own for this server?</p>
-          <Button variant="outline" onClick={() => setBuilding(true)}>
-            <WandSparklesIcon />
-            Build your own client
-          </Button>
+        <div className="flex flex-col gap-2 border-t pt-4">
+          <p className="text-sm text-muted-foreground">More ways to print here:</p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <Button variant="outline" onClick={() => setGateway(true)}>
+              <LaptopIcon />
+              From a computer
+            </Button>
+            <Button variant="outline" onClick={() => setBuilding(true)}>
+              <WandSparklesIcon />
+              Build your own client
+            </Button>
+          </div>
         </div>
+        <GatewayDialog
+          open={gateway}
+          onOpenChange={setGateway}
+          nprofile={links.nprofile}
+          serverName={serverLabel(server)}
+        />
         <BuildClientDialog
           open={building}
           onOpenChange={setBuilding}

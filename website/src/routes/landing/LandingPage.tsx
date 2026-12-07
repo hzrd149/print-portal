@@ -7,6 +7,7 @@ import { BuildSection } from '@/components/landing/BuildSection';
 import { ClientsSection } from '@/components/landing/ClientsSection';
 import { FaqSection } from '@/components/landing/FaqSection';
 import { FeatureGrid } from '@/components/landing/FeatureGrid';
+import { GatewaySection } from '@/components/landing/GatewaySection';
 import { Hero } from '@/components/landing/Hero';
 import { HowItWorks } from '@/components/landing/HowItWorks';
 import { PrivacySection } from '@/components/landing/PrivacySection';
@@ -45,6 +46,7 @@ export function LandingPage() {
       <FeatureGrid />
       <SelfHostSection />
       <ClientsSection />
+      <GatewaySection />
       <BuildSection />
       <FaqSection />
       <section aria-labelledby="start-title" className="px-4 py-16 md:py-24">

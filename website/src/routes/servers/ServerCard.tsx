@@ -2,6 +2,7 @@ import {
   CheckIcon,
   CopyIcon,
   EllipsisVerticalIcon,
+  LaptopIcon,
   PencilIcon,
   PlugIcon,
   RotateCwIcon,
@@ -12,6 +13,7 @@ import {
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { BuildClientDialog } from '@/components/build/BuildClientDialog';
+import { GatewayDialog } from '@/components/gateway/GatewayDialog';
 import { ServerStatusBadge } from '@/components/servers/ServerStatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,6 +43,7 @@ export function ServerCard({ handle, server, active }: { handle: ServerHandle; s
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [gateway, setGateway] = useState(false);
   const nprofile = serverNprofile(server);
   const connected = status !== 'idle';
   const role = isOwner ? 'Owner' : isAdmin ? 'Admin' : account ? 'Member' : undefined;
@@ -128,10 +131,15 @@ export function ServerCard({ handle, server, active }: { handle: ServerHandle; s
               Reconnect
             </Button>
           )}
+          <Button size="sm" variant="ghost" onClick={() => setGateway(true)}>
+            <LaptopIcon />
+            Print from your computer
+          </Button>
         </div>
       </CardContent>
       <RenameServerDialog server={server} open={renaming} onOpenChange={setRenaming} />
       <RemoveServerDialog server={server} open={removing} onOpenChange={setRemoving} />
+      <GatewayDialog open={gateway} onOpenChange={setGateway} nprofile={nprofile} serverName={serverLabel(server)} />
       <BuildClientDialog
         open={building}
         onOpenChange={setBuilding}
