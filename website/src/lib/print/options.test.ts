@@ -13,7 +13,7 @@ const caps: PrintCapabilities = {
 };
 
 describe('presets and per-document options', () => {
-  it('applies a preset, keeping only what the queue supports', () => {
+  it('applies a preset, preserving the requested paper and fitting other settings', () => {
     const preset = {
       copies: 8,
       media: 'na_legal_8.5x14in',
@@ -23,7 +23,13 @@ describe('presets and per-document options', () => {
       pages: '1-2',
       borderless: true,
     };
-    expect(fitOptions(preset, caps)).toEqual({ copies: 5, sides: 'two-sided-long-edge', numberUp: 4, pages: '1-2' });
+    expect(fitOptions(preset, caps)).toEqual({
+      media: preset.media,
+      copies: 5,
+      sides: 'two-sided-long-edge',
+      numberUp: 4,
+      pages: '1-2',
+    });
     expect(fitOptions(preset, null)).toEqual({});
     expect(fitOptions({ pages: '3' }, { ...caps, pageRanges: false })).toEqual({});
   });

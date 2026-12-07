@@ -2,7 +2,13 @@
 // A click toggles one page, a shift-click selects everything from the last
 // clicked page; the selection becomes a compact range string such as "1-3,5",
 // and a typed range becomes the highlighted pages. No selection means "all".
-import { LANDSCAPE, MAX_RANGES, mediaSize, parsePageRanges } from '../../../../napplet/src/print-options';
+import {
+  type MediaDimensions,
+  LANDSCAPE,
+  MAX_RANGES,
+  mediaSize,
+  parsePageRanges,
+} from '../../../../napplet/src/print-options';
 
 /**
  * The pages (1-based) a range string picks from a document of `count` pages.
@@ -92,11 +98,12 @@ const GRIDS: Record<number, [number, number]> = { 1: [1, 1], 2: [2, 1], 4: [2, 2
  * How a sheet looks with `numberUp` pages on it: the sheet keeps the paper's
  * orientation, and 2-up or 6-up lay the pages along its long side, as CUPS does.
  */
-export function sheetLayout(numberUp = 1, orientation?: number, media?: string): SheetLayout {
-  const size = (media && mediaSize(media)) || { x: 21000, y: 29700 };
+export function sheetLayout(numberUp = 1, orientation?: number, media?: string, custom?: MediaDimensions): SheetLayout {
+  const size = (custom && custom.x > 0 && custom.y > 0 && custom) ||
+    (media && mediaSize(media)) || { x: 21000, y: 29700 };
   const short = Math.min(size.x, size.y);
   const long = Math.max(size.x, size.y);
-  const landscape = orientation === LANDSCAPE;
+  const landscape = orientation === LANDSCAPE || (!orientation && size.x > size.y);
   const aspect = landscape ? long / short : short / long;
   const [a, b] = GRIDS[numberUp] ?? [
     Math.ceil(Math.sqrt(numberUp)),

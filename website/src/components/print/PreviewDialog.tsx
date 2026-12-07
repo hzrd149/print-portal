@@ -226,7 +226,7 @@ const MAX_SHEETS = 48;
 
 function SheetView({ pages, options, render }: { pages: number[]; options: PrintOptions; render: PageRenderer }) {
   const id = useId();
-  const layout = sheetLayout(options.numberUp, options.orientation, options.media);
+  const layout = sheetLayout(options.numberUp, options.orientation, options.media, options.mediaSize);
   const sheets = sheetsOf(pages, options.numberUp);
   const duplex = !!options.sides && options.sides !== 'one-sided';
   const shown = sheets.slice(0, MAX_SHEETS);

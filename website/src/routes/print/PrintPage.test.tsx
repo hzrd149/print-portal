@@ -51,6 +51,9 @@ function fakeServer(user: string) {
             office: {
               ...NO_CAPABILITIES,
               copies: 5,
+              media: { supported: ['na_letter_8.5x11in'], default: 'na_letter_8.5x11in' },
+              scaling: { supported: ['none'], default: null },
+              mediaSizes: [{ x: [7000, 22000], y: [15000, 30000] }],
               sides: { supported: ['one-sided', 'two-sided-long-edge'], default: 'one-sided' },
             },
           },
@@ -151,6 +154,22 @@ describe('PrintPage', () => {
     expect(await within(tray).findByText('Groceries.pdf')).toBeInTheDocument();
     expect(within(tray).getByText('PDF')).toBeInTheDocument();
     expect(within(tray).getByText('Note')).toBeInTheDocument();
+  });
+
+  it('submits the custom card size instead of inheriting the named batch paper', async () => {
+    const { submitted } = renderPrint();
+    await screen.findByText('Prints PDF or Plain text.');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /Paper/ }), 'na_letter_8.5x11in');
+    await userEvent.click(screen.getByRole('button', { name: 'Write a note' }));
+    const editor = within(screen.getByRole('dialog', { name: 'Quick note' }));
+    await userEvent.selectOptions(editor.getByRole('combobox', { name: /Layout/ }), 'card');
+    await userEvent.selectOptions(editor.getByRole('combobox', { name: /Paper/ }), 'custom');
+    await userEvent.type(editor.getByRole('textbox', { name: 'Note' }), 'Pickup slip');
+    await userEvent.click(editor.getByRole('button', { name: 'Add to the tray' }));
+    await screen.findByText('Ready to print');
+    await userEvent.click(screen.getByRole('button', { name: /^Print/ }));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0].options).toEqual({ mediaSize: { x: 7620, y: 21590 }, scaling: 'none' });
   });
 
   it('refuses to reprint a job another account sent', async () => {

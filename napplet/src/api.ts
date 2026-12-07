@@ -89,7 +89,7 @@ export async function pickDocument() {
     bytes.set(part, offset);
     offset += part.length;
   }
-  return picked(entry.name, bytes);
+  return stageDocument(entry.name, bytes);
 }
 
 /** The `accept` attribute for the plain file input fallback. */
@@ -98,10 +98,10 @@ export const ACCEPT = FORMATS.flatMap((f) => [f.mime, ...f.extensions]).join(','
 /** Read a document from a plain `<input type="file">`, for shells without NAP-FS. */
 export async function readDocumentFile(file: File) {
   checkSize(file.size);
-  return picked(file.name, new Uint8Array(await file.arrayBuffer()));
+  return stageDocument(file.name, new Uint8Array(await file.arrayBuffer()));
 }
 
-export type PickedFile = Awaited<ReturnType<typeof picked>>;
+export type PickedFile = Awaited<ReturnType<typeof stageDocument>>;
 
 export const mib = (bytes: number) => `${Math.floor((bytes / 1048576) * 10) / 10} MiB`;
 
@@ -168,7 +168,7 @@ export async function uploadBlob(
 }
 
 /** Hash a picked file and identify its format from its bytes, not its name. */
-async function picked(name: string, bytes: Uint8Array<ArrayBuffer>) {
+export async function stageDocument(name: string, bytes: Uint8Array<ArrayBuffer>) {
   const format = formatOf(sniffFormat(bytes) ?? '');
   if (!format) throw Error('Unsupported file: choose a PDF, image, PostScript or plain text file');
   const hash = await crypto.subtle.digest('SHA-256', bytes);

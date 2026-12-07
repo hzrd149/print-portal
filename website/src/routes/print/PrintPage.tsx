@@ -1,3 +1,4 @@
+import type { PrintOptions } from '../../../../napplet/src/print-options';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Page, PageHeader } from '@/components/app/PageHeader';
@@ -11,8 +12,8 @@ import { PreviewDialog } from '@/components/print/PreviewDialog';
 import { SendBar } from '@/components/print/SendBar';
 import { TrayList } from '@/components/print/TrayList';
 import { usePageDrop, usePaste } from '@/components/print/useIntake';
-import { noteFileName, noteToPdf } from '@/lib/print/note';
-import { fitOptions, mergeOptions, notePaper, setOption } from '@/lib/print/options';
+import { noteFileName } from '@/lib/print/note';
+import { fitOptions, mergeOptions, setOption } from '@/lib/print/options';
 import { pastedName, stageBytes, stageFiles } from '@/lib/print/stage';
 import { tray } from '@/lib/print/store';
 import type { ItemSource } from '@/lib/print/tray';
@@ -54,14 +55,12 @@ export function PrintPage() {
   );
   useIncoming(openNote);
 
-  const addNote = async ({ title, body, paper }: NoteDraft & { paper: 'a4' | 'letter' }) => {
-    try {
-      const bytes = await noteToPdf({ title, body, paper });
-      tray.add([await stageBytes(noteFileName(title), bytes)], 'note');
-      setNote(undefined);
-    } catch (e) {
-      toast.error("Couldn't make the note", { description: e instanceof Error ? e.message : String(e) });
-    }
+  const addNote = async (title: string, bytes: Uint8Array<ArrayBuffer>, options: PrintOptions, preview: boolean) => {
+    const doc = await stageBytes(noteFileName(title), bytes);
+    const [added] = tray.add([doc], 'note', options);
+    if (!added) throw Error('That note is already in the tray.');
+    setNote(undefined);
+    if (preview) setPreviewId(added.id);
   };
 
   const preview = state.items.find((it) => it.doc.id === previewId);
@@ -83,12 +82,7 @@ export function PrintPage() {
       </div>
 
       <DropOverlay show={dragging} />
-      <NoteDialog
-        draft={note}
-        paper={notePaper(state.batch.media ?? caps?.media.default ?? undefined)}
-        onAdd={addNote}
-        onClose={() => setNote(undefined)}
-      />
+      <NoteDialog draft={note} paper={state.batch} caps={caps} onAdd={addNote} onClose={() => setNote(undefined)} />
       <PreviewDialog
         item={preview}
         caps={caps}

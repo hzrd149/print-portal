@@ -1,10 +1,11 @@
+import { PaperPicker } from './PaperPicker';
+import { withPaper } from '../../../../napplet/src/paper';
 import { ChevronDownIcon, MinusIcon, PlusIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { optionRows } from '@print-portal/client/options';
 import {
   COLOR_LABELS,
   MAX_COPIES,
-  mediaLabel,
   ORIENTATION_LABELS,
   SCALING_LABELS,
   SIDES_LABELS,
@@ -40,14 +41,10 @@ export interface OptionsFormProps {
   className?: string;
 }
 
-type ChoiceKey = 'media' | 'sides' | 'color' | 'orientation' | 'scaling' | 'numberUp';
-
-const shortMedia = (m: string) => mediaLabel(m).replace(/ \((.*)\)$/, ' · $1');
+type ChoiceKey = 'sides' | 'color' | 'orientation' | 'scaling' | 'numberUp';
 
 function labelFor(key: ChoiceKey, value: string | number): string {
   switch (key) {
-    case 'media':
-      return shortMedia(String(value));
     case 'sides':
       return SIDES_LABELS[value] ?? String(value);
     case 'color':
@@ -77,7 +74,8 @@ export function OptionsForm({ caps, value, onChange, inherit, disabled, classNam
   const set = <K extends keyof PrintOptions>(key: K, v: PrintOptions[K] | undefined) =>
     onChange(setOption(value, key, v));
 
-  if (!rows.length)
+  const hasPaper = !!(caps.media.supported.length || caps.mediaSizes?.length || value.mediaSize || value.media);
+  if (!rows.length && !hasPaper)
     return (
       <p className={cn('text-sm text-muted-foreground', className)}>
         This printer doesn't offer any settings. It prints with its own defaults.
@@ -164,6 +162,16 @@ export function OptionsForm({ caps, value, onChange, inherit, disabled, classNam
 
   return (
     <div className={cn('grid gap-4 sm:grid-cols-2', className)}>
+      {hasPaper && (
+        <fieldset disabled={disabled}>
+          <PaperPicker
+            caps={caps}
+            paper={value}
+            optional={perDoc ? 'Same as batch' : 'Printer default'}
+            onChange={(p) => onChange(withPaper(value, p))}
+          />
+        </fieldset>
+      )}
       {rows.map((row) => {
         switch (row.key) {
           case 'copies':
@@ -183,7 +191,7 @@ export function OptionsForm({ caps, value, onChange, inherit, disabled, classNam
           case 'orientation':
             return toggles('orientation', 'Orientation');
           case 'media':
-            return choice('media', 'Paper');
+            return null;
           case 'sides':
             return choice('sides', 'Sides');
           case 'scaling':
