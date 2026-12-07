@@ -3,14 +3,17 @@
  * Tailwind 4 with the website's design tokens (warm paper neutrals, CMYK
  * accents, `shadow-paper`, the `.paper` surface), imported rather than copied
  * so the website, the gateway and the napplet keep one palette. Components are
- * shadcn-svelte (style vega, the Svelte twin of the website's base-vega) in
- * src/lib/components/ui. Light or dark follows NAP-THEME through `.dark` on
- * <html> (src/theme.ts).
+ * the website's own shadcn kit (style base-vega on Base UI), imported through
+ * the `@/` alias, so Tailwind also scans the website files the napplet uses.
+ * Light or dark follows NAP-THEME through `.dark` on <html> (src/theme.ts).
  */
 @import 'tailwindcss' source('./');
 @import 'tw-animate-css';
 @import '../../website/src/theme.css';
 @import '../../website/src/theme-dark.css';
+@source '../../website/src/components/ui/{badge,button,card,dialog,input,label,progress,switch,textarea,tooltip}.tsx';
+@source '../../website/src/components/jobs/JobStatusBadge.tsx';
+@source '../../website/src/components/admin/RoleBadge.tsx';
 
 /*
  * Inter and Fredoka, Latin subset only, inlined into the single-file artifact
@@ -33,7 +36,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* bits-ui state attributes, as shadcn/tailwind.css maps them for the website. */
+/* Base UI state attributes, as shadcn/tailwind.css maps them for the website. */
 @custom-variant data-open {
   &:where([data-state='open']),
   &:where([data-open]:not([data-open='false'])) {

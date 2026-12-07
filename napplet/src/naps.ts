@@ -1,7 +1,7 @@
 /**
  * The NAP domains this napplet asks the shell for. The manifest's `requires`
  * and `optional` lists (vite.config.ts) and the unsupported-shell notice
- * (ui/App.svelte) both read these. Pure: no `@napplet/sdk` imports.
+ * (ui/App.tsx) both read these. Pure: no `@napplet/sdk` imports.
  */
 export interface Nap {
   domain: string;

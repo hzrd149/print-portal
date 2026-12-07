@@ -193,7 +193,7 @@ bun run gateway               # IPP gateway
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `bun run verify`                                                                     | Guidance lint, every workspace's tests, type checks, and the napplet and website builds. Run before committing. |
 | `bun run test:guidance`                                                              | Static repository lint (`tests/guidance.test.mjs`).                                                             |
-| `bun run type-check`                                                                 | Type checks every workspace (`svelte-check --fail-on-warnings` for the napplet).                                |
+| `bun run type-check`                                                                 | Type checks every workspace with `tsc`.                                                                         |
 | `bun run server:test`, `client:test`, `gateway:test`, `napplet:test`, `website:test` | One workspace's tests.                                                                                          |
 | `bun run server:test:cups`                                                           | Runs the CUPS client against a private, throwaway `cupsd` with a paused null queue (Linux, CUPS 2.x tools).     |
 | `bun run napplet:test:conformance`                                                   | Builds the napplet and runs napplet-conformance in real Chromium (`:ui` for a live runtime UI).                 |

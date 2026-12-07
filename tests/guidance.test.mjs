@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const textExtensions = new Set(['.css', '.html', '.json', '.md', '.mjs', '.ts', '.svelte']);
+const textExtensions = new Set(['.css', '.html', '.json', '.md', '.mjs', '.ts', '.tsx']);
 const skippedDirectories = new Set(['.git', 'dist', 'node_modules', '.data']);
 
 async function collectTextFiles(directory = root) {
@@ -62,7 +62,7 @@ test('rejects retired app-owned bootstrap and probing APIs', () => {
 });
 
 test('keeps normal Nostr examples OUTBOX-first', () => {
-  const main = sources.get('napplet/src/main.ts');
+  const main = sources.get('napplet/src/main.tsx');
   const patterns = ['query', 'subscribe', 'publish'].map(
     (operation) => new RegExp(['relay', operation].join('\\.') + '\\s*\\('),
   );
@@ -184,7 +184,7 @@ test('treats injected optional-domain absence as a normal state', async () => {
 
   // Product code may replace every demo control; it must keep gating optional
   // domains through the injected-namespace check instead of a probe API.
-  const main = sources.get('napplet/src/main.ts');
+  const main = sources.get('napplet/src/main.tsx');
   assert.match(main, /from '\.\/domain-availability\.js'/);
   assert.match(main, /runtimeHasDomain\(/);
 });
@@ -201,6 +201,22 @@ test('keeps the applet layout contract: no title header, frame-filling root', ()
   const css = sources.get('napplet/src/styles.css');
   assert.doesNotMatch(css, /\bbody\s*\{[^}]*min-width/);
   assert.match(css, /html,\s*body,\s*#app\s*\{[^}]*height:\s*100%/);
+
+  // The napplet's own components: no title heading and no <form> (the sandbox
+  // lacks allow-forms, so a submit handler would never run).
+  const components = [...sources].filter(([path]) => /^napplet\/src\/.*\.tsx$/.test(path));
+  assert.ok(components.length > 0, 'found the napplet components');
+  for (const [path, source] of components) {
+    assert.doesNotMatch(source, new RegExp(`<h[1-6][^>]*>\\s*${escaped}\\s*<`), path);
+    assert.doesNotMatch(source, /<form[\s>]/, path);
+  }
+});
+
+test('keeps napplet code off ambient browser authority', () => {
+  for (const [path, source] of sources) {
+    if (!path.startsWith('napplet/src/')) continue;
+    assert.doesNotMatch(source, /\bfetch\s*\(|\bnew\s+(?:WebSocket|EventSource)\b|\b(?:local|session)Storage\b/, path);
+  }
 });
 
 test('keeps the "build your own client" guide in step with the tools, the spec and the shared constants', async () => {

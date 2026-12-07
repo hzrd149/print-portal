@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { nip5aManifest } from '@napplet/vite-plugin';
@@ -27,8 +28,13 @@ function pdfjsWithoutFetch(): Plugin {
 
 export default defineConfig({
   server: { cors: { origin: '*' } },
-  // shadcn-svelte's `$lib/...` imports (components.json): src/lib holds the UI kit.
-  resolve: { alias: { $lib: fileURLToPath(new URL('./src/lib', import.meta.url)) } },
+  resolve: {
+    // `@/…` is the website's src/: the napplet imports its shadcn components
+    // (Base UI) and presentational pieces directly, and their own `@/…` imports
+    // resolve the same way. One React for both.
+    alias: { '@': fileURLToPath(new URL('../website/src', import.meta.url)) },
+    dedupe: ['react', 'react-dom'],
+  },
   build: {
     // Vite's module-preload polyfill calls `fetch`; one inlined entry needs no
     // preload graph, and NIP-5D napplet code has no ambient network authority.
@@ -37,7 +43,9 @@ export default defineConfig({
   plugins: [
     // Tailwind 4 with the website's design tokens (src/styles.css imports website/src/theme*.css).
     tailwindcss(),
-    svelte(),
+    // React 19 with the React Compiler, configured like the website.
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
     pdfjsWithoutFetch(),
     // Produce one self-contained `/index.html` for NIP-5D `srcdoc` loading,
     // then content-address it with the NIP-5A tag/hash schema.
