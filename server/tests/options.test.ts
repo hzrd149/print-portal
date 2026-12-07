@@ -7,6 +7,7 @@ import {
   describeOptions,
   mediaLabel,
   mediaSize,
+  optionRows,
   NO_CAPABILITIES,
   parsePageRanges,
 } from '../../napplet/src/print-options.ts';
@@ -42,6 +43,7 @@ const brother = capabilitiesFrom({
 test('reads a queue into the settings it can offer', () => {
   expect(brother).toEqual({
     copies: 9999,
+    mediaSizes: [{ x: [7620, 21590], y: [12700, 35560] }],
     media: { supported: ['iso_a4_210x297mm', 'na_letter_8.5x11in'], default: 'na_letter_8.5x11in' },
     sides: { supported: ['one-sided', 'two-sided-long-edge', 'two-sided-short-edge'], default: 'one-sided' },
     color: { supported: ['monochrome', 'color'], default: 'color' },
@@ -120,4 +122,43 @@ test('encodes options as IPP job template attributes', () => {
     'media-top-margin': 0,
   });
   expect(jobTemplate({})).toEqual([]);
+});
+
+test('custom paper must match one entire size collection, including both endpoints', () => {
+  const caps = capabilitiesFrom({
+    'media-size-supported': [
+      { 'x-dimension': 7620, 'y-dimension': range(20000, 21590) },
+      { 'x-dimension': 21000, 'y-dimension': 29700 },
+      { 'x-dimension': range(3, 2), 'y-dimension': 5 },
+    ],
+    'media-supported': ['custom_min_1x1in', 'custom_max_15x15in'],
+  });
+  expect(caps.mediaSizes).toEqual([
+    { x: [7620, 7620], y: [20000, 21590] },
+    { x: [21000, 21000], y: [29700, 29700] },
+  ]);
+  const options = { mediaSize: { x: 7620, y: 21590 } };
+  expect(checkOptions(options, caps)).toEqual(options);
+  expect(checkOptions(options, brother)).toEqual(options);
+  for (const mediaSize of [
+    { x: 7620, y: 29700 },
+    { x: 7620, y: 21591 },
+    { x: 7620, y: 21000.5 },
+  ])
+    expect(() => checkOptions({ mediaSize }, caps)).toThrow('paper size');
+  expect(() => checkOptions(options, NO_CAPABILITIES)).toThrow('paper size');
+  expect(() => checkOptions({ ...options, media: 'na_letter_8.5x11in' }, brother)).toThrow('either');
+  expect(describeOptions(options)).toBe('76.2 × 215.9 mm');
+  expect(optionRows(options)).toEqual([['Paper', '76.2 × 215.9 mm']]);
+  const collection = { 'media-size': { 'x-dimension': 7620, 'y-dimension': 21590 } };
+  expect(jobTemplate(options)).toEqual([{ name: 'media-col', tag: IppTag.BegCollection, value: collection }]);
+  const borderless = checkOptions({ ...options, borderless: true }, { ...brother, borderless: true });
+  expect(borderless).toEqual({ ...options, borderless: true });
+  expect(jobTemplate(borderless)[0].value).toEqual({
+    ...collection,
+    'media-top-margin': 0,
+    'media-bottom-margin': 0,
+    'media-left-margin': 0,
+    'media-right-margin': 0,
+  });
 });

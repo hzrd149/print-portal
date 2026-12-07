@@ -164,11 +164,13 @@ export function makeServer(portal: Portal, serverKey: string) {
       return {};
     },
   );
+  const dimension = z.number().int().min(1).max(0x7fffffff);
   const keyword = z.string().max(64);
   const options = z
     .object({
       copies: z.number().int().optional(),
       media: keyword.optional(),
+      mediaSize: z.object({ x: dimension, y: dimension }).strict().optional(),
       sides: keyword.optional(),
       color: keyword.optional(),
       orientation: z.number().int().optional(),

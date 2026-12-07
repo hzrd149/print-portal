@@ -9,11 +9,24 @@ export interface Choice<T> {
   default: T | null;
 }
 
+/** IPP width and height, in hundredths of a millimetre. */
+export interface MediaDimensions {
+  x: number;
+  y: number;
+}
+
+/** Both inclusive intervals belong to one supported paper size collection. */
+export interface MediaSizeRange {
+  x: [number, number];
+  y: [number, number];
+}
+
 export interface PrintCapabilities {
   /** Most copies one job may ask for; 1 when the queue cannot make copies. */
   copies: number;
   /** IPP media keywords such as `iso_a4_210x297mm`. */
   media: Choice<string>;
+  mediaSizes?: MediaSizeRange[]; // absent on older servers
   sides: Choice<string>;
   /** `print-color-mode`: `color`, `monochrome`, … */
   color: Choice<string>;
@@ -31,6 +44,7 @@ export interface PrintCapabilities {
 export interface PrintOptions {
   copies?: number;
   media?: string;
+  mediaSize?: MediaDimensions;
   sides?: string;
   color?: string;
   orientation?: number;
@@ -53,6 +67,7 @@ export const LANDSCAPE = 4;
 export const NO_CAPABILITIES: PrintCapabilities = {
   copies: 1,
   media: { supported: [], default: null },
+  mediaSizes: [],
   sides: { supported: [], default: null },
   color: { supported: [], default: null },
   orientation: { supported: [], default: null },
@@ -84,11 +99,20 @@ export function parsePageRanges(text: string): [number, number][] {
 }
 
 /** Width and height in hundredths of a millimetre, from a self-describing media name. */
-export function mediaSize(keyword: string): { x: number; y: number } | null {
+export function mediaSize(keyword: string): MediaDimensions | null {
   const match = /_(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)(mm|in)$/.exec(keyword);
   if (!match) return null;
   const scale = match[3] === 'mm' ? 100 : 2540;
   return { x: Math.round(Number(match[1]) * scale), y: Math.round(Number(match[2]) * scale) };
+}
+
+/** IPP dimensions are positive signed 32-bit integers. */
+export function isDimension(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 0x7fffffff;
+}
+
+function dimensionsLabel(size: MediaDimensions | undefined): string | undefined {
+  if (isDimension(size?.x) && isDimension(size?.y)) return `${size.x / 100} × ${size.y / 100} mm`;
 }
 
 const MEDIA_CLASSES = new Set(['iso', 'jis', 'jpn', 'prc', 'roc', 'om']);
@@ -152,6 +176,17 @@ export function checkOptions(options: PrintOptions, caps: PrintCapabilities): Pr
       throw Error(`Copies must be between 1 and ${max}`);
     if (options.copies > 1) out.copies = options.copies;
   }
+  if (options.mediaSize !== undefined) {
+    if (options.media !== undefined) throw Error('Choose either named paper or paper dimensions');
+    const { x, y } = options.mediaSize;
+    if (
+      !isDimension(x) ||
+      !isDimension(y) ||
+      !caps.mediaSizes?.some((r) => r.x[0] <= x && x <= r.x[1] && r.y[0] <= y && y <= r.y[1])
+    )
+      throw Error('This printer does not support that paper size');
+    out.mediaSize = { x, y };
+  }
   out.media = pick('paper size', options.media, caps.media);
   out.sides = pick('duplex setting', options.sides, caps.sides);
   out.color = pick('color mode', options.color, caps.color);
@@ -166,9 +201,11 @@ export function checkOptions(options: PrintOptions, caps: PrintCapabilities): Pr
   }
   if (options.borderless) {
     if (!caps.borderless) throw Error('This printer cannot print borderless');
-    const media = out.media ?? caps.media.default;
-    if (!media || !mediaSize(media)) throw Error('Choose a paper size to print borderless');
-    out.media = media;
+    if (!out.mediaSize) {
+      const media = out.media ?? caps.media.default;
+      if (!media || !mediaSize(media)) throw Error('Choose a paper size to print borderless');
+      out.media = media;
+    }
     out.borderless = true;
   }
   for (const k of Object.keys(out) as (keyof PrintOptions)[]) if (out[k] === undefined) delete out[k];
@@ -209,7 +246,7 @@ export function optionRows(options: PrintOptions): [string, string][] {
       : undefined;
   add('Copies', typeof o.copies === 'number' ? String(o.copies) : undefined);
   add('Pages', text(o.pages));
-  add('Paper', typeof o.media === 'string' ? mediaLabel(o.media) : undefined);
+  add('Paper', typeof o.media === 'string' ? mediaLabel(o.media) : dimensionsLabel(options.mediaSize));
   add('Sides', labelled(SIDES_LABELS, o.sides));
   add('Color', labelled(COLOR_LABELS, o.color));
   add('Orientation', typeof o.orientation === 'number' ? labelled(ORIENTATION_LABELS, o.orientation) : undefined);
@@ -225,6 +262,8 @@ export function describeOptions(options: PrintOptions): string {
   if (options.copies && options.copies > 1) parts.push(`${options.copies} copies`);
   if (options.pages) parts.push(`pages ${options.pages}`);
   if (options.media) parts.push(mediaLabel(options.media).replace(/ \(.*\)$/, ''));
+  const dimensions = dimensionsLabel(options.mediaSize);
+  if (dimensions) parts.push(dimensions);
   if (options.sides && options.sides !== 'one-sided') parts.push('two-sided');
   if (options.color === 'monochrome') parts.push('black and white');
   if (options.numberUp && options.numberUp > 1) parts.push(`${options.numberUp} per sheet`);

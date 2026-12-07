@@ -83,6 +83,10 @@ Allow all
       borderless: true,
     });
     expect(withOptions).toBeGreaterThan(id);
+    const custom = await cups.submit('smoke', crypto.randomUUID(), pdf, 'application/pdf', {
+      mediaSize: { x: 7620, y: 21590 },
+    });
+    expect(custom).toBeGreaterThan(withOptions);
     expect((await cups.capabilities('smoke')).copies).toBeGreaterThanOrEqual(1);
   } finally {
     if (original === undefined) delete process.env.CUPS_SOCKET;
