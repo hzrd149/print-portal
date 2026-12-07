@@ -249,32 +249,217 @@ export function elementAssets(e: Element): string[] {
   return fonts.filter((f) => f.startsWith('user:')).map((f) => f.slice(5));
 }
 
-/** Drop assets no element, nor the body style, refers to. */
-export function pruneAssets(letter: Letter): Letter {
+/** Ids of the assets the letter's elements and body style refer to, whether or not `letter.assets` holds them. */
+export function usedAssetIds(letter: Pick<Letter, 'inside' | 'outside' | 'bodyStyle'>): Set<string> {
   const used = new Set([...letter.inside.elements, ...letter.outside.elements].flatMap(elementAssets));
   if (letter.bodyStyle.font.startsWith('user:')) used.add(letter.bodyStyle.font.slice(5));
+  return used;
+}
+
+/** Drop assets no element, nor the body style, refers to. */
+export function pruneAssets(letter: Letter): Letter {
+  const used = usedAssetIds(letter);
   const assets = Object.fromEntries(Object.entries(letter.assets).filter(([id]) => used.has(id)));
   return { ...letter, assets };
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
+/** Asset ids become storage keys and `user:` font ids. */
+export const ASSET_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** The only asset types the napplet makes: pictures are re-encoded to PNG or JPEG, fonts are sniffed. */
+export const ASSET_MIMES: readonly string[] = ['image/png', 'image/jpeg', 'font/ttf', 'font/otf', 'font/woff'];
+
+// Caps that keep a crafted draft from exhausting memory or the renderers.
+const MAX_ELEMENTS = 1000;
+const MAX_BLOCKS = 5000;
+const MAX_RUNS = 2000;
+const MAX_TEXT = 100_000;
+const MAX_LINES = 100;
+const MAX_LINE = 1000;
+const MAX_SHORT = 200;
+const MAX_QR = 4096;
+/** Millimetres; far beyond any sheet, but finite. */
+const MAX_MM = 10_000;
+
+const ALIGNS: readonly string[] = ['left', 'center', 'right', 'justify'];
+const BLOCK_TYPES: readonly string[] = ['p', 'h1', 'h2', 'quote'];
+const SHAPES: readonly string[] = ['rect', 'ellipse', 'line', 'heart', 'star'];
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const str = (v: unknown, max = MAX_SHORT): v is string => typeof v === 'string' && v.length <= max;
+const num = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+const optional = (v: unknown, check: (v: unknown) => boolean) => v === undefined || check(v);
+const hex = (v: unknown): v is string => typeof v === 'string' && HEX.test(v);
+const hexOrNull = (v: unknown) => v === null || hex(v);
+const bool = (v: unknown) => typeof v === 'boolean';
+
+function validRun(v: unknown): boolean {
+  return (
+    isObj(v) &&
+    str(v.text, MAX_TEXT) &&
+    optional(v.bold, bool) &&
+    optional(v.italic, bool) &&
+    optional(v.underline, bool)
+  );
+}
+
+function validBlock(v: unknown): boolean {
+  return (
+    isObj(v) &&
+    BLOCK_TYPES.includes(v.type as string) &&
+    ALIGNS.includes(v.align as string) &&
+    Array.isArray(v.runs) &&
+    v.runs.length <= MAX_RUNS &&
+    v.runs.every(validRun)
+  );
+}
+
+/** Whether `v` is rich text the renderers and the writing view can take. */
+export function validRichText(v: unknown): v is RichText {
+  return Array.isArray(v) && v.length <= MAX_BLOCKS && v.every(validBlock);
+}
+
+function validFont(v: unknown): boolean {
+  if (!str(v)) return false;
+  return v.startsWith('user:') ? ASSET_ID.test(v.slice(5)) : /^[a-z0-9-]{1,64}$/i.test(v);
+}
+
+/** Whether `v` is a text style: a font id, a finite size and line height, a hex colour. */
+export function validTextStyle(v: unknown): v is TextStyle {
+  return isObj(v) && validFont(v.font) && num(v.size, 0.1, 1000) && num(v.lineHeight, 0.1, 20) && hex(v.color);
+}
+
+function validBase(v: Obj): boolean {
+  return (
+    str(v.id, 128) &&
+    v.id.length > 0 &&
+    num(v.x, -MAX_MM, MAX_MM) &&
+    num(v.y, -MAX_MM, MAX_MM) &&
+    num(v.width, 0, MAX_MM) &&
+    num(v.height, 0, MAX_MM) &&
+    num(v.rotation, -1e6, 1e6) &&
+    optional(v.opacity, (o) => num(o, 0, 1)) &&
+    optional(v.locked, bool)
+  );
+}
+
+const assetId = (v: unknown): v is string => typeof v === 'string' && ASSET_ID.test(v);
+const radius = (v: unknown) => optional(v, (r) => num(r, 0, MAX_MM));
+
+/** Whether `v` is an element of a known kind with every field it needs, of the right type and in bounds. */
+export function validElement(v: unknown): v is Element {
+  if (!isObj(v) || !validBase(v)) return false;
+  switch (v.kind) {
+    case 'text':
+      return validRichText(v.text) && validTextStyle(v.style);
+    case 'address':
+      return (
+        (v.role === 'recipient' || v.role === 'return') &&
+        Array.isArray(v.lines) &&
+        v.lines.length <= MAX_LINES &&
+        v.lines.every((line) => str(line, MAX_LINE)) &&
+        validTextStyle(v.style) &&
+        ALIGNS.includes(v.align as string)
+      );
+    case 'image':
+      return assetId(v.asset) && (v.fit === 'cover' || v.fit === 'contain') && radius(v.radius);
+    case 'stamp':
+      return optional(v.asset, assetId) && optional(v.label, (l) => str(l)) && hex(v.color);
+    case 'art':
+      return str(v.art) && hex(v.color);
+    case 'shape':
+      return (
+        SHAPES.includes(v.shape as string) &&
+        hexOrNull(v.fill) &&
+        hexOrNull(v.stroke) &&
+        num(v.strokeWidth, 0, 1000) &&
+        radius(v.radius)
+      );
+    case 'pattern':
+      return str(v.pattern) && hex(v.color) && num(v.scale, 0.01, 1000);
+    case 'qr':
+      return str(v.data, MAX_QR) && hex(v.color) && hexOrNull(v.background);
+    default:
+      return false;
+  }
+}
+
+function validRef(v: unknown): boolean {
+  return (
+    isObj(v) &&
+    str(v.uri, 4096) &&
+    v.uri.startsWith('blossom:') &&
+    str(v.key, 256) &&
+    /^[0-9a-f]+$/i.test(v.key) &&
+    str(v.nonce, 256) &&
+    /^[0-9a-f]+$/i.test(v.nonce)
+  );
+}
+
+/** Whether `v` is an asset the napplet could have made: a plain id, a known type, base64 data as a string. */
+export function validAsset(v: unknown): v is Asset {
+  return (
+    isObj(v) &&
+    assetId(v.id) &&
+    ASSET_MIMES.includes(v.mime as string) &&
+    typeof v.data === 'string' &&
+    num(v.width, 0, 100_000) &&
+    num(v.height, 0, 100_000) &&
+    optional(v.name, (n) => str(n, 1000)) &&
+    optional(v.remote, validRef)
+  );
+}
+
+export interface ParsedLetter {
+  letter: Letter;
+  /** How many elements were left out because they were invalid. */
+  dropped: number;
+  /** Ids of assets left out because they were invalid (renderers show a placeholder). */
+  droppedAssets: string[];
+}
 
 /**
- * Check a stored or imported letter enough that the renderers cannot crash on
- * it: returns the letter or throws a readable error. Newer versions are refused.
+ * Check a stored or imported letter so the renderers and the writing view
+ * can trust it. A structurally broken letter (no id, bad paper, damaged body,
+ * sides or style; a newer version) throws a readable error; an individual
+ * invalid element or asset is left out and counted, so one bad element does
+ * not lose the letter.
  */
-export function parseLetter(value: unknown): Letter {
-  const l = value as Letter;
-  if (!l || typeof l !== 'object') throw Error('Not a letter');
+export function parseLetterReport(value: unknown): ParsedLetter {
+  if (!isObj(value)) throw Error('Not a letter');
+  const l = value;
   if (l.version !== LETTER_VERSION) throw Error(`Unsupported letter version ${String(l.version)}`);
-  if (typeof l.id !== 'string' || typeof l.title !== 'string') throw Error('Letter is missing its id or title');
+  if (!str(l.id, 128) || !l.id || !str(l.title, 1000)) throw Error('Letter is missing its id or title');
+  if (!num(l.created, -8.64e15, 8.64e15) || !num(l.updated, -8.64e15, 8.64e15)) throw Error('Letter has no dates');
   const p = l.paper;
-  if (!p || !(p.width > 0) || !(p.height > 0)) throw Error('Letter has no paper size');
-  if (typeof l.fold !== 'string') throw Error('Letter has no fold');
-  if (!Array.isArray(l.body)) throw Error('Letter has no body');
+  if (!isObj(p) || !str(p.id) || !num(p.width, 1, 2000) || !num(p.height, 1, 2000))
+    throw Error('Letter has no paper size');
+  if (!str(l.fold)) throw Error('Letter has no fold');
+  if (!validRichText(l.body)) throw Error('Letter body is damaged');
+  if (!validTextStyle(l.bodyStyle)) throw Error('Letter text style is damaged');
+  let dropped = 0;
+  const sides: Side[] = [];
   for (const side of [l.inside, l.outside]) {
-    if (!side || !Array.isArray(side.elements) || !HEX.test(side.background)) throw Error('Letter side is damaged');
+    if (!isObj(side) || !Array.isArray(side.elements) || !hex(side.background)) throw Error('Letter side is damaged');
+    if (side.elements.length > MAX_ELEMENTS) throw Error('Letter has too many elements');
+    const elements = side.elements.filter(validElement);
+    dropped += side.elements.length - elements.length;
+    sides.push({ ...(side as unknown as Side), elements });
   }
-  if (!l.assets || typeof l.assets !== 'object') throw Error('Letter assets are damaged');
-  return l;
+  if (!isObj(l.assets)) throw Error('Letter assets are damaged');
+  const assets: Record<string, Asset> = {};
+  const droppedAssets: string[] = [];
+  for (const [id, asset] of Object.entries(l.assets)) {
+    if (validAsset(asset) && asset.id === id) assets[id] = asset;
+    else droppedAssets.push(id);
+  }
+  const letter = { ...(l as unknown as Letter), inside: sides[0], outside: sides[1], assets };
+  return { letter, dropped, droppedAssets };
+}
+
+/** `parseLetterReport` without the count. */
+export function parseLetter(value: unknown): Letter {
+  return parseLetterReport(value).letter;
 }

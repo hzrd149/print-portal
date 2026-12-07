@@ -247,12 +247,66 @@ describe('autosaver', () => {
       (s) => statuses.push(s),
     );
     saver.schedule({ ...letterWith([]), title: 'x' });
-    await saver.flush();
+    // flush reports the failure, so a caller (leaving the letter) can keep the user there.
+    await expect(saver.flush()).rejects.toThrow('nope');
     expect(statuses.at(-1)).toBe('error');
+    await expect(saver.flush()).rejects.toThrow('nope');
     fail = false;
+    await saver.flush();
+    expect(saved).toEqual(['x']);
+    // Nothing waits any more: a later flush succeeds without saving again.
     await saver.dispose();
     expect(saved).toEqual(['x']);
     expect(statuses.at(-1)).toBe('saved');
+  });
+
+  test('dispose never rejects, even when the save fails', async () => {
+    const saver = autosaver(async () => {
+      throw Error('nope');
+    }, 10_000);
+    saver.schedule(letterWith([]));
+    await saver.dispose();
+  });
+
+  test('the page being hidden writes the newest letter at once with quick, and the normal save still follows', async () => {
+    const g = globalThis as { window?: unknown; document?: unknown };
+    const hadWindow = 'window' in g;
+    const hadDocument = 'document' in g;
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    g.window = win;
+    g.document = doc;
+    try {
+      const calls: { title: string; quick: boolean }[] = [];
+      let release!: () => void;
+      const slow = new Promise<void>((r) => (release = r));
+      const saver = autosaver(async (l, { quick }) => {
+        calls.push({ title: l.title, quick });
+        // A normal save waits (thumbnail, uploads); a quick one does not.
+        if (!quick) await slow;
+      }, 10_000);
+      saver.schedule({ ...letterWith([]), title: 'draft' });
+      doc.visibilityState = 'hidden';
+      doc.dispatchEvent(new Event('visibilitychange'));
+      // pagehide right after does not write the same letter twice.
+      win.dispatchEvent(new Event('pagehide'));
+      expect(calls).toEqual([{ title: 'draft', quick: true }]);
+      // The letter is still waiting: the next flush saves it normally (thumbnail, uploads).
+      const flushed = saver.flush();
+      await tick(1);
+      // Hidden again while that save is still uploading: the in-flight letter was already written.
+      win.dispatchEvent(new Event('pagehide'));
+      expect(calls).toEqual([
+        { title: 'draft', quick: true },
+        { title: 'draft', quick: false },
+      ]);
+      release();
+      await flushed;
+      await saver.dispose();
+    } finally {
+      if (!hadWindow) delete g.window;
+      if (!hadDocument) delete g.document;
+    }
   });
 
   test('saves never overlap', async () => {
@@ -426,6 +480,69 @@ describe('remote assets', () => {
     expect(JSON.parse(kv.data.get(`asset:${a.id}`)!).remote).toEqual(one.remote!);
     // Without a remote the asset comes back unchanged.
     expect(await createDraftStore(memoryStore()).offloadAsset(a)).toEqual(a);
+  });
+
+  test('a picture that failed to load survives the next save, and loads again once online', async () => {
+    const kv = memoryStore();
+    const host = fakeHost();
+    const a = await realAsset('picture');
+    const letter = letterWith([a]);
+    await createDraftStore(kv, { remote: encryptedRemote(host) }).saveDraft(letter);
+    const meta = kv.data.get(`asset:${a.id}`);
+    expect(JSON.parse(meta!).remote).toBeDefined();
+
+    // A new session while offline: the bytes cannot be fetched.
+    host.failing(true);
+    const offline = createDraftStore(kv, { remote: encryptedRemote(host) });
+    let missing: string[] = [];
+    const loaded = await offline.loadDraft(letter.id, { onMissing: (ids) => (missing = ids) });
+    expect(missing).toEqual([a.id]);
+    expect(loaded.assets).toEqual({});
+    // Editing saves the letter without the asset's bytes; the reference must not be collected.
+    await offline.saveDraft({ ...loaded, title: 'edited', updated: 2000 });
+    expect(kv.data.get(`asset:${a.id}`)).toBe(meta);
+    expect(JSON.parse(kv.data.get(`draft:${letter.id}`)!).assets).toEqual([a.id]);
+    // Nor by a duplicate, nor by deleting another draft.
+    const copy = await offline.duplicateDraft(letter.id);
+    expect(JSON.parse(kv.data.get(`draft:${copy.id}`)!).assets).toEqual([a.id]);
+    await offline.deleteDraft(copy.id);
+    expect(kv.data.get(`asset:${a.id}`)).toBe(meta);
+
+    // Back online, the picture loads again.
+    host.failing(false);
+    const online = await createDraftStore(kv, { remote: encryptedRemote(host) }).loadDraft(letter.id);
+    expect(online.title).toBe('edited');
+    expect(online.assets[a.id].data).toBe(a.data);
+
+    // Once no element uses it, it is collected as usual.
+    await createDraftStore(kv).saveDraft({ ...online, inside: { ...online.inside, elements: [] }, updated: 3000 });
+    expect(assetKeys(kv)).toEqual([]);
+  });
+
+  test('a shell without a remote keeps an uploaded picture it cannot read', async () => {
+    const kv = memoryStore();
+    const a = await realAsset('picture');
+    const letter = letterWith([a]);
+    await createDraftStore(kv, { remote: encryptedRemote(fakeHost()) }).saveDraft(letter);
+    const store = createDraftStore(kv, { remote: null });
+    const loaded = await store.loadDraft(letter.id);
+    expect(loaded.assets).toEqual({});
+    await store.saveDraft({ ...loaded, title: 'edited', updated: 2000 });
+    expect(assetKeys(kv)).toEqual([`asset:${a.id}`]);
+  });
+
+  test('a quick save stores new assets inline without waiting for the upload; the next save moves them off', async () => {
+    const kv = memoryStore();
+    const host = fakeHost();
+    const store = createDraftStore(kv, { remote: encryptedRemote(host) });
+    const a = await realAsset('picture');
+    const letter = letterWith([a]);
+    await store.saveDraft(letter, undefined, { quick: true });
+    expect(host.uploads).toBe(0);
+    expect(assetKeys(kv).sort()).toEqual([`asset:${a.id}`, `asset:${a.id}:0`]);
+    await store.saveDraft(letter);
+    expect(host.uploads).toBe(1);
+    expect(assetKeys(kv)).toEqual([`asset:${a.id}`]);
   });
 
   test('a remote asset is collected from storage like an inline one', async () => {

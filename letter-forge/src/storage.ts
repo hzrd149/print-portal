@@ -26,7 +26,16 @@ import { decryptDocument, encryptDocument, formatBlossomUri } from '@print-porta
 import { nappletUploader } from '@print-portal/client/napplet';
 import { runtimeHasDomain } from './domain-availability.ts';
 import { canOffloadAssets, fromBase64, sha256Hex, toBase64 } from './images.ts';
-import { newId, parseLetter, pruneAssets, type Asset, type AssetRef, type Letter } from './model.ts';
+import {
+  newId,
+  parseLetter,
+  parseLetterReport,
+  pruneAssets,
+  usedAssetIds,
+  type Asset,
+  type AssetRef,
+  type Letter,
+} from './model.ts';
 
 /** The string key/value store drafts live in: NAP-STORAGE, or a fake in tests. */
 export interface KeyValueStore {
@@ -99,14 +108,28 @@ interface AssetMeta {
 export interface LoadOptions {
   /** Hears the ids of assets that could not be read (fetch failed, damaged, or not the expected bytes). */
   onMissing?: (ids: string[]) => void;
+  /** Hears how many invalid elements or assets were left out of the letter. */
+  onDropped?: (count: number) => void;
+}
+
+export interface SaveOptions {
+  /**
+   * Write at once (the page is being hidden): do not wait for uploads, so
+   * assets not uploaded yet are stored inline this time; the next normal
+   * save moves them off the device.
+   */
+  quick?: boolean;
 }
 
 export interface DraftStore {
   listDrafts(): Promise<DraftSummary[]>;
-  /** Missing assets are left out of `assets` (renderers show a placeholder) and reported to `onMissing`. */
+  /**
+   * Missing assets are left out of `assets` (renderers show a placeholder) and
+   * reported to `onMissing`; they stay stored while elements still use them.
+   */
   loadDraft(id: string, options?: LoadOptions): Promise<Letter>;
-  /** Uploads assets not yet kept anywhere (when it can), then saves. */
-  saveDraft(letter: Letter, thumbnail?: string): Promise<void>;
+  /** Uploads assets not yet kept anywhere (when it can, unless `quick`), then saves. */
+  saveDraft(letter: Letter, thumbnail?: string, options?: SaveOptions): Promise<void>;
   deleteDraft(id: string): Promise<void>;
   duplicateDraft(id: string): Promise<Letter>;
   /**
@@ -330,12 +353,21 @@ export function createDraftStore(kv: KeyValueStore, options: DraftStoreOptions =
     const assets = Object.values(pruned.assets);
     for (const asset of assets) checkId(asset.id, 'asset');
     const previous = recordOf(await kv.getItem(DRAFT_PREFIX + letter.id));
+    // An asset an element still uses but whose bytes did not load (offline, a
+    // fetch failed, no NAP-RESOURCE this time) is absent from `letter.assets`.
+    // Its stored metadata is the only copy of its reference, so the record
+    // keeps naming it and garbage collection leaves it alone.
+    const unloaded: string[] = [];
+    for (const id of usedAssetIds(pruned)) {
+      if (pruned.assets[id] || !SAFE_ID.test(id)) continue;
+      if (metaOf(await kv.getItem(ASSET_PREFIX + id))) unloaded.push(id);
+    }
     const written: string[] = [];
     try {
       for (const asset of assets) await writeAsset(asset, () => written.push(asset.id));
       const record: DraftRecord = {
         v: RECORD_VERSION,
-        assets: assets.map((a) => a.id),
+        assets: [...assets.map((a) => a.id), ...unloaded],
         letter: { ...pruned, assets: {} },
       };
       await set(DRAFT_PREFIX + letter.id, JSON.stringify(record));
@@ -353,11 +385,11 @@ export function createDraftStore(kv: KeyValueStore, options: DraftStoreOptions =
       if (old) row.thumbnail = old;
     }
     await writeIndex([row, ...list]);
-    const kept = new Set(assets.map((a) => a.id));
+    const kept = new Set([...assets.map((a) => a.id), ...unloaded]);
     if (previous?.assets.some((id) => !kept.has(id))) await collectGarbage();
   }
 
-  async function load(id: string, onMissing?: (ids: string[]) => void): Promise<Letter> {
+  async function load(id: string, options: LoadOptions = {}): Promise<Letter> {
     checkId(id, 'draft');
     const record = await readRecord(id);
     // Remote assets are fetched side by side; a missing one leaves its element
@@ -370,16 +402,19 @@ export function createDraftStore(kv: KeyValueStore, options: DraftStoreOptions =
       if (asset) assets[assetId] = asset;
       else missing.push(assetId);
     });
-    const letter = parseLetter({ ...record.letter, assets });
-    if (missing.length) onMissing?.(missing);
+    const { letter, dropped, droppedAssets } = parseLetterReport({ ...record.letter, assets });
+    // An asset that loaded but is invalid is left out by the parser: it is missing too.
+    missing.push(...droppedAssets);
+    if (missing.length) options.onMissing?.(missing);
+    if (dropped) options.onDropped?.(dropped);
     return letter;
   }
 
   return {
     listDrafts: () => serial(index),
-    loadDraft: (id, opts) => serial(() => load(id, opts?.onMissing)),
-    async saveDraft(letter, thumbnail) {
-      await offloadNew(Object.values(pruneAssets(letter).assets));
+    loadDraft: (id, opts) => serial(() => load(id, opts)),
+    async saveDraft(letter, thumbnail, opts) {
+      if (!opts?.quick) await offloadNew(Object.values(pruneAssets(letter).assets));
       return serial(() => save(letter, thumbnail));
     },
     deleteDraft: (id) =>
@@ -565,7 +600,8 @@ const drafts = () => (defaultStore ??= createDraftStore(sdkStore, { remote: sdkR
 
 export const listDrafts = (): Promise<DraftSummary[]> => drafts().listDrafts();
 export const loadDraft = (id: string, options?: LoadOptions): Promise<Letter> => drafts().loadDraft(id, options);
-export const saveDraft = (letter: Letter, thumbnail?: string): Promise<void> => drafts().saveDraft(letter, thumbnail);
+export const saveDraft = (letter: Letter, thumbnail?: string, options?: SaveOptions): Promise<void> =>
+  drafts().saveDraft(letter, thumbnail, options);
 export const deleteDraft = (id: string): Promise<void> => drafts().deleteDraft(id);
 export const duplicateDraft = (id: string): Promise<Letter> => drafts().duplicateDraft(id);
 export const offloadAsset = (asset: Asset): Promise<Asset> => drafts().offloadAsset(asset);
@@ -576,54 +612,82 @@ export type SaveStatus = 'pending' | 'saving' | 'saved' | 'error';
 export interface Autosaver {
   /** Save `letter` once edits pause for the delay; a later call replaces it. */
   schedule(letter: Letter): void;
-  /** Save any waiting letter now; resolves once it (and any save in flight) is done. */
+  /**
+   * Save any waiting letter now; resolves once it (and any save in flight) is
+   * done, and rejects with the save's error when the latest edits could not
+   * be stored (they stay waiting, so a later flush retries).
+   */
   flush(): Promise<void>;
-  /** Flush, and stop listening for the page being hidden. */
+  /** Save what is waiting (never rejects), and stop listening for the page being hidden. */
   dispose(): Promise<void>;
 }
 
+/** How the autosaver asks for a save: `quick` when the page is being hidden and the write must not wait. */
+export type AutosaveFn = (letter: Letter, options: { quick: boolean }) => Promise<void>;
+
 /**
- * Debounced saving. Only the newest letter is saved; saves never overlap.
- * A failed save keeps the letter waiting, so the next edit or flush retries.
- * The page being hidden or unloaded flushes, so a closed frame keeps the last edit.
- * Saving runs in the background (uploads included), so it never blocks typing.
+ * Debounced saving. Only the newest letter is saved; debounced saves never
+ * overlap. A failed save keeps the letter waiting, so the next edit or flush
+ * retries. The page being hidden or unloaded saves the newest letter at once
+ * with `quick` (no thumbnail, no waiting for uploads), so a closed frame keeps
+ * the last edit; the letter stays waiting, so its normal save (thumbnail,
+ * uploads) still follows if the page lives on. Saving runs in the background
+ * (uploads included), so it never blocks typing.
  */
 export function autosaver(
-  save: (letter: Letter) => Promise<void>,
+  save: AutosaveFn,
   delayMs = 800,
   onStatus?: (status: SaveStatus, error?: unknown) => void,
 ): Autosaver {
   let waiting: Letter | null = null;
+  let inFlight: Letter | null = null;
+  let quickSaved: Letter | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let running: Promise<void> = Promise.resolve();
+  let running: Promise<unknown> = Promise.resolve();
 
-  const run = (): Promise<void> => {
+  /** Queue a save of the waiting letter; resolves to its error, or undefined when nothing is left unsaved. */
+  const run = (): Promise<{ error: unknown } | undefined> => {
     clearTimeout(timer);
     timer = undefined;
-    running = running.then(async () => {
+    const task = running.then(async () => {
       const letter = waiting;
-      if (!letter) return;
+      if (!letter) return undefined;
       waiting = null;
+      inFlight = letter;
       onStatus?.('saving');
       try {
-        await save(letter);
+        await save(letter, { quick: false });
         // A newer edit may have arrived during the save; it has its own timer.
         if (!waiting) onStatus?.('saved');
-      } catch (e) {
+        return undefined;
+      } catch (error) {
         waiting ??= letter;
-        onStatus?.('error', e);
+        onStatus?.('error', error);
+        return { error };
+      } finally {
+        inFlight = null;
       }
     });
-    return running;
+    running = task;
+    return task;
   };
 
-  const onHide = () => {
-    if (document.visibilityState === 'hidden') void run();
+  /** The page is going away: write the newest letter now, without waiting for anything. */
+  const saveNow = () => {
+    const letter = waiting ?? inFlight;
+    if (!letter || letter === quickSaved) return;
+    quickSaved = letter;
+    save(letter, { quick: true }).catch((error) => {
+      if (quickSaved === letter) quickSaved = null;
+      onStatus?.('error', error);
+    });
   };
-  const onPageHide = () => void run();
+  const onHide = () => {
+    if (document.visibilityState === 'hidden') saveNow();
+  };
   const listening = typeof window !== 'undefined' && typeof document !== 'undefined';
   if (listening) {
-    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', onHide);
   }
 
@@ -634,10 +698,13 @@ export function autosaver(
       clearTimeout(timer);
       timer = setTimeout(() => void run(), delayMs);
     },
-    flush: run,
+    async flush() {
+      const failed = await run();
+      if (failed) throw failed.error;
+    },
     async dispose() {
       if (listening) {
-        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pagehide', saveNow);
         document.removeEventListener('visibilitychange', onHide);
       }
       await run();

@@ -12,6 +12,7 @@
 @import '../../website/src/theme.css';
 @import '../../website/src/theme-dark.css';
 @source '../../website/src/components/ui/{badge,button,card,dialog,input,label,progress,switch,textarea,tooltip}.tsx';
+@source '../../website/src/components/jobs/JobStatusBadge.tsx';
 
 /*
  * Inter and Fredoka, Latin subset only, inlined into the single-file artifact
@@ -168,5 +169,33 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Handwriting accents (empty states, small flourishes): Caveat, registered by fonts.ts. */
+@layer components {
+  .hand {
+    font-family: 'LF caveat 400', 'Caveat', cursive;
+    line-height: 1.1;
+  }
+}
+
+/* Below 320×400 the editor and print flow cannot fit: a notice instead, the app kept alive behind it. */
+.too-small {
+  display: none;
+}
+@media (max-width: 319px), (max-height: 399px) {
+  .app-body {
+    display: none;
+  }
+  .too-small {
+    display: grid;
+    height: 100%;
+    margin: 0;
+    place-items: center;
+    padding: 8px;
+    font-size: 12px;
+    text-align: center;
+    color: var(--color-muted-foreground);
   }
 }
