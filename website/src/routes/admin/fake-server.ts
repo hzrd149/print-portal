@@ -1,7 +1,6 @@
 // A small in-memory print server for the admin page tests. It answers the
 // admin tools with the same shapes and the same refusals as server/src (the
 // real server needs bun:sqlite, which Vitest under Node cannot load).
-import type { Link } from '@print-portal/client/cvm';
 import type { Connector } from '@/lib/connections';
 import type { Account, AuditEntry, Job } from '@print-portal/client/protocol';
 
@@ -226,14 +225,10 @@ export class FakeServer {
     }
   }
 
-  connector: Connector = async () => {
-    const client = {
-      callTool: ({ name, arguments: args }: { name: string; arguments?: Record<string, unknown> }) =>
-        this.answer(name, args ?? {}),
-      close: async () => {},
-    } as unknown as Link['client'];
-    return { client, session: this.session, close: async () => {} } satisfies Link;
-  };
+  connector: Connector = async () => ({
+    session: this.session,
+    call: (name, args) => this.answer(name, args),
+  });
 
   /** Calls to `name` so far. */
   callsTo(name: string) {

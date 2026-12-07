@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Link, ProofSigner, SignedEvent } from '@print-portal/client/cvm';
+import type { ProofSigner, SignedEvent } from '@print-portal/client';
 import { ConnectionPool, type Connector } from './connections';
 
 const server = { pubkey: 'c'.repeat(64), relays: ['wss://relay.example.com'] };
@@ -11,22 +11,20 @@ const signer: ProofSigner = {
   signEvent: async (t) => ({ ...t, id: '0'.repeat(64), pubkey: user, sig: '0'.repeat(128) }) as SignedEvent,
 };
 
-/** A link whose server answers each tool with `answers[name]` (an Error becomes an isError result). */
+/** A transport whose server answers each tool with `answers[name]` (an Error becomes an isError result). */
 function fakeConnector(answers: Record<string, unknown>) {
   const closed = vi.fn();
   const calls: string[] = [];
-  const connector: Connector = async () => {
-    const client = {
-      callTool: async ({ name }: { name: string }) => {
-        calls.push(name);
-        const answer = answers[name];
-        if (answer instanceof Error) return { isError: true, content: [{ type: 'text', text: answer.message }] };
-        return { structuredContent: answer, content: [{ type: 'text', text: JSON.stringify(answer) }] };
-      },
-      close: async () => closed(),
-    } as unknown as Link['client'];
-    return { client, session, close: () => client.close() } satisfies Link;
-  };
+  const connector: Connector = async () => ({
+    session,
+    call: async (name) => {
+      calls.push(name);
+      const answer = answers[name];
+      if (answer instanceof Error) return { isError: true, content: [{ type: 'text', text: answer.message }] };
+      return { structuredContent: answer, content: [{ type: 'text', text: JSON.stringify(answer) }] };
+    },
+    close: async () => closed(),
+  });
   return { connector, calls, closed };
 }
 

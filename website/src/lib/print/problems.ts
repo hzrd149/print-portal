@@ -1,15 +1,23 @@
-// Kind words for what goes wrong while sending a document. The server's error
-// texts are listed in specs/cvm-print-portal.md; connection and signer
-// problems fall through to the app-wide `describeProblem`.
-import { describeProblem, type Problem } from '@/lib/errors';
+// Kind words for what goes wrong while sending a document. `print()` sorts
+// failures into a `PrintError` kind; the server's other error texts are listed
+// in specs/cvm-print-portal.md. Connection and signer problems fall through to
+// the app-wide `describeProblem`.
+import { printErrorKind, type PrintErrorKind } from '@print-portal/client';
 import { errorText } from '@print-portal/client/jobs';
+import { describeProblem, type Problem } from '@/lib/errors';
 
-const rules: [RegExp, string, string][] = [
-  [
-    /Upload limit reached/i,
+const kinds: Partial<Record<PrintErrorKind, [string, string]>> = {
+  'upload-limit': [
     'Too many uploads at once',
     'The server holds a few unfinished uploads for you. Try again in a moment; stale ones clear after 15 minutes.',
   ],
+  'upload-lost': [
+    'The upload expired',
+    'Unfinished uploads are dropped after 15 minutes. Try again to send it afresh.',
+  ],
+};
+
+const rules: [RegExp, string, string][] = [
   [
     /Upload conflict/i,
     'This upload clashed with an earlier one',
@@ -42,11 +50,6 @@ const rules: [RegExp, string, string][] = [
     'Try a smaller or compressed copy.',
   ],
   [
-    /Upload unavailable|Incomplete upload/i,
-    'The upload expired',
-    'Unfinished uploads are dropped after 15 minutes. Try again to send it afresh.',
-  ],
-  [
     /does not support|cannot print borderless|Copies must be|page range|Choose a paper size/i,
     "This printer doesn't support one of the settings",
     'Change the settings for this document, then try again.',
@@ -55,12 +58,8 @@ const rules: [RegExp, string, string][] = [
 
 export function describeSendProblem(error: unknown): Problem {
   const detail = errorText(error);
+  const known = kinds[printErrorKind(error)];
+  if (known) return { kind: 'unknown', title: known[0], hint: known[1], detail };
   for (const [pattern, title, hint] of rules) if (pattern.test(detail)) return { kind: 'unknown', title, hint, detail };
   return describeProblem(error);
 }
-
-/** Whether the server holds too many unfinished uploads, so the document should wait and try again. */
-export const uploadLimit = (problem: Problem) => /Upload limit reached/i.test(problem.detail);
-
-/** Whether the server lost the upload, so a retry must send it again. */
-export const uploadLost = (problem: Problem) => /Upload unavailable|Incomplete upload/i.test(problem.detail);

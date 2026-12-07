@@ -91,7 +91,7 @@ export function persistAccounts(accounts: AccountManager, options: PersistOption
 type LoginAccount = ExtensionAccount | NostrConnectAccount | PrivateKeyAccount;
 
 /** Add `account` (replacing a stored one of the same type and key) and make it active. */
-export function useAccount<T extends LoginAccount>(accounts: AccountManager, account: T): T {
+export function activateAccount<T extends LoginAccount>(accounts: AccountManager, account: T): T {
   const existing = accounts.getAccount(account.id) ?? accounts.getAccountForPubkey(account.pubkey);
   if (existing && existing.type === account.type) {
     accounts.replaceAccount(existing, account);
@@ -102,12 +102,12 @@ export function useAccount<T extends LoginAccount>(accounts: AccountManager, acc
 
 export async function loginExtension(accounts: AccountManager) {
   if (!('nostr' in window)) throw Error('No Nostr extension found in this browser');
-  return useAccount(accounts, await ExtensionAccount.fromExtension());
+  return activateAccount(accounts, await ExtensionAccount.fromExtension());
 }
 
 export async function loginBunker(accounts: AccountManager, uri: string) {
   const signer = await NostrConnectSigner.fromBunkerURI(uri.trim());
-  return useAccount(accounts, new NostrConnectAccount(await signer.getPublicKey(), signer));
+  return activateAccount(accounts, new NostrConnectAccount(await signer.getPublicKey(), signer));
 }
 
 /**
@@ -130,7 +130,7 @@ export async function loginNip05(
     await signer.close().catch(() => {});
     throw Error(`The signer answered with a different key than ${address.name}@${address.domain}`);
   }
-  return useAccount(accounts, new NostrConnectAccount(user, signer));
+  return activateAccount(accounts, new NostrConnectAccount(user, signer));
 }
 
 export interface NostrConnectOptions {
@@ -154,7 +154,7 @@ export function startNostrConnect(accounts: AccountManager, options: NostrConnec
       await signer.close().catch(() => {});
       throw e;
     }
-    return useAccount(accounts, new NostrConnectAccount(await signer.getPublicKey(), signer));
+    return activateAccount(accounts, new NostrConnectAccount(await signer.getPublicKey(), signer));
   })();
   return { uri, done, cancel: () => controller.abort() };
 }
@@ -162,11 +162,11 @@ export function startNostrConnect(accounts: AccountManager, options: NostrConnec
 export function loginPrivateKey(accounts: AccountManager, key: string) {
   const value = key.trim();
   if (!value) throw Error('Enter an nsec or a hex private key');
-  return useAccount(accounts, PrivateKeyAccount.fromKey(value));
+  return activateAccount(accounts, PrivateKeyAccount.fromKey(value));
 }
 
 export function generateAccount(accounts: AccountManager) {
-  return useAccount(accounts, PrivateKeyAccount.generateNew());
+  return activateAccount(accounts, PrivateKeyAccount.generateNew());
 }
 
 /** Remove the active account, closing its NIP-46 connection. */

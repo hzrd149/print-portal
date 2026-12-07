@@ -19,7 +19,7 @@ export interface AppProvidersProps {
   nostr?: NostrContext;
   /** Server list storage; defaults to localStorage. */
   storage?: ServerStorage;
-  /** How to reach a print server; defaults to `connectNostr`. */
+  /** How to reach a print server; defaults to `nostrTransport`. */
   connector?: Connector;
   queryClient?: QueryClient;
 }

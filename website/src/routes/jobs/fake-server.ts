@@ -1,5 +1,4 @@
 // A fake print server for the jobs tests: answers CVM tools from a table.
-import type { Link } from '@print-portal/client/cvm';
 import type { Connector } from '@/lib/connections';
 import type { Job, JobStats } from '@print-portal/client/protocol';
 
@@ -43,17 +42,16 @@ export function fakeConnector(servers: Record<string, FakeServer>, user: string)
           return {};
       }
     };
-    const client = {
-      callTool: async ({ name, arguments: args }: { name: string; arguments?: Record<string, unknown> }) => {
+    return {
+      session,
+      call: async (name, args) => {
         try {
-          const result = answer(name, args ?? {});
+          const result = answer(name, args);
           return { structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] };
         } catch (e) {
           return { isError: true, content: [{ type: 'text', text: (e as Error).message }] };
         }
       },
-      close: async () => {},
-    } as unknown as Link['client'];
-    return { client, session, close: () => client.close() } satisfies Link;
+    };
   };
 }

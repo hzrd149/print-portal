@@ -1,7 +1,6 @@
 // Picking documents in the browser: what the file inputs accept, folder scans
 // and reading a picked File into a staged document.
-import { formatOf, sniffFormat } from '@print-portal/client/formats';
-import { mib, type StagedDoc } from '@print-portal/client/documents';
+import { mib, prepare, type StagedDoc } from '@print-portal/client/documents';
 
 /** The most a document may be before it is refused at pick time. */
 export const READ_LIMIT = 256 * 1024 * 1024;
@@ -24,12 +23,20 @@ export const ACCEPT =
   '.pdf,.jpg,.jpeg,.png,.gif,.tif,.tiff,.ps,.txt,application/pdf,image/*,application/postscript,text/plain';
 
 export async function readDocument(file: File): Promise<StagedDoc> {
+  // Checked before reading, so a huge file is never loaded.
   if (!file.size) throw Error(`${file.name} is empty`);
   if (file.size > READ_LIMIT) throw Error(`${file.name} is larger than ${mib(READ_LIMIT)}`);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const format = formatOf(sniffFormat(bytes) ?? '');
-  if (!format) throw Error(`${file.name}: choose a PDF, image, PostScript or plain text file`);
-  const hash = await crypto.subtle.digest('SHA-256', bytes);
-  const digest = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
-  return { id: crypto.randomUUID(), name: file.name, bytes, digest, format };
+  return stageDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
+/** Sniff and hash `bytes` (`prepare`) as a document named `name`, under a fresh id. */
+export async function stageDocument(name: string, bytes: Uint8Array): Promise<StagedDoc> {
+  if (!bytes.length) throw Error(`${name} is empty`);
+  if (bytes.length > READ_LIMIT) throw Error(`${name} is larger than ${mib(READ_LIMIT)}`);
+  const doc = await prepare(bytes).catch((e: unknown) => {
+    throw e instanceof Error && e.message.startsWith('Unsupported')
+      ? Error(`${name}: choose a PDF, image, PostScript or plain text file`)
+      : e;
+  });
+  return { id: doc.id, name, bytes: doc.bytes, digest: doc.digest, format: doc.format };
 }
