@@ -83,6 +83,11 @@ export interface Tools {
     result: Empty;
   };
   admin_users_set_role: { args: { pubkey: string; admin: boolean }; result: Empty };
+  /** A one-off guest account for a key the client generated; at least one of `expires` and `max_jobs`. */
+  admin_invites_create: {
+    args: { pubkey: string; printers: string[]; daily_jobs?: number; expires?: number; max_jobs?: number };
+    result: { account: Account };
+  };
   admin_users_remove: { args: { pubkey: string }; result: Empty };
 }
 
@@ -118,5 +123,6 @@ export const INVALIDATES: Partial<Record<ToolName, readonly ToolName[]>> = {
   admin_users_add: ACCOUNT_VIEWS,
   admin_users_update: [...ACCOUNT_VIEWS, 'printers_list'],
   admin_users_set_role: ACCOUNT_VIEWS,
+  admin_invites_create: ACCOUNT_VIEWS,
   admin_users_remove: ACCOUNT_VIEWS,
 };

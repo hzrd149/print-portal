@@ -27,6 +27,8 @@ Error messages that any authenticated tool may return:
 | ------------------------------------ | ----------------------------------------------------------- |
 | `Sign in again`                      | No live login for this session key, or it expired (1 hour). |
 | `Account not enabled on this server` | The bound user was removed or disabled.                     |
+| `Invite expired`                     | The bound user is an invite past its expiry (§2.2).         |
+| `Invite ended`                       | The bound user is an invite the owner disabled (§2.2).      |
 | `Administrator required`             | The tool needs `admin` access.                              |
 | `Server owner required`              | The tool needs `owner` access.                              |
 | `Print server is shutting down`      | The server is draining; retry later.                        |
@@ -58,6 +60,8 @@ These are defined in `napplet/src/protocol.ts`, `napplet/src/formats.ts` and `na
 | Upload lifetime          | 900 s from `uploads_begin`                                                                             |
 | Pending uploads per user | Set by the operator (1–50, default 3); reported as `printers_list().max_pending_uploads`               |
 | `MAX_STATS_DAYS`         | `365`, the longest window `jobs_stats` and `admin_stats` report                                        |
+| `MAX_INVITE_DAYS`        | `90`, the furthest ahead an invite may expire                                                          |
+| `MAX_INVITE_JOBS`        | `100`, the largest job cap an invite may carry                                                         |
 
 **Formats.** These MIME types may be printed. PDF is always offered; each of the others only when the CUPS queue lists it in `document-format-supported`.
 
@@ -76,6 +80,11 @@ interface Account {
   enabled: 0 | 1;
   printers: string; // comma-separated queue names granted to this account; '' = none
   daily_jobs: number; // jobs allowed per UTC day
+  // Invite fields (§2.2); servers from before invites omit them.
+  invite?: 0 | 1; // 1 for a one-off invite (guest) account
+  expires?: number | null; // when the invite stops working, Unix milliseconds; null = no expiry
+  max_jobs?: number | null; // jobs allowed over the account's life, rejected ones not counted; null = no cap
+  jobs_left?: number | null; // max(0, max_jobs − jobs used); null without a cap
 }
 
 interface Job {
@@ -156,6 +165,15 @@ interface PrintOptions {
 
 An unknown key in `options` is a validation error.
 
+### 2.2 Invites
+
+An invite is a one-off guest account the owner creates for someone who has no Nostr key yet (`admin_invites_create`, §5.4). The owner's client generates a fresh key pair, sends the server only the public key, and hands the secret key to the guest in a link (see §6). **The server never sees the secret key.** An invite carries an expiry, a job cap or both:
+
+- `expires`: from that moment `login` and every authenticated tool refuse with `Invite expired`, and a session bound to the invite ends at the expiry (the next call gets `Sign in again`). The server also disables expired invites once a minute, so admins see them as disabled; the account row, its jobs and the audit history are kept.
+- `max_jobs`: jobs over the account's whole life, counted like the daily quota (every job except `rejected` ones). Once used up, `uploads_begin` and `jobs_submit` refuse with `Invite used up`; the guest can still sign in and follow their jobs.
+
+An invite is never an administrator. The owner ends one early by disabling it (`Invite ended`) or removing it. Re-enabling an expired invite does not extend it. Invites also keep the ordinary `daily_jobs` quota.
+
 ## 3. Login
 
 Logging in binds a session key to a user key for one hour. Sessions live in server memory, so a server restart signs everyone out.
@@ -233,7 +251,8 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 - **Returns:** the user's `Account`.
 - **Errors:**
   - `Invalid login proof`: any check failed (wrong or expired challenge, wrong `p`, `session` or `alt`, clock skew, bad signature).
-  - `Account not enabled on this server`.
+  - `Account not enabled on this server`, `Invite expired`, `Invite ended`.
+- An invite's login session ends at its `expires` when that comes before the usual hour.
 
 #### `logout` (public)
 
@@ -279,6 +298,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 - **Idempotent.** Repeating the call with the same `id`, `size`, `digest` and `blob` resumes the upload.
 - **Errors:**
   - `No printer grant`: the account holds no queue.
+  - `Invite used up`: an invite with no jobs left (§2.2).
   - `Upload conflict`: the same `id` with a different owner, size, digest or blob.
   - `Document too large: this print server takes up to N MiB`: over `MAX_BYTES`, or over `max_blob_bytes` with `blob`.
   - `This print server does not download documents`: `blob` sent while `max_blob_bytes` is 0.
@@ -318,7 +338,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
      - `Choose a paper size to print borderless`
   4. **Upload.** It must be complete and match the digest (`Upload unavailable`, `Incomplete upload`). A blob upload is downloaded and decrypted here (§4.1): `Could not download the document (<host>: <reason>)`, `Could not download the document: no usable https or blossom: location`, `Could not decrypt the document`.
   5. **Format.** The sniffed format must be one this queue accepts (`<printer> cannot print this file type`).
-  6. **Quota.** Jobs created since UTC midnight, excluding `rejected` ones, must be under `daily_jobs` (`Daily job quota reached`). Copies do not count separately.
+  6. **Quota.** For an invite with `max_jobs`, its jobs so far, excluding `rejected` ones, must be under `max_jobs` (`Invite used up`). Jobs created since UTC midnight, excluding `rejected` ones, must be under `daily_jobs` (`Daily job quota reached`). Copies do not count separately.
 - **Result.** The job is committed with status `unknown` **before** it is handed to CUPS. The status then becomes:
   - `accepted` when CUPS confirms the job;
   - `rejected` when CUPS definitively refuses it;
@@ -362,6 +382,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
     days: DayStats[]; // one entry per day of the window, oldest first, zero-filled, the last is today
     by_status: Record<string, number>; // the window's jobs per status, rejected included
     by_printer: Record<string, number>; // the window's jobs per queue, rejected included
+    invite?: { expires: number | null; max_jobs: number | null; jobs_left: number | null } | null; // §2.2; null for an ordinary account
   }
   ```
 
@@ -435,28 +456,29 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
   Each filter is an exact match; omit it to match everything.
 
-- **Returns:** `{ entries: AuditEntry[] }`, 50 per page, newest first. A page with fewer than 50 entries is the last one. Only the owner sees `account` and `remove` entries, which carry quotas and removed keys; a delegated admin gets every other action.
+- **Returns:** `{ entries: AuditEntry[] }`, 50 per page, newest first. A page with fewer than 50 entries is the last one. Only the owner sees `account`, `invite` and `remove` entries, which carry quotas, invites and removed keys; a delegated admin gets every other action.
 
   ```ts
   interface AuditEntry {
     id: number; // row id, unique in the log; a larger id is newer
     actor: Hex64; // the admin or owner who made the change
-    action: 'account' | 'grant' | 'revoke' | 'remove' | 'cancel';
+    action: 'account' | 'invite' | 'grant' | 'revoke' | 'remove' | 'cancel';
     target: string; // the account's Hex64, or the job id for cancel
     detail: string; // see below
     created: number; // Unix milliseconds
   }
   ```
 
-  | `action`  | Written by                                                      | `detail`                                          |
-  | --------- | --------------------------------------------------------------- | ------------------------------------------------- |
-  | `account` | `admin_users_add`, `admin_users_update`, `admin_users_set_role` | JSON `{ before: users row, change: arguments }`¹ |
-  | `grant`   | `admin_printers_grant` with `granted: true`                     | the queue name                                    |
-  | `revoke`  | `admin_printers_grant` with `granted: false`                    | the queue name                                    |
-  | `remove`  | `admin_users_remove`                                            | `''`                                              |
-  | `cancel`  | `admin_jobs_cancel`                                             | the job status after the cancel                   |
+  | `action`  | Written by                                                      | `detail`                                           |
+  | --------- | --------------------------------------------------------------- | -------------------------------------------------- |
+  | `account` | `admin_users_add`, `admin_users_update`, `admin_users_set_role` | JSON `{ before: users row, change: arguments }`¹   |
+  | `invite`  | `admin_invites_create`                                          | JSON `{ printers, daily_jobs, expires, max_jobs }` |
+  | `grant`   | `admin_printers_grant` with `granted: true`                     | the queue name                                     |
+  | `revoke`  | `admin_printers_grant` with `granted: false`                    | the queue name                                     |
+  | `remove`  | `admin_users_remove`                                            | `''`                                               |
+  | `cancel`  | `admin_jobs_cancel`                                             | the job status after the cancel                    |
 
-  ¹ `before` is the raw `users` row: `pubkey`, `admin` and `enabled` as 0/1, `printers` (comma-separated) and `daily_jobs`; it has no `owner` field.
+  ¹ `before` is the raw `users` row: `pubkey`, `admin` and `enabled` as 0/1, `printers` (comma-separated), `daily_jobs` and, on servers with invites, `invite`, `expires` and `max_jobs`; it has no `owner` or `jobs_left` field.
 
   Treat `detail` as untrusted text. A future server may add actions.
 
@@ -506,7 +528,21 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 #### `admin_users_set_role` (owner)
 
 - **Arguments:** `{ pubkey: Hex64, admin: boolean }`
-- **Returns:** `{}`. The owner cannot demote themselves.
+- **Returns:** `{}`. The owner cannot demote themselves, and an invite cannot become an admin (`A guest account cannot be an administrator`).
+
+#### `admin_invites_create` (owner)
+
+- **Arguments:**
+  - `pubkey`: Hex64, a key the client just generated. Send only the public key.
+  - `printers`: an array of 1 to 128 queue names.
+  - `daily_jobs?`: an integer from 0 to 10000; the default is 10.
+  - `expires?`: Unix milliseconds, after now and at most `MAX_INVITE_DAYS` (90) days ahead.
+  - `max_jobs?`: an integer from 1 to `MAX_INVITE_JOBS` (100).
+
+  At least one of `expires` and `max_jobs` is required.
+
+- **Returns:** `{ account: Account }`, the new enabled, non-admin invite account (§2.2). Writes an `invite` audit row.
+- **Errors:** `An invite needs an expiry, a job limit or both`, `An invite must expire within 90 days`, `Choose at least one printer for the invite`, `Unknown queue`, `Account already exists`.
 
 #### `admin_users_remove` (owner)
 
@@ -525,6 +561,7 @@ Every owner edit writes an audit row recording the account before and the change
 - **Sign-in.** On `Sign in again`, run the login flow (§3) again and retry the call.
 - **Timeouts.** The reference napplet uses a 20 s timeout per call, and 200 s for `jobs_submit` of a blob. CUPS lookups can take up to 10 s, plus a second per MiB when handing over a document.
 - **Batches.** Begin at most `printers_list().max_pending_uploads` uploads before submitting them, and queue the rest.
+- **Invite links.** The reference website takes `<site>/invite#key=<nsec>&server=<nprofile>` (optionally `&by=<npub>` and `&name=<server label>`, both informational and untrusted). The secret rides in the fragment, so it never reaches a web server, its logs or a `Referer`; the page removes it from the address bar at once. The link carries no limits: the server is the source of truth, and the guest's app reads them from `login` and `jobs_stats`. Anyone holding the link can print as the guest until the invite ends, so treat it like a password.
 - **Large files.** Read `max_blob_bytes` from `printers_list` before accepting a file over `MAX_BYTES`. Keep the blob (urls, key, iv) for a retry: beginning the same `id` with a freshly encrypted blob is an `Upload conflict`.
 
 ## 7. Compatibility

@@ -4,6 +4,8 @@ import {
   CHUNK_BYTES,
   DEFAULT_MAX_PENDING_UPLOADS,
   MAX_BYTES,
+  MAX_INVITE_DAYS,
+  MAX_INVITE_JOBS,
   TERMINAL_JOB_STATUSES,
   type Account,
   type AdminStats,
@@ -103,6 +105,14 @@ export class Portal {
       .all()
       .map((c) => c.name);
     if (!uploadColumns.includes('blob')) db.exec('ALTER TABLE uploads ADD COLUMN blob TEXT');
+    // Invite (guest) accounts: an expiry and/or a lifetime job cap; null means no limit.
+    const userColumns = db
+      .query<{ name: string }, []>('PRAGMA table_info(users)')
+      .all()
+      .map((c) => c.name);
+    if (!userColumns.includes('invite')) db.exec('ALTER TABLE users ADD COLUMN invite INTEGER NOT NULL DEFAULT 0');
+    if (!userColumns.includes('expires')) db.exec('ALTER TABLE users ADD COLUMN expires INTEGER');
+    if (!userColumns.includes('max_jobs')) db.exec('ALTER TABLE users ADD COLUMN max_jobs INTEGER');
     db.exec(`CREATE INDEX IF NOT EXISTS audit_created ON audit(created);
       CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created);
       CREATE INDEX IF NOT EXISTS jobs_owner_created ON jobs(owner,created);`);
@@ -110,10 +120,16 @@ export class Portal {
   }
   /** The server owner, from OWNER on every start; null until `setOwner`. Never stored. */
   owner: string | null = null;
-  /** `accounts` is `users` plus the `owner` flag, as a per-connection view over the configured owner. */
+  /**
+   * `accounts` is `users` plus the `owner` flag, as a per-connection view over the configured owner,
+   * and `jobs_left` for an account with a job cap (an invite).
+   */
   private accountsView() {
     this.db.exec(`DROP VIEW IF EXISTS temp.accounts;
-      CREATE TEMP VIEW accounts AS SELECT users.*, ${this.owner ? `users.pubkey='${this.owner}'` : '0'} AS owner FROM users`);
+      CREATE TEMP VIEW accounts AS SELECT users.*, ${this.owner ? `users.pubkey='${this.owner}'` : '0'} AS owner,
+        CASE WHEN users.max_jobs IS NULL THEN NULL ELSE MAX(0, users.max_jobs -
+          (SELECT COUNT(*) FROM jobs WHERE jobs.owner=users.pubkey AND ${counted})) END AS jobs_left
+        FROM users`);
   }
   /** What `printer` supports, cached for a minute; a failed lookup is not cached. */
   capabilities(printer: string) {
@@ -145,10 +161,54 @@ export class Portal {
     this.owner = pubkey;
     this.accountsView();
   }
+  /** The enabled account `key`; an invite past its expiry, or ended by the owner, is refused by name. */
   user(key: string) {
     const user = this.db.query<Account, [string]>('SELECT * FROM accounts WHERE pubkey=?').get(key);
+    if (user?.invite) {
+      if (user.expires != null && user.expires <= Date.now()) throw Error('Invite expired');
+      if (!user.enabled) throw Error('Invite ended');
+    }
     if (!user?.enabled) throw Error('Account not enabled on this server');
     return user;
+  }
+  /** Jobs that count against a job cap: every job the account ever had, except confirmed rejections. */
+  jobsUsed(owner: string) {
+    return this.db
+      .query<{ n: number }, [string]>(`SELECT COUNT(*) n FROM jobs WHERE owner=? AND ${counted}`)
+      .get(owner)!.n;
+  }
+  /**
+   * The owner invites a guest: a new, never admin account for `key` (a key the client generated;
+   * the server never sees its secret) that stops at `expires` and/or after `max_jobs` jobs.
+   */
+  createInvite(
+    actor: string,
+    key: string,
+    invite: { printers: string[]; daily_jobs?: number; expires?: number; max_jobs?: number },
+  ) {
+    return this.db
+      .transaction(() => {
+        if (!this.user(actor).owner) throw Error('Server owner required');
+        const { printers, daily_jobs = 10, expires = null, max_jobs = null } = invite;
+        if (expires === null && max_jobs === null) throw Error('An invite needs an expiry, a job limit or both');
+        const now = Date.now();
+        if (expires !== null && (expires <= now || expires > now + MAX_INVITE_DAYS * DAY_MS))
+          throw Error(`An invite must expire within ${MAX_INVITE_DAYS} days`);
+        if (max_jobs !== null && (!Number.isInteger(max_jobs) || max_jobs < 1 || max_jobs > MAX_INVITE_JOBS))
+          throw Error(`An invite may print from 1 to ${MAX_INVITE_JOBS} jobs`);
+        if (!printers.length) throw Error('Choose at least one printer for the invite');
+        if (printers.some((p) => !this.queues.includes(p))) throw Error('Unknown queue');
+        if (this.db.query('SELECT 1 FROM users WHERE pubkey=?').get(key)) throw Error('Account already exists');
+        const granted = this.queues.filter((q) => printers.includes(q)).join(',');
+        this.db.run(
+          'INSERT INTO users(pubkey,admin,enabled,printers,daily_jobs,invite,expires,max_jobs) VALUES(?,0,1,?,?,1,?,?)',
+          [key, granted, daily_jobs, expires, max_jobs],
+        );
+        const limits = { printers: granted.split(','), daily_jobs, expires, max_jobs };
+        this.audit(actor, 'invite', key, JSON.stringify(limits), limits);
+        return this.db.query<Account, [string]>('SELECT * FROM accounts WHERE pubkey=?').get(key)!;
+      })
+      .immediate();
   }
   /** Record an admin action; `summary` replaces a long `detail` in the terminal log. */
   audit(actor: string, action: string, target: string, detail: string, summary: unknown = detail || undefined) {
@@ -178,6 +238,7 @@ export class Portal {
         if (change.create) this.db.run('INSERT INTO users(pubkey) VALUES(?)', [key]);
         const before = this.db.query<Account, [string]>('SELECT * FROM users WHERE pubkey=?').get(key);
         if (!before) throw Error('Unknown account');
+        if (change.admin && before.invite) throw Error('A guest account cannot be an administrator');
         if (change.printers?.some((p) => !this.queues.includes(p))) throw Error('Unknown queue');
         if (change.printers && change.previous_printers !== undefined && change.previous_printers !== before.printers)
           throw Error('Printer grants changed. Refresh and reopen this account before editing its grants.');
@@ -305,6 +366,9 @@ export class Portal {
       days: this.series(start, days, owner),
       by_status: this.totals('status', start, owner),
       by_printer: this.totals('printer', start, owner),
+      invite: user.invite
+        ? { expires: user.expires ?? null, max_jobs: user.max_jobs ?? null, jobs_left: user.jobs_left ?? null }
+        : null,
     };
   }
   /** `admin_stats`: queues (refreshed from CUPS), accounts and usage over the last `days` UTC days. */
@@ -338,8 +402,8 @@ export class Portal {
   }
   /**
    * One page (50 rows) of the audit log, newest first; each filter is an exact match.
-   * Account rows carry quotas and removed keys, which only the owner manages, so
-   * `accounts: false` (a delegated admin) leaves out `account` and `remove` rows.
+   * Account rows carry quotas, invites and removed keys, which only the owner manages, so
+   * `accounts: false` (a delegated admin) leaves out `account`, `invite` and `remove` rows.
    */
   auditList(
     offset: number,
@@ -351,14 +415,25 @@ export class Portal {
       .query<AuditEntry, (string | number | null)[]>(
         `SELECT rowid AS id, actor, action, target, detail, created FROM audit
           WHERE (? IS NULL OR actor=?) AND (? IS NULL OR target=?) AND (? IS NULL OR action=?)
-          ${accounts ? '' : "AND action NOT IN ('account','remove')"}
+          ${accounts ? '' : "AND action NOT IN ('account','invite','remove')"}
           ORDER BY created DESC, rowid DESC LIMIT 50 OFFSET ?`,
       )
       .all(actor, actor, target, target, action, action, offset);
   }
+  /** Drop expired uploads, and disable invites past their expiry (keeping the rows, jobs and audit history). */
   expire() {
-    const { changes } = this.db.run('DELETE FROM uploads WHERE expires<=?', [Date.now()]);
+    const now = Date.now();
+    const { changes } = this.db.run('DELETE FROM uploads WHERE expires<=?', [now]);
     if (changes) console.log(`Expired ${changes} unfinished upload${changes === 1 ? '' : 's'}`);
+    const ended = this.db
+      .query<{ pubkey: string }, [number]>(
+        'UPDATE users SET enabled=0 WHERE invite=1 AND enabled=1 AND expires IS NOT NULL AND expires<=? RETURNING pubkey',
+      )
+      .all(now);
+    for (const { pubkey } of ended) {
+      this.db.run('DELETE FROM uploads WHERE owner=?', [pubkey]);
+      console.log(`Invite ${who(pubkey)} expired; the account is now disabled`);
+    }
   }
   remove(actor: string, key: string) {
     this.db
@@ -376,7 +451,9 @@ export class Portal {
     return this.blobs?.maxBytes ?? 0;
   }
   begin(owner: string, id: string, size: number, digest: string, blob?: BlobRef) {
-    if (!this.user(owner).printers) throw Error('No printer grant');
+    const user = this.user(owner);
+    if (!user.printers) throw Error('No printer grant');
+    if (user.jobs_left === 0) throw Error('Invite used up');
     this.expire();
     const ref = blob ? JSON.stringify({ urls: blob.urls, sha256: blob.sha256, key: blob.key, iv: blob.iv }) : null;
     const current = this.db.query<Upload, [string]>('SELECT * FROM uploads WHERE id=?').get(id);
@@ -476,6 +553,7 @@ export class Portal {
       .transaction(() => {
         // A concurrent retry may have committed the job while the formats were checked.
         if (this.existing(owner, id, printer)) return false;
+        if (user.max_jobs != null && this.jobsUsed(owner) >= user.max_jobs) throw Error('Invite used up');
         if (this.jobsToday(owner) >= user.daily_jobs) throw Error('Daily job quota reached');
         this.db.run('INSERT INTO jobs(id,owner,printer,status,created,cups_id,options) VALUES(?,?,?,?,?,NULL,?)', [
           id,

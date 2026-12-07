@@ -2,7 +2,7 @@ import { McpServer } from '@contextvm/mcp-sdk/server/mcp.js';
 import { verifyEvent } from 'nostr-tools/pure';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
-import { CHUNK_BYTES, MAX_STATS_DAYS, PROOF_KIND } from '../../napplet/src/protocol.ts';
+import { CHUNK_BYTES, MAX_INVITE_JOBS, MAX_STATS_DAYS, PROOF_KIND } from '../../napplet/src/protocol.ts';
 import { parsePubkey } from '../../napplet/src/address.ts';
 import { errorText, who, type Portal } from './portal.ts';
 
@@ -109,8 +109,11 @@ export function makeServer(portal: Portal, serverKey: string) {
     }
     challenges.delete(session);
     const user = portal.user(event.pubkey);
-    sessions.set(session, { user: user.pubkey, expires: Date.now() + 3600_000 });
-    console.log(`Login: ${who(user.pubkey)} (${user.owner ? 'owner' : user.admin ? 'admin' : 'user'})`);
+    // A session bound to an invite ends when the invite does.
+    sessions.set(session, { user: user.pubkey, expires: Math.min(Date.now() + 3600_000, user.expires ?? Infinity) });
+    console.log(
+      `Login: ${who(user.pubkey)} (${user.owner ? 'owner' : user.admin ? 'admin' : user.invite ? 'guest' : 'user'})`,
+    );
     return user;
   });
   tool('logout', {}, 'public', (_, session) => {
@@ -228,7 +231,7 @@ export function makeServer(portal: Portal, serverKey: string) {
     return {
       printers,
       users: portal.db
-        .query('SELECT pubkey,admin,owner,enabled,printers FROM accounts ORDER BY pubkey LIMIT 50 OFFSET ?')
+        .query('SELECT pubkey,admin,owner,enabled,printers,invite FROM accounts ORDER BY pubkey LIMIT 50 OFFSET ?')
         .all(offset),
     };
   });
@@ -306,6 +309,19 @@ export function makeServer(portal: Portal, serverKey: string) {
     portal.edit(u, a.pubkey, { admin: a.admin });
     return {};
   });
+  // The client generates the guest's key and sends only its public key; the secret never reaches the server.
+  tool(
+    'admin_invites_create',
+    {
+      pubkey: key,
+      printers: policy.printers,
+      daily_jobs: policy.daily_jobs.optional(),
+      expires: z.number().int().positive().optional(),
+      max_jobs: z.number().int().min(1).max(MAX_INVITE_JOBS).optional(),
+    },
+    'owner',
+    ({ pubkey, ...invite }, u) => ({ account: portal.createInvite(u, pubkey, invite) }),
+  );
   tool('admin_users_remove', { pubkey: key }, 'owner', ({ pubkey }, actor) => {
     portal.remove(actor, pubkey);
     for (const [session, binding] of sessions) if (binding.user === pubkey) sessions.delete(session);
