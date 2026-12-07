@@ -308,8 +308,6 @@ test('publishes the client package to JSR in lockstep with the server', async ()
   const nostr = sources.get('client/src/nostr.ts');
   const clientVersion = nostr.match(/clientVersion \?\? '([^']+)'/)?.[1];
   assert.equal(clientVersion, jsr.version, 'client/src/nostr.ts default clientVersion equals client/jsr.json version');
-  const workflow = await readFile(join(root, '.github/workflows/jsr.yml'), 'utf8');
-  assert.match(workflow, /client-v\*/, 'the JSR workflow publishes on client-v* tags');
 });
 
 test('keeps the website gateway setup in step with the gateway code', async () => {

@@ -185,7 +185,7 @@ In TypeScript, [`@print-portal/client`](client/README.md) on JSR implements it f
 deno add jsr:@print-portal/client   # or: npx jsr add @print-portal/client, bunx jsr add @print-portal/client
 ```
 
-It is released in lockstep with the server: bump `server/package.json`, `client/package.json` and `client/jsr.json` together, then push a `client-v<version>` tag and `.github/workflows/jsr.yml` publishes it.
+It is released in lockstep with the server: bump `server/package.json`, `client/package.json` and `client/jsr.json` together, then run `bun run client:publish` (verify, smoke tests, then `jsr publish`, which signs in through the browser).
 
 ## Development
 

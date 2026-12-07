@@ -23,6 +23,7 @@
     "client:test": "bun run --cwd client test",
     "client:smoke": "bun run --cwd client test:node && bun run --cwd client test:deno",
     "client:check:jsr": "bun run --cwd client check:jsr",
+    "client:publish": "bun run verify && bun run client:smoke && bun run --cwd client publish:jsr",
     "gateway": "bun gateway/src/cli.ts",
     "gateway:test": "bun run --cwd gateway test",
     "server:cli": "bun run --cwd server cli",
