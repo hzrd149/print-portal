@@ -58,9 +58,10 @@ export interface TrayItem {
   /**
    * The last `jobs_submit` that did not answer clearly (a timeout, a dropped
    * relay): the server may have committed the job anyway, so a retry asks
-   * `jobs_get` first.
+   * `jobs_get` first. `at` is when it was sent: until it settles, `print()`
+   * refuses other settings for this document.
    */
-  attempt?: { printer: string; options: PrintOptions };
+  attempt?: PrintState['attempt'];
 }
 
 export interface TrayState {
@@ -108,6 +109,8 @@ export interface TrayOptions {
   release?(id: string): void;
   /** How long to wait after `Upload limit reached`, in milliseconds. */
   limitWait?: number;
+  /** How long an unanswered submit may still land (`print()`'s `settleMs`); tests shorten it. */
+  settleMs?: number;
 }
 
 /** Why `item` cannot go to `target` with the `batch` settings, or ''. */
@@ -138,11 +141,13 @@ export class Tray {
   private readonly library?: Pick<Library, 'record'>;
   private readonly release: (id: string) => void;
   private readonly limitWait: number;
+  private readonly settleMs?: number;
 
-  constructor({ library, release = () => {}, limitWait = UPLOAD_LIMIT_WAIT }: TrayOptions = {}) {
+  constructor({ library, release = () => {}, limitWait = UPLOAD_LIMIT_WAIT, settleMs }: TrayOptions = {}) {
     this.library = library;
     this.release = release;
     this.limitWait = limitWait;
+    this.settleMs = settleMs;
     this.queue = new TaskQueue<SendTask>(
       (task) => this.run(task),
       (key) => this.limits.get(key) ?? 1,
@@ -355,6 +360,7 @@ export class Tray {
         uploader: target.uploader,
         onProgress: (p) => this.patch(id, { progress: progressOf(p, large) }),
         onState,
+        settleMs: this.settleMs,
         state: { id: doc.id, uploaded: !!doc.uploaded, blob: doc.blob, attempt: start.attempt },
       });
       await this.finish(id, target, doc, job);

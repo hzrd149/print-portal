@@ -185,6 +185,25 @@ describe('Portal', () => {
     expect(calls('uploads_begin')).toHaveLength(1);
   });
 
+  it('refuses other settings while a lost submit may still land', async () => {
+    tools.uploads_begin = () => ({ positions: [] });
+    tools.uploads_put = () => ({});
+    tools.jobs_submit = () => {
+      throw Error('Request timed out');
+    };
+    tools.jobs_get = () => {
+      throw new ToolError('Job unavailable');
+    };
+    const user = await pickText();
+    await user.click(paneButton('Print'));
+    expect(await screen.findByText(/No answer from the print server/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Sides'), 'two-sided-long-edge');
+    await user.click(paneButton('Retry'));
+    expect(await screen.findByText(/The last attempt may still be printing/)).toBeInTheDocument();
+    expect(calls('jobs_submit')).toHaveLength(1);
+    expect(calls('uploads_begin')).toHaveLength(1);
+  });
+
   it('signs in again when the server forgot the session', async () => {
     let expired = true;
     tools.uploads_begin = () => {

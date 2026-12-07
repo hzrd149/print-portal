@@ -32,7 +32,11 @@ export class PrintError extends Error {
 
 /** Whether a failed call got a definite answer from the server (not a timeout or a lost connection). */
 export function answered(e: unknown): boolean {
-  return !/timed? ?out|timeout|connect|relay|network|closed|abort/i.test(errorText(e));
+  const text = errorText(e);
+  // Definite refusals whose details may mention a timeout or a connection:
+  // the server's blob download failure and the napplet's identity check.
+  if (/^(Could not download the document|Shell identity changed)/.test(text)) return true;
+  return !/timed? ?out|timeout|connect|relay|network|closed|abort/i.test(text);
 }
 
 /** Sort a failure into a `PrintErrorKind`. */

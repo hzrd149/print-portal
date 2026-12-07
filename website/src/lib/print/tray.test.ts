@@ -289,7 +289,7 @@ describe('Tray', () => {
     tray.send(target(fake));
     await tray.queue.idle();
     expect(tray.item(doc.id)?.status).toBe('failed');
-    expect(tray.item(doc.id)?.attempt).toEqual({ printer: 'office', options: { copies: 2 } });
+    expect(tray.item(doc.id)?.attempt).toEqual({ printer: 'office', options: { copies: 2 }, at: expect.any(Number) });
 
     // The retry changes the settings; the job already exists, so it is adopted, not resent.
     tray.setBatch({ copies: 4 });
@@ -304,9 +304,25 @@ describe('Tray', () => {
     );
   });
 
-  it('sends under a new id when an unclear submit did not land and the printer changed', async () => {
+  it('refuses another printer while an unclear submit may still land', async () => {
     const fake = fakeServer({ maxPending: 3, loseSubmit: 'before' });
     const tray = new Tray();
+    const doc = await text(1);
+    tray.add([doc]);
+    tray.send(target(fake));
+    await tray.queue.idle();
+    tray.send(target(fake, { printer: 'lab' }), [doc.id]);
+    await tray.queue.idle();
+    const [item] = tray.getSnapshot().items;
+    expect(item.status).toBe('failed');
+    expect(item.doc.id).toBe(doc.id);
+    expect(item.problem?.title).toBe('The last attempt may still be printing');
+    expect(fake.calls.filter((c) => c.name === 'jobs_submit')).toHaveLength(1);
+  });
+
+  it('sends under a new id when an unclear submit did not land and the printer changed', async () => {
+    const fake = fakeServer({ maxPending: 3, loseSubmit: 'before' });
+    const tray = new Tray({ settleMs: 0 });
     const doc = await text(1);
     tray.add([doc]);
     tray.send(target(fake));

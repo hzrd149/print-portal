@@ -104,6 +104,7 @@ export class PrintClient {
   readonly transport: Transport;
   private readonly signer: ProofSigner;
   private user?: string;
+  private relogin?: Promise<Account>;
 
   /**
    * A client for one print server, not signed in yet: call `login()` first.
@@ -134,7 +135,12 @@ export class PrintClient {
     if (result.isError) {
       // Sessions live in the server's memory: an hour passes, or it restarts.
       if (retry && text === SESSION_EXPIRED && this.account) {
-        await this.login();
+        // Calls in flight share one sign in: each new challenge replaces the last.
+        if (!this.relogin)
+          this.relogin = this.login().finally(() => {
+            this.relogin = undefined;
+          });
+        await this.relogin;
         return this.call<unknown>(name, args, { timeoutMs, retry: false });
       }
       throw Error(text ?? 'Print server rejected the request');

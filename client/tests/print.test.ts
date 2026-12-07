@@ -2,8 +2,8 @@
 import { expect, test } from 'bun:test';
 import { PrintClient, type Transport } from '../src/client.ts';
 import { prepare, type PreparedDoc } from '../src/documents.ts';
-import { PrintError } from '../src/errors.ts';
-import type { BlobUploader, PrintState } from '../src/print.ts';
+import { PrintError, answered, printErrorKind } from '../src/errors.ts';
+import { SUBMIT_SETTLING, type BlobUploader, type PrintState } from '../src/print.ts';
 import { CHUNK_BYTES, MAX_BYTES } from '../src/protocol.ts';
 import { parseBlossomUri } from '../src/blob.ts';
 import { link, setup } from './harness.ts';
@@ -95,7 +95,7 @@ test('a retry after a lost answer finds the job that landed and never prints twi
   let state: PrintState | undefined;
   const error = await client.print(doc, { printer: 'office', onState: (s) => (state = s) }).catch((e) => e);
   expect(error.kind).toBe('unanswered');
-  expect(state?.attempt).toEqual({ printer: 'office', options: {} });
+  expect(state?.attempt).toEqual({ printer: 'office', options: {}, at: expect.any(Number) });
   wire.after = () => undefined;
   wire.calls.length = 0;
   const stages: string[] = [];
@@ -113,7 +113,31 @@ test('a retry after a lost answer finds the job that landed and never prints twi
   await server.close();
 });
 
-test('changed settings after an unconfirmed submit go out under a fresh id', async () => {
+test('changed settings right after an unconfirmed submit are refused, since it may still land', async () => {
+  const { client, wire, submitted, server } = await start();
+  const doc = await prepare(text(100));
+  wire.before = (name) => (name === 'jobs_submit' ? 'Request timed out' : undefined);
+  let state: PrintState | undefined;
+  await client.print(doc, { printer: 'office', options: { copies: 2 }, onState: (s) => (state = s) }).catch(() => {});
+  const before = state;
+  wire.before = () => undefined;
+  wire.calls.length = 0;
+  const error = await client
+    .print(doc, { printer: 'lab', options: { copies: 3 }, state, onState: (s) => (state = s) })
+    .catch((e) => e);
+  expect(error).toBeInstanceOf(PrintError);
+  expect(error.kind).toBe('unanswered');
+  expect(error.message).toBe(SUBMIT_SETTLING);
+  expect(state).toBe(before!); // Same id, same attempt.
+  expect(wire.calls).toEqual(['jobs_get']);
+  // The same settings still go through under the same id.
+  const job = await client.print(doc, { printer: 'office', options: { copies: 2 }, state });
+  expect(job.id).toBe(doc.id);
+  expect(submitted.length).toBe(1);
+  await server.close();
+});
+
+test('changed settings once an unconfirmed submit has settled go out under a fresh id', async () => {
   const { client, wire, submitted, server } = await start();
   const doc = await prepare(text(100));
   wire.before = (name) => (name === 'jobs_submit' ? 'Request timed out' : undefined);
@@ -121,10 +145,28 @@ test('changed settings after an unconfirmed submit go out under a fresh id', asy
   await client.print(doc, { printer: 'office', options: { copies: 2 }, onState: (s) => (state = s) }).catch(() => {});
   expect(state).toMatchObject({ id: doc.id, uploaded: true, attempt: { printer: 'office', options: { copies: 2 } } });
   wire.before = () => undefined;
-  const job = await client.print(doc, { printer: 'lab', options: { copies: 3 }, state, onState: (s) => (state = s) });
+  const job = await client.print(doc, {
+    printer: 'lab',
+    options: { copies: 3 },
+    state,
+    settleMs: 0,
+    onState: (s) => (state = s),
+  });
   expect(job.id).not.toBe(doc.id);
   expect(state).toEqual({ id: job.id, uploaded: true, attempt: undefined });
   expect(submitted).toEqual([{ printer: 'lab', title: job.id, size: doc.size, options: { copies: 3 } }]);
+  await server.close();
+});
+
+test('an attempt saved without a time counts as settled', async () => {
+  const { client, submitted, server } = await start();
+  const doc = await prepare(text(100));
+  const job = await client.print(doc, {
+    printer: 'lab',
+    state: { id: doc.id, uploaded: false, attempt: { printer: 'office', options: {} } },
+  });
+  expect(job.id).not.toBe(doc.id);
+  expect(submitted.map((s) => s.printer)).toEqual(['lab']);
   await server.close();
 });
 
@@ -252,6 +294,35 @@ test('a retry reuses the uploaded blob', async () => {
   await client.print(doc, { printer: 'office', uploader, state });
   expect(uploader.uploads()).toBe(1);
   await server.close();
+});
+
+test('a large document whose blob is already uploaded needs no uploader to register it again', async () => {
+  const { uploader, blobs } = host();
+  const { client, wire, submitted, server } = await start({ blobs });
+  const doc = await prepare(text(MAX_BYTES + 10));
+  wire.before = (name) => (name === 'uploads_begin' ? 'Connection closed' : undefined);
+  let state: PrintState | undefined;
+  await client.print(doc, { printer: 'office', uploader, onState: (s) => (state = s) }).catch(() => {});
+  expect(state?.blob).toBeDefined();
+  wire.before = () => undefined;
+  const job = await client.print(doc, { printer: 'office', state });
+  expect(job.id).toBe(doc.id);
+  expect(submitted.length).toBe(1);
+  await server.close();
+});
+
+test('blob download failures and a changed shell identity are refusals, not lost answers', () => {
+  for (const text of [
+    'Could not download the document (connect ECONNREFUSED 203.0.113.5:443)',
+    'Could not download the document (timeout)',
+    'Could not download the document: no usable https or blossom: location',
+    'Shell identity changed; reconnect',
+  ]) {
+    expect(answered(Error(text))).toBe(true);
+    expect(printErrorKind(Error(text))).toBe('refused');
+  }
+  expect(printErrorKind(Error('Request timed out'))).toBe('unanswered');
+  expect(printErrorKind(Error('Relay connection closed'))).toBe('unanswered');
 });
 
 test('a large document without an uploader is refused before any call', async () => {

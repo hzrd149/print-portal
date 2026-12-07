@@ -64,6 +64,29 @@ test('signs in again by itself when the server forgets the session', async () =>
   await second.server.close();
 });
 
+test('parallel calls after a lost session share one sign in', async () => {
+  const { portal, serverKey, signer } = setup();
+  const first = await link(serverKey, portal);
+  let current = first.transport;
+  const transport: Transport = { session: current.session, call: (...a) => current.call(...a) };
+  const print = new PrintClient({ pubkey: serverKey }, transport, signer);
+  await print.login();
+  await first.server.close();
+  const second = await link(serverKey, portal, current.session);
+  current = second.transport;
+  // Each would otherwise start its own login, and each challenge replaces the last.
+  const lists = await Promise.all([1, 2, 3, 4].map(() => print.call('printers_list')));
+  expect(lists.map((l) => l.printers)).toEqual(Array(4).fill(['office', 'lab']));
+  expect(signer.signed).toBe(2);
+  // The next lost session signs in again.
+  await second.server.close();
+  const third = await link(serverKey, portal, current.session);
+  current = third.transport;
+  await Promise.all([print.call('jobs_list', {}), print.call('printers_list')]);
+  expect(signer.signed).toBe(3);
+  await third.server.close();
+});
+
 test('refuses a proof from a signer that changed keys', async () => {
   const { portal, serverKey, signer } = setup();
   const { server, transport } = await link(serverKey, portal);

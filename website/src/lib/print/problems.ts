@@ -19,6 +19,11 @@ const kinds: Partial<Record<PrintErrorKind, [string, string]>> = {
 
 const rules: [RegExp, string, string][] = [
   [
+    /may still be printing/i,
+    'The last attempt may still be printing',
+    'It got no answer and could still land. Retry with the same printer and settings, or wait a few minutes before changing them.',
+  ],
+  [
     /Upload conflict/i,
     'This upload clashed with an earlier one',
     'The server holds a different document under the same id. Remove it from the tray and add it again.',

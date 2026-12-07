@@ -305,6 +305,16 @@ test('publishes the client package to JSR in lockstep with the server', async ()
     // The workspace resolves the same subpath to the same file.
     if (pkg.exports[name]) assert.equal(pkg.exports[name], path, `client/package.json export ${name}`);
   }
+  // Documented imports must resolve from JSR; the workspace may also use deep `./*` paths.
+  for (const doc of ['client/README.md', 'website/src/build/context.md', 'README.md', 'specs/cvm-print-portal.md']) {
+    for (const [, sub] of (sources.get(doc) ?? '').matchAll(/@print-portal\/client(\/[a-z][\w-]*)?/g)) {
+      const name = sub ? `.${sub}` : '.';
+      assert.ok(
+        jsr.exports[name],
+        `${doc} imports @print-portal/client${sub ?? ''}, which client/jsr.json does not export`,
+      );
+    }
+  }
   const nostr = sources.get('client/src/nostr.ts');
   const clientVersion = nostr.match(/clientVersion \?\? '([^']+)'/)?.[1];
   assert.equal(clientVersion, jsr.version, 'client/src/nostr.ts default clientVersion equals client/jsr.json version');

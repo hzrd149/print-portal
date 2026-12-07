@@ -49,7 +49,7 @@ import type { LoginStep, PrintClient } from '@print-portal/client/client';
 import { docProblem, isLarge, mib } from '@print-portal/client/documents';
 import { toPrintError } from '@print-portal/client/errors';
 import { nappletUploader } from '@print-portal/client/napplet';
-import type { PrintProgress, PrintState } from '@print-portal/client/print';
+import { SUBMIT_SETTLING, type PrintProgress, type PrintState } from '@print-portal/client/print';
 import { runtimeHasDomain } from '../domain-availability.js';
 import { describe, PDF } from '@print-portal/client/formats';
 import { intentServer, NAPPLET_NADDR, PAJA_URL, pajaIntentLink, PRINT_OPEN, printOpenUri } from '../intent.js';
@@ -587,13 +587,15 @@ function PortalBody({ user }: { user: string }) {
       setAttempted(true);
       const error = toPrintError(e);
       throw Error(
-        error.kind === 'unanswered'
-          ? `No answer from the print server (${error.message}). Retry to check whether the job was queued.`
-          : error.kind === 'upload-limit'
-            ? `${error.message}. Wait for your other uploads to finish or expire, then retry.`
-            : error.kind === 'upload-lost'
-              ? `${error.message}. Retry to upload it again.`
-              : error.message,
+        error.message === SUBMIT_SETTLING
+          ? `${error.message}.`
+          : error.kind === 'unanswered'
+            ? `No answer from the print server (${error.message}). Retry to check whether the job was queued.`
+            : error.kind === 'upload-limit'
+              ? `${error.message}. Wait for your other uploads to finish or expire, then retry.`
+              : error.kind === 'upload-lost'
+                ? `${error.message}. Retry to upload it again.`
+                : error.message,
       );
     }
     keepRecent(remember(recent, address, Date.now(), printer));

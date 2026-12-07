@@ -156,6 +156,8 @@ for (let attempt = 0; !job; attempt++) {
 }
 ```
 
+When the user changes the printer or settings after an unanswered submit, `print()` asks first whether the old submit landed. If not, it continues under a fresh id, but only once the old attempt is older than `SUBMIT_SETTLE_MS` (4 minutes; the server may still commit it until then). Before that it throws an `unanswered` `PrintError` with the message `SUBMIT_SETTLING` and leaves the state unchanged; retrying with the same settings is always safe.
+
 A job in status `unknown` was committed, but the handoff to CUPS was not confirmed: it may or may not print. Show it (with its `reason`), keep watching it with `watchJob`, and never resubmit it under a new id automatically (spec §6).
 
 ## License

@@ -44,9 +44,24 @@ export interface PrintState {
   uploaded: boolean;
   /** The encrypted copy on a file host, so a retry does not upload it again. */
   blob?: BlobRef;
-  /** A submit that got no answer: a retry first asks whether it landed. */
-  attempt?: { printer: string; options: PrintOptions };
+  /**
+   * A submit that got no answer: a retry first asks whether it landed. `at`
+   * (Unix ms) is when it was sent; states saved before it existed lack it and
+   * count as settled.
+   */
+  attempt?: { printer: string; options: PrintOptions; at?: number };
 }
+
+/**
+ * How long (ms) an unanswered submit may still land on the server: it can
+ * spend 200 s downloading a blob and asking CUPS before it commits the job.
+ * Until then `print()` refuses other settings for that document.
+ */
+export const SUBMIT_SETTLE_MS = 240_000;
+
+/** The `unanswered` `PrintError` message when the settings change while an unanswered submit may still land. */
+export const SUBMIT_SETTLING =
+  'The last attempt may still be printing; wait a few minutes before changing the printer or settings, or retry with the same ones';
 
 /** What `print()` is doing, as `onProgress` hears it. */
 export type PrintStage = 'checking' | 'encrypting' | 'uploading' | 'registering' | 'submitting';
@@ -75,6 +90,8 @@ export interface PrintOpts {
   state?: PrintState;
   /** Hears every state change. */
   onState?: (state: PrintState) => void;
+  /** How long an unanswered submit may still land; `SUBMIT_SETTLE_MS` by default (tests shorten it). */
+  settleMs?: number;
 }
 
 /** The `PrintClient` methods `print()` uses; a `PrintClient` fits, and so does a test fake. */
@@ -84,15 +101,18 @@ export type PrintTarget = Pick<PrintClient, 'pubkey' | 'upload' | 'submit' | 'jo
  * Upload and submit `doc` to `opts.printer`.
  *
  * - With `state.attempt` set it first asks whether that submit landed, and returns the job if so.
- *   When the printer or settings changed since, it continues under a fresh id, so a late commit of
- *   the old attempt cannot clash with the new settings.
- * - Documents over `MAX_BYTES` are encrypted and uploaded through `opts.uploader`, others in chunks (resumable).
+ *   With the same printer and settings it submits again under the same id (the server never
+ *   queues an id twice). When they changed it continues under a fresh id, but only once the old
+ *   attempt is older than `settleMs`: before that it may still commit, so `print()` throws an
+ *   `unanswered` `PrintError` with the message `SUBMIT_SETTLING` and leaves the state as it is.
+ * - Documents over `MAX_BYTES` are encrypted and uploaded through `opts.uploader` (not needed
+ *   when `state.blob` already holds the uploaded copy), others in chunks (resumable).
  * - The submit waits 200 s for a blob (the server downloads it first), 20 s otherwise.
  *
  * Throws a `PrintError`; its `kind` says what to do next. Pass the last `onState` value back to retry.
  */
 export async function print(client: PrintTarget, doc: PrintDoc, opts: PrintOpts): Promise<Job> {
-  const { printer, options = {}, onProgress } = opts;
+  const { printer, options = {}, onProgress, settleMs = SUBMIT_SETTLE_MS } = opts;
   let state: PrintState = { ...(opts.state ?? { id: doc.id, uploaded: false }) };
   const set = (change: Partial<PrintState>) => {
     state = { ...state, ...change };
@@ -108,14 +128,17 @@ export async function print(client: PrintTarget, doc: PrintDoc, opts: PrintOpts)
         set({ attempt: undefined });
         return landed;
       }
-      if (state.attempt.printer !== printer || !sameOptions(state.attempt.options, options))
+      if (state.attempt.printer !== printer || !sameOptions(state.attempt.options, options)) {
+        // A fresh id would print twice if the old submit still commits late.
+        if (Date.now() - (state.attempt.at ?? 0) < settleMs) throw new PrintError(SUBMIT_SETTLING, 'unanswered');
         set({ id: crypto.randomUUID(), uploaded: false, attempt: undefined });
+      }
     }
     if (!state.uploaded) {
       const meta = { id: state.id, digest: doc.digest, size: doc.bytes.length };
       if (large) {
-        if (!opts.uploader) throw new PrintError('Documents over 2 MiB need a file host', 'refused');
-        if (!state.blob)
+        if (!state.blob) {
+          if (!opts.uploader) throw new PrintError('Documents over 2 MiB need a file host', 'refused');
           set({
             blob: await uploadBlob(doc.bytes, opts.uploader, await client.pubkey(), (share, note) =>
               onProgress?.(
@@ -125,6 +148,7 @@ export async function print(client: PrintTarget, doc: PrintDoc, opts: PrintOpts)
               ),
             ),
           });
+        }
         onProgress?.({ stage: 'registering', share: null });
         await client.upload(meta, { kind: 'blob', blob: state.blob! });
       } else {
@@ -138,7 +162,7 @@ export async function print(client: PrintTarget, doc: PrintDoc, opts: PrintOpts)
       set({ uploaded: true });
     }
     onProgress?.({ stage: 'submitting', share: null });
-    set({ attempt: { printer, options } });
+    set({ attempt: { printer, options, at: Date.now() } });
     let job: Job;
     try {
       job = await client.submit(state.id, printer, options, large);
