@@ -1,60 +1,16 @@
 // The print portal's protocol client against the real server tools over an
 // in-memory MCP link, with a fake CUPS. Nothing prints.
 import { expect, test } from 'bun:test';
-import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
-import { Client } from '@contextvm/mcp-sdk/client/index.js';
-import { InMemoryTransport } from '@contextvm/mcp-sdk/inMemory.js';
-import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { Portal } from '../../server/src/portal.ts';
-import { makeServer } from '../../server/src/cvm.ts';
+import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
 import { CHUNK_BYTES } from '../src/protocol.ts';
-import { NO_CAPABILITIES, type PrintOptions } from '../src/print-options.ts';
-import { PrintClient, type ProofSigner } from '../src/cvm.ts';
-
-function setup() {
-  const db = new Database(':memory:');
-  const submitted: { printer: string; size: number; options: PrintOptions }[] = [];
-  const portal = new Portal(db, ['office'], {
-    submit: async (printer, _title, document, _format, options) => {
-      submitted.push({ printer, size: document.length, options: options ?? {} });
-      return submitted.length;
-    },
-    formats: async () => ['text/plain'],
-    capabilities: async () => ({ ...NO_CAPABILITIES, copies: 99 }),
-    inspect: async (_id, _printer, _cupsId, cancel) => ({ status: cancel ? 'cancelled' : 'processing' }),
-    finished: async () => new Map(),
-  });
-  const secret = generateSecretKey();
-  const user = getPublicKey(secret);
-  portal.setOwner(user);
-  db.run("UPDATE users SET printers='office' WHERE pubkey=?", [user]);
-  const serverKey = getPublicKey(generateSecretKey());
-  const signer: ProofSigner & { signed: number } = {
-    signed: 0,
-    getPublicKey: async () => user,
-    signEvent: async (template) => {
-      signer.signed++;
-      return finalizeEvent(template, secret);
-    },
-  };
-  return { portal, serverKey, signer, submitted, user };
-}
-
-async function link(serverKey: string, portal: Portal) {
-  const server = makeServer(portal, serverKey);
-  const client = new Client({ name: 'test', version: '1' });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await server.connect(a);
-  await client.connect(b);
-  const session = getPublicKey(generateSecretKey());
-  return { server, link: { client, session, meta: { clientPubkey: session }, close: () => client.close() } };
-}
+import { PrintClient, type ProofSigner, type Transport } from '../src/client.ts';
+import { link, setup } from './harness.ts';
 
 test('signs in, uploads in chunks, resumes, submits, lists and cancels', async () => {
   const { portal, serverKey, signer, submitted, user } = setup();
-  const { server, link: l } = await link(serverKey, portal);
-  const print = new PrintClient({ pubkey: serverKey }, l, signer);
+  const { server, transport } = await link(serverKey, portal);
+  const print = new PrintClient({ pubkey: serverKey }, transport, signer);
   await expect(print.call('printers_list')).rejects.toThrow('Sign in again');
 
   const steps: string[] = [];
@@ -64,7 +20,7 @@ test('signs in, uploads in chunks, resumes, submits, lists and cancels', async (
   expect(signer.signed).toBe(1);
 
   const list = await print.call('printers_list');
-  expect(list.printers).toEqual(['office']);
+  expect(list.printers).toEqual(['office', 'lab']);
   expect(list.formats.office).toEqual(['application/pdf', 'text/plain']);
 
   const bytes = new TextEncoder().encode('hello from cyberspace\n'.repeat(1200));
@@ -78,7 +34,9 @@ test('signs in, uploads in chunks, resumes, submits, lists and cancels', async (
 
   const job = await print.submit(doc.id, 'office', { copies: 2 }, false);
   expect(job.printer).toBe('office');
-  expect(submitted).toEqual([{ printer: 'office', size: bytes.length, options: { copies: 2 } }]);
+  expect(submitted.map(({ title: _, ...s }) => s)).toEqual([
+    { printer: 'office', size: bytes.length, options: { copies: 2 } },
+  ]);
   // A retry returns the same job and never prints twice.
   expect((await print.submit(doc.id, 'office', { copies: 2 }, false)).id).toBe(job.id);
   expect(submitted.length).toBe(1);
@@ -93,26 +51,35 @@ test('signs in, uploads in chunks, resumes, submits, lists and cancels', async (
 test('signs in again by itself when the server forgets the session', async () => {
   const { portal, serverKey, signer } = setup();
   const first = await link(serverKey, portal);
-  const print = new PrintClient({ pubkey: serverKey }, first.link, signer);
-  await print.login();
+  let current = first.transport;
   // A restarted server has an empty session table but sees the same session key.
+  const transport: Transport = { session: current.session, call: (...a) => current.call(...a) };
+  const print = new PrintClient({ pubkey: serverKey }, transport, signer);
+  await print.login();
   await first.server.close();
-  const second = makeServer(portal, serverKey);
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await second.connect(a);
-  const client = new Client({ name: 'test', version: '1' });
-  await client.connect(b);
-  Object.assign(first.link, { client });
-  expect((await print.call('printers_list')).printers).toEqual(['office']);
+  const second = await link(serverKey, portal, current.session);
+  current = second.transport;
+  expect((await print.call('printers_list')).printers).toEqual(['office', 'lab']);
   expect(signer.signed).toBe(2);
-  await second.close();
+  await second.server.close();
 });
 
 test('refuses a proof from a signer that changed keys', async () => {
   const { portal, serverKey, signer } = setup();
-  const { server, link: l } = await link(serverKey, portal);
+  const { server, transport } = await link(serverKey, portal);
   const other = generateSecretKey();
   const swapped: ProofSigner = { getPublicKey: signer.getPublicKey, signEvent: async (t) => finalizeEvent(t, other) };
-  await expect(new PrintClient({ pubkey: serverKey }, l, swapped).login()).rejects.toThrow('different key');
+  await expect(new PrintClient({ pubkey: serverKey }, transport, swapped).login()).rejects.toThrow('different key');
+  await server.close();
+});
+
+test('refuses a challenge for another session when the transport knows its own', async () => {
+  const { portal, serverKey, signer } = setup();
+  const { server, transport } = await link(serverKey, portal);
+  const wrong: Transport = { session: 'f'.repeat(64), call: transport.call };
+  await expect(new PrintClient({ pubkey: serverKey }, wrong, signer).login()).rejects.toThrow('another session');
+  // Without a known session (a shell-owned transport) the check is skipped.
+  const shell: Transport = { call: transport.call };
+  expect((await new PrintClient({ pubkey: serverKey }, shell, signer).login()).owner).toBe(1);
   await server.close();
 });

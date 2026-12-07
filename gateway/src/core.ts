@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { npubEncode } from 'nostr-tools/nip19';
-import { PrintClient, connectNostr, type ProofSigner } from '@print-portal/client/cvm';
+import { PrintClient, type ProofSigner } from '@print-portal/client';
+import { nostrTransport } from '@print-portal/client/nostr';
 import { uploadEncrypted } from '@print-portal/client/blossom';
 import { parseServerAddress, type ServerRef } from '@print-portal/client/address';
 import { sniffFormat } from '@print-portal/client/formats';
@@ -25,12 +26,12 @@ interface Connection {
 }
 
 const connect: Connect = async (server, signer) => {
-  const link = await connectNostr(server, { clientName: 'print-portal-gateway' });
-  const client = new PrintClient(server, link, signer);
+  const transport = await nostrTransport(server, { clientName: 'print-portal-gateway' });
+  const client = new PrintClient(server, transport, signer);
   try {
     await client.login();
   } catch (error) {
-    await link.close().catch(() => {});
+    await transport.close().catch(() => {});
     throw error;
   }
   return Object.assign(client, { close: () => client.logout() });

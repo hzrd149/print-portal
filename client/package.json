@@ -1,11 +1,15 @@
 {
   "name": "@print-portal/client",
   "version": "0.3.1",
-  "description": "The print portal's client code over ContextVM: shared protocol modules, PrintClient, Blossom upload and document staging",
+  "description": "The print portal's client library: typed tools, safe printing, and ContextVM, napplet and Blossom adapters",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./address": "./src/address.ts",
+    "./nostr": "./src/nostr.ts",
+    "./napplet": "./src/napplet.ts",
+    "./blossom": "./src/blossom.ts",
     "./*": "./src/*.ts"
   },
   "scripts": {

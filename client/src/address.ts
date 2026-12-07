@@ -1,12 +1,9 @@
 // Server addresses: an nprofile (pubkey + relays) or a bare hex pubkey. Pure,
 // so it can be unit-tested outside a runtime.
 import { decode as decodeNip19, nprofileEncode } from 'nostr-tools/nip19';
+import type { ServerRef } from './protocol.ts';
 
-/** A ContextVM server: its pubkey and the relays it listens on. */
-export interface ServerRef {
-  pubkey: string;
-  relays?: string[];
-}
+export type { ServerRef };
 
 export const HEX64 = /^[0-9a-f]{64}$/i;
 

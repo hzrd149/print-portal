@@ -2,7 +2,7 @@
 // link that enforces the pending-upload cap the way the print server does.
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
-import { PrintClient, type Link, type ProofSigner, type SignedEvent } from '@print-portal/client/cvm';
+import { linkTransport, PrintClient, type Link, type ProofSigner, type SignedEvent } from '@print-portal/client/cvm';
 import type { StagedDoc } from '@print-portal/client/documents';
 import { NO_CAPABILITIES, type PrintCapabilities } from '@print-portal/client/print-options';
 import { CHUNK_BYTES, MAX_BYTES, type Job } from '@print-portal/client/protocol';
@@ -102,7 +102,7 @@ function fakeServer(opts: FakeOptions) {
   } as unknown as Link['client'];
   const link: Link = { client, session: 'c'.repeat(64), close: async () => {} };
   return {
-    print: new PrintClient({ pubkey: SERVER }, link, signer),
+    print: new PrintClient({ pubkey: SERVER }, linkTransport(link), signer),
     calls,
     jobs,
     pending,

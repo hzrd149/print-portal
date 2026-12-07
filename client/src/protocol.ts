@@ -1,3 +1,9 @@
+/** A ContextVM server: its pubkey (hex) and the relays it listens on. */
+export interface ServerRef {
+  pubkey: string;
+  relays?: string[];
+}
+
 export const PROOF_KIND = 21316;
 export const CHUNK_BYTES = 12 * 1024;
 export const MAX_BYTES = 2 * 1024 * 1024;

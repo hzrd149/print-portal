@@ -1,0 +1,216 @@
+// The print portal protocol client, independent of how tool calls travel: a
+// `Transport` carries them (ContextVM over relays in `./nostr`, NAP-CVM in
+// `./napplet`, an in-memory MCP link in tests). The user's own signer signs
+// exactly one event per sign in: the kind-21316 login proof that binds the
+// transport's session to the user. Pure: WebCrypto only.
+import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account, type Job, type ServerRef } from './protocol.ts';
+import type { BlobRef } from './blob.ts';
+import type { PrintCapabilities, PrintOptions } from './print-options.ts';
+import type { ToolArgs, ToolName, ToolResult } from './tools.ts';
+import { print, type PrintDoc, type PrintOpts } from './print.ts';
+
+export interface EventTemplate {
+  kind: number;
+  created_at: number;
+  content: string;
+  tags: string[][];
+}
+
+export interface SignedEvent extends EventTemplate {
+  id: string;
+  pubkey: string;
+  sig: string;
+}
+
+/** The part of a Nostr signer the login needs. */
+export interface ProofSigner {
+  getPublicKey(): Promise<string>;
+  signEvent(template: EventTemplate): Promise<SignedEvent>;
+}
+
+/** What a tool call returns: an MCP `CallToolResult`, reduced to the fields the client reads. */
+export interface ToolCallResult {
+  content?: readonly { type: string; text?: string }[];
+  structuredContent?: unknown;
+  isError?: boolean;
+}
+
+/** Carries tool calls to one print server. */
+export interface Transport {
+  /**
+   * The session pubkey the server sees for this transport, when the caller
+   * knows it. `login` then checks the server's challenge names this session.
+   * Shell-owned transports (NAP-CVM) leave it out.
+   */
+  readonly session?: string;
+  /** Call one tool. Rejects on transport failures (timeouts, lost connections); tool errors come back as `isError`. */
+  call(name: string, args: Record<string, unknown>, opts: { timeoutMs: number }): Promise<ToolCallResult>;
+  /** Close the connection, if the transport owns one. */
+  close?(): void | Promise<void>;
+}
+
+/** Per-call options for `PrintClient.call`. */
+export interface CallOptions {
+  /** How long to wait for the answer; 20 s by default. */
+  timeoutMs?: number;
+  /** Sign in again and retry once when the server answers `Sign in again`; true by default. */
+  retry?: boolean;
+}
+
+/** `printers_list` with defaults filled in; the gateway uses it. */
+export interface PrinterList {
+  printers: string[];
+  formats: Record<string, string[]>;
+  options: Record<string, PrintCapabilities | null>;
+  maxBlobBytes: number;
+}
+
+export type LoginStep = 'contact' | 'sign' | 'verify';
+
+/** The upload a document still needs before `jobs_submit`. */
+export type Upload = { kind: 'chunks'; bytes: Uint8Array } | { kind: 'blob'; blob: BlobRef };
+
+/** The server's answer when a session is unknown or expired. */
+export const SESSION_EXPIRED = 'Sign in again';
+
+/** The print portal tools, with sign in, automatic re-login and the upload loop. */
+export class PrintClient {
+  account?: Account;
+  private user?: string;
+
+  constructor(
+    readonly server: ServerRef,
+    readonly transport: Transport,
+    private readonly signer: ProofSigner,
+  ) {}
+
+  /** The signed-in user's hex pubkey (asks the signer once). */
+  async pubkey(): Promise<string> {
+    return (this.user ??= await this.signer.getPublicKey());
+  }
+
+  /** Call a tool; a name from `Tools` types its arguments and result. Throws the server's error text. */
+  call<N extends ToolName>(name: N, args?: ToolArgs<N>, opts?: CallOptions): Promise<ToolResult<N>>;
+  call<T>(name: string, args?: Record<string, unknown>, opts?: CallOptions): Promise<T>;
+  async call(name: string, args: Record<string, unknown> = {}, opts: CallOptions = {}): Promise<unknown> {
+    const { timeoutMs = 20_000, retry = true } = opts;
+    const result = await this.transport.call(name, args, { timeoutMs });
+    const text = result.content?.find((c) => c.type === 'text')?.text;
+    if (result.isError) {
+      // Sessions live in the server's memory: an hour passes, or it restarts.
+      if (retry && text === SESSION_EXPIRED && this.account) {
+        await this.login();
+        return this.call<unknown>(name, args, { timeoutMs, retry: false });
+      }
+      throw Error(text ?? 'Print server rejected the request');
+    }
+    return result.structuredContent ?? JSON.parse(text ?? 'null');
+  }
+
+  /** Sign in; `onStep` hears each phase as it starts. */
+  async login(onStep?: (step: LoginStep) => void): Promise<Account> {
+    onStep?.('contact');
+    const user = await this.pubkey();
+    const c = await this.call('auth_challenge', {}, { timeoutMs: 30_000, retry: false });
+    if (c.server !== this.server.pubkey) throw Error('Unexpected server identity');
+    if (this.transport.session && c.session !== this.transport.session)
+      throw Error('The server reported another session');
+    onStep?.('sign');
+    const proof = await this.signer.signEvent({
+      kind: PROOF_KIND,
+      created_at: Math.floor(Date.now() / 1000),
+      content: '',
+      tags: [
+        ['p', this.server.pubkey],
+        ['session', c.session],
+        ['challenge', c.challenge],
+        ['alt', 'Print Portal login'],
+      ],
+    });
+    if (proof.pubkey !== user) throw Error('The signer signed with a different key');
+    onStep?.('verify');
+    this.account = await this.call('login', { proof }, { retry: false });
+    return this.account;
+  }
+
+  /** The queues the user may print to, with their formats, capabilities and the blob limit. */
+  async printers(): Promise<PrinterList> {
+    const list = await this.call('printers_list');
+    return {
+      printers: list.printers,
+      formats: list.formats ?? {},
+      options: list.options ?? {},
+      maxBlobBytes: list.max_blob_bytes ?? 0,
+    };
+  }
+
+  /**
+   * Stage a document on the server. Idempotent: chunks the server already
+   * holds are skipped, so a retry after a dropped connection resumes.
+   */
+  async upload(
+    doc: { id: string; digest: string; size: number },
+    upload: Upload,
+    onProgress?: (share: number) => void,
+  ): Promise<void> {
+    if (upload.kind === 'blob') {
+      await this.call('uploads_begin', { id: doc.id, digest: doc.digest, size: doc.size, blob: upload.blob });
+      onProgress?.(1);
+      return;
+    }
+    const { bytes } = upload;
+    if (bytes.length > MAX_BYTES) throw Error('Documents over 2 MiB must go through a file host');
+    const { positions } = await this.call('uploads_begin', {
+      id: doc.id,
+      digest: doc.digest,
+      size: bytes.length,
+    });
+    for (let pos = 0; pos < bytes.length; pos += CHUNK_BYTES) {
+      onProgress?.(pos / bytes.length);
+      if (positions.includes(pos)) continue;
+      await this.call('uploads_put', { id: doc.id, pos, data: toBase64(bytes.subarray(pos, pos + CHUNK_BYTES)) });
+    }
+    onProgress?.(1);
+  }
+
+  /** Queue an uploaded document. A blob is downloaded by the server first, which may take it two minutes. */
+  submit(id: string, printer: string, options: PrintOptions, large: boolean): Promise<Job> {
+    return this.call('jobs_submit', { id, printer, options }, { timeoutMs: large ? 200_000 : 20_000 });
+  }
+
+  /**
+   * Upload and submit a document safely: resumes uploads, never prints twice
+   * and keeps a serializable `PrintState` for retries. See `print()`.
+   */
+  print(doc: PrintDoc, opts: PrintOpts): Promise<Job> {
+    return print(this, doc, opts);
+  }
+
+  job(id: string): Promise<Job> {
+    return this.call('jobs_get', { id });
+  }
+
+  cancel(id: string): Promise<Job> {
+    return this.call('jobs_cancel', { id });
+  }
+
+  /** Sign out and close the transport. */
+  async logout(): Promise<void> {
+    try {
+      await this.call('logout', {}, { timeoutMs: 5000, retry: false });
+    } finally {
+      this.account = undefined;
+      try {
+        await this.transport.close?.();
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}

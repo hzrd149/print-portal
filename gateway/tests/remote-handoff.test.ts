@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { Client } from '@contextvm/mcp-sdk/client/index.js';
 import { InMemoryTransport } from '@contextvm/mcp-sdk/inMemory.js';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { PrintClient, type ProofSigner } from '@print-portal/client/cvm';
+import { PrintClient, type ProofSigner } from '@print-portal/client';
+import { mcpTransport } from '@print-portal/client/nostr';
 import type { ServerRef } from '@print-portal/client/address';
 import { NO_CAPABILITIES, type PrintOptions } from '@print-portal/client/print-options';
 import { makeServer } from '../../server/src/cvm';
@@ -42,8 +43,7 @@ test.skipIf(process.platform !== 'linux')(
       await server.connect(a);
       await client.connect(b);
       const session = getPublicKey(generateSecretKey());
-      const link = { client, session, meta: { clientPubkey: session }, close: () => client.close() };
-      const remote = new PrintClient(ref, link, signer);
+      const remote = new PrintClient(ref, mcpTransport(client, session, { clientPubkey: session }), signer);
       await remote.login();
       return {
         printers: remote.printers.bind(remote),

@@ -1,7 +1,14 @@
 // One signed-in PrintClient per saved server for the active account. Built
 // lazily: a server is contacted only when a screen asks for it. Switching the
 // account closes every connection; the next screen builds fresh ones.
-import { connectNostr, PrintClient, type Link, type LoginStep, type ProofSigner } from '@print-portal/client/cvm';
+import {
+  connectNostr,
+  linkTransport,
+  PrintClient,
+  type Link,
+  type LoginStep,
+  type ProofSigner,
+} from '@print-portal/client/cvm';
 import type { Account } from '@print-portal/client/protocol';
 import type { ServerRef } from '@print-portal/client/address';
 import { describeProblem, type Problem } from './errors';
@@ -147,7 +154,7 @@ export class ConnectionPool {
     try {
       link = await this.connector(server);
       if (!current()) throw new Stale();
-      client = new PrintClient(server, link, user.signer);
+      client = new PrintClient(server, linkTransport(link), user.signer);
       const account = await client.login((step) => {
         if (current()) this.update(pubkey, { status: STEP_STATUS[step] });
       });
