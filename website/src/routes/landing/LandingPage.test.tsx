@@ -61,9 +61,8 @@ describe('LandingPage', () => {
     expect(within(hero).getByRole('link', { name: /Connect to a server/ })).toHaveAttribute('href', '/#connect');
     expect(screen.getByRole('button', { name: 'Copy Docker Compose' })).toBeInTheDocument();
     expect(screen.getByText(/docker compose run --rm print-portal pubkey/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Enter the VR portal/ })).toHaveAttribute(
-      'href',
-      'https://hzrd149.github.io/napplet-print-portal/',
-    );
+    expect(within(hero).getByRole('link', { name: /Enter VR/ })).toHaveAttribute('href', '/vr');
+    const clients = screen.getByRole('region', { name: /many ways in/ });
+    expect(within(clients).getByRole('link', { name: /Enter VR/ })).toHaveAttribute('href', '/vr');
   });
 });

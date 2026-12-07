@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { ArrowRightIcon, ServerIcon } from 'lucide-react';
-import { useLocation } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { LinkButton } from '@/components/app/LinkButton';
 import { LogoMark } from '@/components/brand/Logo';
 import { ClientsSection } from '@/components/landing/ClientsSection';
@@ -28,10 +28,13 @@ function useHashScroll() {
 
 /** The public front page: what Print Portal is, why it is private, how to run it and where else to use it. */
 export function LandingPage() {
+  const { search } = useLocation();
   useEffect(() => {
     document.title = LANDING_TITLE;
   }, []);
   useHashScroll();
+  // The VR portal used to live at the site root and took ?server=<nprofile>; old shared links go to /vr.
+  if (new URLSearchParams(search).has('server')) return <Navigate to={{ pathname: '/vr', search }} replace />;
 
   return (
     <div className="landing">
