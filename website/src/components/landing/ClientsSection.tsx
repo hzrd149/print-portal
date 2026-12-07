@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { ArrowRightIcon, ArrowUpRightIcon, CodeIcon, GlassesIcon, PuzzleIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Link } from 'react-router';
-import { NAPPLET_URL, SPEC_URL, VR_PATH } from './links';
+import { NAPPLET_URL, VR_PATH } from './links';
 import { Section } from './Section';
 
 const CLIENTS: {
@@ -35,10 +35,11 @@ const CLIENTS: {
   {
     icon: CodeIcon,
     title: 'Build your own',
-    body: 'Every client speaks the same open protocol: ContextVM tools over Nostr. The spec documents each tool, the login proof and the upload flow.',
-    href: SPEC_URL,
-    cta: 'Read the protocol spec',
+    body: 'Every client speaks the same open protocol: ContextVM tools over Nostr. Hand an AI app builder our guide and it writes one for you.',
+    href: '/#build',
+    cta: 'Build your own client',
     tint: 'bg-yellow/25 text-yellow-foreground dark:text-yellow',
+    internal: true,
   },
 ];
 

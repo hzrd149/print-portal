@@ -32,7 +32,9 @@ cleanupOutdatedCaches();
 precacheAndRoute((self as unknown as WorkerScope).__WB_MANIFEST);
 
 // Every in-app address loads the cached shell; the router takes it from there.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
+// The published text files (the client-building guide and llms.txt) are not
+// app routes, so opening them goes to the network.
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/\.(md|txt)(\?|$)/] }));
 
 // The VR station's chunks and fonts are left out of the precache (see globIgnores
 // in vite.config.ts) and cached on first use instead. Their names carry a content
