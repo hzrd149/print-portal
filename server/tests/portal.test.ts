@@ -131,6 +131,7 @@ test('two accounts: provision, authenticate, upload, retry, cancel and revoke', 
       formats: { office: ['application/pdf', 'image/png', 'text/plain'] },
       options: { office },
       max_blob_bytes: 0,
+      max_pending_uploads: 3,
     });
     // Sniffed on the server: a JPEG is refused where CUPS lists none, before any quota is spent.
     const jpeg = await stage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]));

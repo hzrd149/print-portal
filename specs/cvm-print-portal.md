@@ -56,7 +56,8 @@ These are defined in `napplet/src/protocol.ts`, `napplet/src/formats.ts` and `na
 | Session lifetime         | 3600 s from login                                                                                      |
 | Challenge lifetime       | 300 s                                                                                                  |
 | Upload lifetime          | 900 s from `uploads_begin`                                                                             |
-| Pending uploads per user | 3                                                                                                      |
+| Pending uploads per user | Set by the operator (1–50, default 3); reported as `printers_list().max_pending_uploads`               |
+| `MAX_STATS_DAYS`         | `365`, the longest window `jobs_stats` and `admin_stats` report                                        |
 
 **Formats.** These MIME types may be printed. PDF is always offered; each of the others only when the CUPS queue lists it in `document-format-supported`.
 
@@ -248,10 +249,11 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
     formats: Record<string, string[]>;                    // queue → printable MIME types (§2)
     options: Record<string, PrintCapabilities | null>;    // null: CUPS could not describe the queue right now
     max_blob_bytes: number;                               // largest blob document (§4.1); 0: this server does not download
+    max_pending_uploads: number;                          // unfinished uploads the user may hold at once
   }
   ```
 
-  A queue with `options: null` can still print with no options. Capabilities are cached for one minute per queue.
+  A queue with `options: null` can still print with no options. Capabilities are cached for one minute per queue. Servers from before `max_pending_uploads` existed omit it; assume 3.
 
 #### `uploads_begin` (user)
 
@@ -276,7 +278,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
   - `Upload conflict`: the same `id` with a different owner, size, digest or blob.
   - `Document too large: this print server takes up to N MiB`: over `MAX_BYTES`, or over `max_blob_bytes` with `blob`.
   - `This print server does not download documents`: `blob` sent while `max_blob_bytes` is 0.
-  - `Upload limit reached`: 3 pending uploads already.
+  - `Upload limit reached: at most N pending uploads`: the user already holds `max_pending_uploads` unfinished uploads. They free up on submit, on account removal, or 15 minutes after `uploads_begin`. Older servers send just `Upload limit reached`.
 
 #### `uploads_put` (user)
 
@@ -336,6 +338,30 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 - **Returns:** the `Job`. If CUPS still holds it as queued, held, printing or stopped, the server cancels it and the status becomes `cancellation requested`. Poll `jobs_get` for the final state.
 - **Errors:** `Job unavailable`.
 
+#### `jobs_stats` (user)
+
+- **Arguments:** `{ days?: integer }`, from 1 to `MAX_STATS_DAYS` (365); the default is 30. The window is the last `days` UTC days, ending today.
+- **Returns:** `JobStats`, the caller's usage:
+
+  ```ts
+  interface DayStats {
+    day: string; // the UTC date, YYYY-MM-DD
+    jobs: number; // jobs created that day, excluding rejected ones
+    copies: number; // copies over those jobs; a job without a copies option counts as 1
+  }
+
+  interface JobStats {
+    today: number; // jobs since UTC midnight that count against the quota (all but rejected)
+    daily_jobs: number; // the account's quota per UTC day
+    remaining: number; // max(0, daily_jobs − today)
+    days: DayStats[]; // one entry per day of the window, oldest first, zero-filled, the last is today
+    by_status: Record<string, number>; // the window's jobs per status, rejected included
+    by_printer: Record<string, number>; // the window's jobs per queue, rejected included
+  }
+  ```
+
+  The server does not count pages, so there are no page totals. `today` and `remaining` use the same count as the quota check in `jobs_submit`. The call reads only stored states; it does not ask CUPS.
+
 ### 5.3 Job and printer administration (admin)
 
 #### `admin_jobs_list` (admin)
@@ -374,6 +400,60 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
   - `printers` covers every configured queue. `active` counts non-terminal jobs; `today` counts jobs created since UTC midnight, excluding rejected ones. Before counting, the server refreshes finished states from CUPS.
   - `users` is one page of accounts, 50 per page, ordered by pubkey. It does not include quotas.
+
+#### `admin_stats` (admin)
+
+- **Arguments:** `{ days?: integer }`, from 1 to 365; the default is 30, as for `jobs_stats`.
+- **Returns:** `AdminStats`, an overview of every account:
+
+  ```ts
+  interface AdminStats {
+    printers: { name: string; active: number; today: number }[]; // as in admin_printers_list
+    active: number; // non-terminal jobs on every queue, configured or not, whenever created
+    today: number; // jobs since UTC midnight on every queue, excluding rejected ones
+    accounts: { total: number; enabled: number; admins: number }; // the owner counts as an admin
+    days: DayStats[]; // as in jobs_stats, over every account
+    by_status: Record<string, number>; // the window's jobs per status, rejected included
+    top_users: { pubkey: Hex64; jobs: number }[]; // at most 10, most jobs in the window first (excluding rejected)
+  }
+  ```
+
+  Like `admin_printers_list`, it first refreshes finished states from CUPS.
+
+#### `admin_audit_list` (admin)
+
+- **Arguments:**
+  - `offset?`: integer ≥ 0; the default is 0.
+  - `actor?`: an npub, nprofile, `nostr:` URI or hex pubkey, at most 128 characters.
+  - `target?`: at most 128 characters; a key in any form `actor` takes, or a job id.
+  - `action?`: at most 32 characters.
+
+  Each filter is an exact match; omit it to match everything.
+
+- **Returns:** `{ entries: AuditEntry[] }`, 50 per page, newest first. A page with fewer than 50 entries is the last one.
+
+  ```ts
+  interface AuditEntry {
+    id: number; // row id, unique in the log; a larger id is newer
+    actor: Hex64; // the admin or owner who made the change
+    action: 'account' | 'grant' | 'revoke' | 'remove' | 'cancel';
+    target: string; // the account's Hex64, or the job id for cancel
+    detail: string; // see below
+    created: number; // Unix milliseconds
+  }
+  ```
+
+  | `action`  | Written by                                                      | `detail`                                          |
+  | --------- | --------------------------------------------------------------- | ------------------------------------------------- |
+  | `account` | `admin_users_add`, `admin_users_update`, `admin_users_set_role` | JSON `{ before: Account row, change: arguments }` |
+  | `grant`   | `admin_printers_grant` with `granted: true`                     | the queue name                                    |
+  | `revoke`  | `admin_printers_grant` with `granted: false`                    | the queue name                                    |
+  | `remove`  | `admin_users_remove`                                            | `''`                                              |
+  | `cancel`  | `admin_jobs_cancel`                                             | the job status after the cancel                   |
+
+  Treat `detail` as untrusted text. A future server may add actions.
+
+- **Errors:** `Invalid actor: expected an npub, nprofile or 64-character hex public key`.
 
 #### `admin_printers_grant` (admin)
 
@@ -437,6 +517,7 @@ Every owner edit writes an audit row recording the account before and the change
 - **Status.** Treat `unknown` as "may or may not print". Show it to the user, poll `jobs_get`, and do not resubmit under a fresh id automatically.
 - **Sign-in.** On `Sign in again`, run the login flow (§3) again and retry the call.
 - **Timeouts.** The reference napplet uses a 20 s timeout per call, and 200 s for `jobs_submit` of a blob. CUPS lookups can take up to 10 s, plus a second per MiB when handing over a document.
+- **Batches.** Begin at most `printers_list().max_pending_uploads` uploads before submitting them, and queue the rest.
 - **Large files.** Read `max_blob_bytes` from `printers_list` before accepting a file over `MAX_BYTES`. Keep the blob (urls, key, iv) for a retry: beginning the same `id` with a freshly encrypted blob is an `Upload conflict`.
 
 ## 7. Compatibility

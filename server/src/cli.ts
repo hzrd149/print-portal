@@ -30,6 +30,10 @@ cli
     '--max-blob-mib <mib:number>',
     'Largest document, in MiB, the server downloads as an encrypted blob; 0 turns downloads off (overrides MAX_BLOB_MIB; default 50).',
   )
+  .option(
+    '--max-pending <n:integer>',
+    'Unfinished uploads each user may hold at once, from 1 to 50 (overrides MAX_PENDING_UPLOADS; default 3).',
+  )
   .action(async ({ printers, ...options }, owner) => {
     const { serve } = await import('./index.ts');
     await serve(printers ?? process.env.PRINTERS ?? '', owner ?? process.env.OWNER ?? process.env.FIRST_ADMIN, options);

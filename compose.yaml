@@ -19,6 +19,8 @@ services:
       # Comma-separated relays the server listens on for CVM requests (default: two public ones).
       RELAYS: ${RELAYS:-${RELAY:-}}
       MAX_BLOB_MIB: ${MAX_BLOB_MIB:-50}
+      # Unfinished uploads each user may hold at once (1 to 50).
+      MAX_PENDING_UPLOADS: ${MAX_PENDING_UPLOADS:-3}
       # Optional: the server's own nsec (or hex secret). Leave empty to generate
       # server.key in the data volume on first start.
       PRINT_NSEC: ${PRINT_NSEC:-}

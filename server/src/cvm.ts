@@ -2,7 +2,8 @@ import { McpServer } from '@contextvm/mcp-sdk/server/mcp.js';
 import { verifyEvent } from 'nostr-tools/pure';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
-import { CHUNK_BYTES, PROOF_KIND } from '../../napplet/src/protocol.ts';
+import { CHUNK_BYTES, MAX_STATS_DAYS, PROOF_KIND } from '../../napplet/src/protocol.ts';
+import { parsePubkey } from '../../napplet/src/address.ts';
 import { errorText, who, type Portal } from './portal.ts';
 
 /** Errors a refusal throws on purpose; anything else is a bug worth a stack trace. */
@@ -126,7 +127,13 @@ export function makeServer(portal: Portal, serverKey: string) {
       Promise.all(printers.map((p) => portal.capabilities(p).catch(() => null))), // capabilities() logs the failure
     ]);
     const byQueue = <T>(values: T[]) => Object.fromEntries(printers.map((p, i) => [p, values[i]]));
-    return { printers, formats: byQueue(formats), options: byQueue(options), max_blob_bytes: portal.maxBlobBytes };
+    return {
+      printers,
+      formats: byQueue(formats),
+      options: byQueue(options),
+      max_blob_bytes: portal.maxBlobBytes,
+      max_pending_uploads: portal.maxPending,
+    };
   });
   const blob = z
     .object({
@@ -223,6 +230,37 @@ export function makeServer(portal: Portal, serverKey: string) {
         .all(offset),
     };
   });
+  const window = { days: z.number().int().min(1).max(MAX_STATS_DAYS).default(30) };
+  tool('jobs_stats', window, 'user', ({ days }, u) => portal.jobStats(u, days));
+  tool('admin_stats', window, 'admin', async ({ days }, actor) => {
+    const stats = await portal.adminStats(days);
+    if (!portal.user(actor).admin) throw Error('Administrator required');
+    return stats;
+  });
+  const filter = z.string().max(128).optional();
+  tool(
+    'admin_audit_list',
+    { ...paging, actor: filter, target: filter, action: z.string().max(32).optional() },
+    'admin',
+    ({ offset, actor, target, action }) => {
+      let actorKey: string | undefined;
+      if (actor !== undefined)
+        try {
+          actorKey = parsePubkey(actor);
+        } catch {
+          throw Error('Invalid actor: expected an npub, nprofile or 64-character hex public key');
+        }
+      // A target is an account key, or the job id of a `cancel`.
+      let targetKey = target?.trim();
+      if (targetKey !== undefined)
+        try {
+          targetKey = parsePubkey(targetKey);
+        } catch {
+          // Not a key: match it as written.
+        }
+      return { entries: portal.auditList(offset, { actor: actorKey, target: targetKey, action }) };
+    },
+  );
   tool('admin_printers_grant', { printer: z.string().max(128), pubkey: key, granted: z.boolean() }, 'admin', (a, u) => {
     portal.grant(u, a.printer, a.pubkey, a.granted);
     return {};
