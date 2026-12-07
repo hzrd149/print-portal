@@ -10,7 +10,6 @@ import {
   PrintClient,
   PrintError,
   prepare,
-  watchJob,
   type Job,
   type ProofSigner,
   type ToolCallResult,
@@ -21,7 +20,7 @@ const SERVER = 'a'.repeat(64);
 const USER = 'b'.repeat(64);
 const SESSION = 'c'.repeat(64);
 
-/** Just enough of a print server: the tools `login`, `print` and `watchJob` use. */
+/** Just enough of a print server: the tools `login`, `print` and `watch` use. */
 function fakeServer() {
   const uploads = new Map<string, { size: number; chunks: Map<number, string> }>();
   const jobs = new Map<string, Job>();
@@ -120,7 +119,7 @@ test('signs in, prints in chunks and watches the job to the end', async () => {
   assert.deepEqual(states.at(-1), { id: doc.id, uploaded: true, attempt: undefined });
 
   const seen: string[] = [];
-  for await (const j of watchJob(client, job.id, { intervalMs: 1 })) seen.push(j.status);
+  for await (const j of client.watch(job.id, { interval: 1 })) seen.push(j.status);
   assert.deepEqual(seen, ['pending', 'processing', 'completed']);
 });
 

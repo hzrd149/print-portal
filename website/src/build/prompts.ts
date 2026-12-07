@@ -57,7 +57,7 @@ Keep it a single-page browser app, friendly and mobile-first.`;
 const INLINE_PROMPT = `Build a browser app that prints on my Print Portal server, a ContextVM (MCP over Nostr) server with no HTTP API.
 Server address: ${SERVER_PLACEHOLDER}
 
-Easiest: the @print-portal/client package from JSR (npx jsr add @print-portal/client) does all of the below: client = new PrintClient(server, await nostrTransport(server) /* from @print-portal/client/nostr */, userSigner); await client.login(); job = await client.print(await prepare(bytes), { printer }); for await (const j of watchJob(client, job.id)) show(j.status). parseServerAddress is in @print-portal/client/address.
+Easiest: the @print-portal/client package from JSR (npx jsr add @print-portal/client) does all of the below: client = new PrintClient(server, await nostrTransport(server) /* from @print-portal/client/nostr */, userSigner); await client.login(); job = await client.print(await prepare(bytes), { printer }); for await (const j of client.watch(job.id)) show(j.status). parseServerAddress is in @print-portal/client/address.
 
 Without it: use @contextvm/sdk@^0.14.4 and @contextvm/mcp-sdk@^1.30.0 (import Client from @contextvm/mcp-sdk/client/index.js). Connect with NostrClientTransport({ signer: new PrivateKeySigner() /* throwaway session key */, relayHandler: new ApplesauceRelayPool(relays from the nprofile), serverPubkey, encryptionMode: EncryptionMode.REQUIRED }). Results: structuredContent; on isError show content[0].text.
 

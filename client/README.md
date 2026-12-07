@@ -4,7 +4,7 @@ A TypeScript client for [Print Portal](https://github.com/hzrd149/print-portal) 
 
 - **Typed tool calls.** `client.call(name, args)` takes its argument and result types from the tool name, and signs in again by itself when the server answers `Sign in again`.
 - **Safe printing.** `client.print(doc, opts)` uploads in resumable chunks (or as an encrypted blob for documents over 2 MiB), submits, and keeps a serializable state so a retry never prints twice.
-- **Job watching.** `watchJob(client, id)` yields each status change until the job ends.
+- **Job watching.** `client.watch(id)` yields each status change until the job ends.
 - **Pluggable transports.** ContextVM over Nostr relays (`/nostr`), the napplet shell's NAP-CVM (`/napplet`), or your own `Transport`.
 
 ## Install
@@ -19,13 +19,13 @@ The `/nostr` entry also needs `nostr-tools` or another signer for the user's key
 
 ## Entry points
 
-| Import                         | Contents                                                                                                                                                                     | Dependencies                               |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `@print-portal/client`         | `PrintClient`, `Transport`, `ProofSigner`, `prepare`, `fromBlob`, `print`, `PrintError`, `watchJob`, tool types, protocol constants, formats, print options, blob encryption | none (WebCrypto)                           |
-| `@print-portal/client/nostr`   | `nostrTransport`, `connect`, `mcpTransport`                                                                                                                                  | `@contextvm/sdk` (loaded on first connect) |
-| `@print-portal/client/napplet` | `nappletTransport`, `nappletSigner`, `nappletUploader`                                                                                                                       | none (pass the `@napplet/sdk` objects)     |
-| `@print-portal/client/blossom` | `blossomUploader`, `uploadEncrypted`                                                                                                                                         | `blossom-client-sdk`                       |
-| `@print-portal/client/address` | `parseServerAddress`, `serverAddress`, `parsePubkey`, `DEFAULT_RELAYS`                                                                                                       | `nostr-tools`                              |
+| Import                         | Contents                                                                                                                                                         | Dependencies                               |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `@print-portal/client`         | `PrintClient`, `Transport`, `ProofSigner`, `prepare`, `fromBlob`, `print`, `PrintError`, tool types, protocol constants, formats, print options, blob encryption | none (WebCrypto)                           |
+| `@print-portal/client/nostr`   | `nostrTransport`, `connect`, `mcpTransport`                                                                                                                      | `@contextvm/sdk` (loaded on first connect) |
+| `@print-portal/client/napplet` | `nappletTransport`, `nappletSigner`, `nappletUploader`                                                                                                           | none (pass the `@napplet/sdk` objects)     |
+| `@print-portal/client/blossom` | `blossomUploader`, `uploadEncrypted`                                                                                                                             | `blossom-client-sdk`                       |
+| `@print-portal/client/address` | `parseServerAddress`, `serverAddress`, `parsePubkey`, `DEFAULT_RELAYS`                                                                                           | `nostr-tools`                              |
 
 `/protocol`, `/formats`, `/print-options`, `/blob` and `/tools` export parts of the core on their own. The core imports nothing, and the adapters are separate entries, so a bundle only carries what it uses: a napplet never pulls in `@contextvm/sdk` or `blossom-client-sdk`.
 
@@ -34,7 +34,7 @@ The `/nostr` entry also needs `nostr-tools` or another signer for the user's key
 The server operator gives you the server's nprofile, and enables your npub on it.
 
 ```ts
-import { prepare, watchJob, type ProofSigner } from '@print-portal/client';
+import { prepare, type ProofSigner } from '@print-portal/client';
 import { parseServerAddress } from '@print-portal/client/address';
 import { connect } from '@print-portal/client/nostr';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
@@ -59,7 +59,7 @@ try {
   if (!formats[printers[0]]?.includes(doc.format.mime)) throw Error(`${printers[0]} does not take ${doc.format.label}`);
 
   const job = await client.print(doc, { printer: printers[0], options: { copies: 1 } });
-  for await (const state of watchJob(client, job.id)) console.log(state.status, state.reason ?? '');
+  for await (const state of client.watch(job.id)) console.log(state.status, state.reason ?? '');
 } finally {
   await client.logout();
 }
@@ -158,7 +158,7 @@ for (let attempt = 0; !job; attempt++) {
 
 When the user changes the printer or settings after an unanswered submit, `print()` asks first whether the old submit landed. If not, it continues under a fresh id, but only once the old attempt is older than `SUBMIT_SETTLE_MS` (4 minutes; the server may still commit it until then). Before that it throws an `unanswered` `PrintError` with the message `SUBMIT_SETTLING` and leaves the state unchanged; retrying with the same settings is always safe.
 
-A job in status `unknown` was committed, but the handoff to CUPS was not confirmed: it may or may not print. Show it (with its `reason`), keep watching it with `watchJob`, and never resubmit it under a new id automatically (spec §6).
+A job in status `unknown` was committed, but the handoff to CUPS was not confirmed: it may or may not print. Show it (with its `reason`), keep watching it with `client.watch`, and never resubmit it under a new id automatically (spec §6).
 
 ## License
 

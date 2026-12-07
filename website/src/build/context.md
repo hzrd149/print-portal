@@ -29,7 +29,7 @@ Full protocol spec: https://github.com/hzrd149/print-portal/blob/master/specs/cv
 **Easiest in TypeScript: the client library.** `@print-portal/client` on JSR (`npx jsr add @print-portal/client`, or `deno add jsr:@print-portal/client`) implements sections 3–6: connection, login with re-login on `Sign in again`, resumable chunked or blob uploads, a submit that never prints twice, job polling and typed tool calls. Use it unless the project cannot.
 
 ```ts
-import { PrintClient, PrintError, prepare, watchJob } from '@print-portal/client';
+import { PrintClient, PrintError, prepare } from '@print-portal/client';
 import { parseServerAddress } from '@print-portal/client/address';
 import { nostrTransport } from '@print-portal/client/nostr';
 import { blossomUploader } from '@print-portal/client/blossom'; // only for files over 2 MiB
@@ -43,7 +43,7 @@ const doc = await prepare(new Uint8Array(await file.arrayBuffer())); // id, dige
 const uploader = blossomUploader({ servers: ['https://blossom.primal.net'], signer: userSigner });
 try {
   const job = await client.print(doc, { printer: printers[0], options: {}, uploader });
-  for await (const j of watchJob(client, job.id)) showStatus(j.status, j.reason);
+  for await (const j of client.watch(job.id)) showStatus(j.status, j.reason);
 } catch (e) {
   // e.kind: 'upload-limit' (wait), 'upload-lost' or 'unanswered' (retry with the onState state), 'refused'
   if (e instanceof PrintError) showError(e.message);

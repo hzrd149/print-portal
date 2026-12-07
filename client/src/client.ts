@@ -10,6 +10,7 @@ import type { BlobRef } from './blob.ts';
 import type { PrintCapabilities, PrintOptions } from './print-options.ts';
 import type { ToolArgs, ToolName, ToolResult } from './tools.ts';
 import { print, type PrintDoc, type PrintOpts } from './print.ts';
+import { isTerminal } from './jobs.ts';
 
 /** An unsigned Nostr event. */
 export interface EventTemplate {
@@ -83,6 +84,14 @@ export interface PrinterList {
   options: Record<string, PrintCapabilities | null>;
   /** The largest blob document the server downloads; 0 = no downloads. */
   maxBlobBytes: number;
+}
+
+/** Options for `PrintClient.watch`. */
+export interface WatchOptions {
+  /** How often to ask the server, in milliseconds; 3000 by default. */
+  interval?: number;
+  /** Stops the watch (the iterator then ends without an error). */
+  signal?: AbortSignal;
 }
 
 /** The phases of `login`: reaching the server, signing the proof, the server checking it. */
@@ -232,6 +241,36 @@ export class PrintClient {
     return this.call('jobs_get', { id });
   }
 
+  /**
+   * Follow a job by polling `jobs_get`: yields its first state and each change
+   * of status or reason, and ends after a terminal state. Aborting
+   * `options.signal` ends the loop without an error; a failed poll throws out
+   * of it (start a new watch to carry on).
+   *
+   * @param id The job id (the document's upload id).
+   * @param options `interval` (ms between polls, 3000 by default) and `signal`.
+   *
+   * @example
+   * ```ts
+   * for await (const job of client.watch(id, { interval: 5000 })) console.log(job.status, job.reason ?? '');
+   * ```
+   */
+  async *watch(id: string, options: WatchOptions = {}): AsyncGenerator<Job, void, undefined> {
+    const { interval = 3000, signal } = options;
+    let last: string | undefined;
+    while (!signal?.aborted) {
+      const job = await this.job(id);
+      if (signal?.aborted) return;
+      const key = `${job.status}\n${job.reason ?? ''}`;
+      if (key !== last) {
+        last = key;
+        yield job;
+      }
+      if (isTerminal(job)) return;
+      await sleep(interval, signal);
+    }
+  }
+
   /** Cancel one of your jobs (`jobs_cancel`). */
   cancel(id: string): Promise<Job> {
     return this.call('jobs_cancel', { id });
@@ -250,6 +289,19 @@ export class PrintClient {
       }
     }
   }
+}
+
+/** Wait `ms`, or less when `signal` aborts. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }
 
 /** Standard base64 of `bytes`, as `uploads_put` takes it. */

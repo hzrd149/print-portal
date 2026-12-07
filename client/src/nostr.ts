@@ -5,7 +5,7 @@
  *
  * @example
  * ```ts
- * import { prepare, watchJob } from "@print-portal/client";
+ * import { prepare } from "@print-portal/client";
  * import { parseServerAddress } from "@print-portal/client/address";
  * import { connect } from "@print-portal/client/nostr";
  *
@@ -13,7 +13,7 @@
  * const client = await connect(server, signer); // signer: { getPublicKey, signEvent }
  * await client.login();
  * const job = await client.print(await prepare(bytes), { printer: "office" });
- * for await (const state of watchJob(client, job.id)) console.log(state.status);
+ * for await (const state of client.watch(job.id)) console.log(state.status);
  * await client.logout();
  * ```
  *

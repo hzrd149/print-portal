@@ -1,4 +1,4 @@
-import { prepare, watchJob, type ProofSigner } from '@print-portal/client';
+import { prepare, type ProofSigner } from '@print-portal/client';
 import { parseServerAddress } from '@print-portal/client/address';
 import { connect } from '@print-portal/client/nostr';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
@@ -23,7 +23,7 @@ try {
   if (!formats[printers[0]]?.includes(doc.format.mime)) throw Error(`${printers[0]} does not take ${doc.format.label}`);
 
   const job = await client.print(doc, { printer: printers[0], options: { copies: 1 } });
-  for await (const state of watchJob(client, job.id)) console.log(state.status, state.reason ?? '');
+  for await (const state of client.watch(job.id)) console.log(state.status, state.reason ?? '');
 } finally {
   await client.logout();
 }
