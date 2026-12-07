@@ -1,6 +1,6 @@
 {
   "name": "@print-portal/client",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shared browser client for the print portal over ContextVM: PrintClient, Nostr sign-in, Blossom upload and document staging",
   "private": true,
   "type": "module",

@@ -81,7 +81,7 @@ export async function connectNostr(server: ServerRef, options: ConnectOptions = 
   });
   const client = new Client({
     name: options.clientName ?? 'print-portal-client',
-    version: options.clientVersion ?? '0.2.0',
+    version: options.clientVersion ?? '0.3.0',
   });
   await client.connect(transport as Transport);
   return {
