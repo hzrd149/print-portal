@@ -1,0 +1,21 @@
+{
+  "name": "@napplet-print-portal/gateway",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/cli.ts",
+    "test": "bun test ./tests",
+    "type-check": "bun run --bun tsc -p ."
+  },
+  "dependencies": {
+    "@pnosolutions/ipp-core": "^0.2.0",
+    "@print-portal/client": "workspace:*",
+    "nostr-tools": "^2.26.1"
+  },
+  "devDependencies": {
+    "@contextvm/mcp-sdk": "^1.30.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,6 +1,8 @@
 # napplet-print-portal
 
-A Svelte 5 print napplet (`napplet/src/`) and a Bun/SQLite print service (`server/`), organized as two Bun workspaces. All remote operations use encrypted ContextVM tools. The service connects outbound to relays and uses a local CUPS Unix socket. It does not serve HTTP or announce itself publicly.
+A Svelte 5 print napplet (`napplet/src/`) and a Bun/SQLite print service (`server/`). All remote operations use encrypted ContextVM tools. The service connects outbound to relays and uses a local CUPS Unix socket. It does not serve HTTP or announce itself publicly.
+
+To submit PDFs from a Linux workstation through a local IPP printer URI, see the [gateway operator guide](gateway/README.md). The gateway runs on the workstation; the remote print service needs no extra listener.
 
 ## Run a server
 

@@ -1,0 +1,329 @@
+import { afterEach, expect, spyOn, test } from 'bun:test';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { generateSecretKey } from 'nostr-tools/pure';
+import { nsecEncode } from 'nostr-tools/nip19';
+import { BunkerSigner } from 'nostr-tools/nip46';
+import { Identity } from '../src/identity';
+import type { Job } from '../../napplet/src/protocol';
+import type { PrintClient } from '@print-portal/client/cvm';
+import { GatewayCore } from '../src/core';
+
+const dirs: string[] = [];
+const cores = new Set<GatewayCore>();
+afterEach(async () => {
+  for (const core of cores) await core.close();
+  cores.clear();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+function directory() {
+  const dir = mkdtempSync(join(tmpdir(), 'gateway-core-'));
+  dirs.push(dir);
+  return dir;
+}
+const first = 'a'.repeat(64);
+const second = 'b'.repeat(64);
+const pdf = new TextEncoder().encode('%PDF-1.4\n');
+
+function fixture(dir: string, lostReply = false) {
+  const history: Job[] = [];
+  let hold: Promise<unknown> = Promise.resolve();
+  const start = () => {
+    const core = new GatewayCore(
+      dir,
+      async (ref, signer) =>
+        ({
+          printers: async () => ({ printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 }),
+          upload: async () => {
+            await hold;
+          },
+          submit: async (id, printer) => {
+            const owner = await signer.getPublicKey();
+            expect(ref.pubkey).toBe(first);
+            const job = { id, printer, owner, created: 1, options: '{}', status: 'unknown' };
+            history.push(job);
+            if (lostReply) throw Error('Connection lost after submission');
+            return job;
+          },
+          job: async (id) => {
+            const job = history.find((x) => x.id === id);
+            if (!job) throw Error('Job unavailable');
+            return job;
+          },
+          cancel: async () => {
+            throw Error('Cancellation unconfirmed');
+          },
+          close: async () => {},
+        }) satisfies Pick<PrintClient, 'printers' | 'upload' | 'submit' | 'job' | 'cancel'> & {
+          close(): Promise<void>;
+        },
+    );
+    cores.add(core);
+    return core;
+  };
+  return {
+    start,
+    history,
+    holdUpload(p: Promise<unknown>) {
+      hold = p;
+    },
+  };
+}
+
+async function stop(core: GatewayCore) {
+  await core.close();
+  cores.delete(core);
+}
+
+test('isolates same-name queues, preserves URIs and reconciles a lost remote receipt by UUID', async () => {
+  const dir = directory();
+  const fixtureState = fixture(dir, true);
+  let core = fixtureState.start();
+  await core.addServer(first, 'A');
+  await core.addServer(second, 'B');
+  const [a, b] = [first, second].map((server) => core.snapshot().printers.find((p) => p.server === server)!);
+  expect(a.id).not.toBe(b.id);
+  expect(a.enabled).toBe(false);
+  core.configurePrinter(a.id, true, 'Studio');
+  await expect(core.submit(b.id, pdf, {})).rejects.toThrow('not accepting');
+  await expect(core.submit(a.id, new Uint8Array(2 ** 21 + 1), {})).rejects.toThrow('size limit');
+  const id = await core.submit(a.id, pdf, {});
+  await Bun.sleep(10);
+  const job = core.getJob(id)!;
+  expect(job.reason).toBe('Connection lost after submission');
+  expect(existsSync(join(dir, 'spool', job.uuid))).toBe(true);
+  const npub = core.snapshot().npub;
+  core.configurePrinter(a.id, false, 'Studio');
+  await expect(core.replaceIdentity(nsecEncode(generateSecretKey()))).rejects.toThrow('finish');
+  await stop(core);
+  core = fixtureState.start();
+  await core.refresh(first);
+  await Bun.sleep(10);
+  expect(core.snapshot().npub).toBe(npub);
+  expect(core.snapshot().printers.find((p) => p.id === a.id)).toMatchObject({
+    enabled: false,
+    name: 'Studio',
+    ready: true,
+  });
+  expect(core.getJob(id)).toMatchObject({ uuid: job.uuid, status: 'unknown', reason: null });
+  expect(existsSync(join(dir, 'spool', job.uuid))).toBe(false);
+  expect(fixtureState.history).toHaveLength(1);
+});
+
+test('cancelling during upload never hands off to the printer', async () => {
+  const dir = directory();
+  const state = fixture(dir);
+  const core = state.start();
+  await core.addServer(first, 'A');
+  const p = core.snapshot().printers[0];
+  core.configurePrinter(p.id, true, p.name);
+  const gate = Promise.withResolvers<void>();
+  state.holdUpload(gate.promise);
+  const id = await core.submit(p.id, pdf, {});
+  await core.cancelJob(id);
+  gate.resolve();
+  await Bun.sleep(10);
+  expect(state.history).toHaveLength(0);
+  expect(core.getJob(id)?.status).toBe('cancelled');
+  await core.replaceIdentity(nsecEncode(generateSecretKey()));
+  expect(core.snapshot().printers[0].enabled).toBe(false);
+});
+
+test('fails closed on missing, exposed or corrupt identity and cleans interrupted replacement', async () => {
+  const dir = directory();
+  const state = fixture(dir);
+  const core = state.start();
+  const key = join(dir, 'identity.json');
+  const saved = readFileSync(key, 'utf8');
+  const npub = core.snapshot().npub;
+  expect(JSON.stringify(core.snapshot())).not.toContain(JSON.parse(saved).key);
+  expect(() => state.start()).toThrow();
+  await stop(core);
+  writeFileSync(key + '.tmp', 'interrupted');
+  const restored = state.start();
+  expect(restored.snapshot().npub).toBe(npub);
+  expect(existsSync(key + '.tmp')).toBe(false);
+  await stop(restored);
+  chmodSync(key, 0o644);
+  expect(() => state.start()).toThrow('owner-only');
+  chmodSync(key, 0o600);
+  writeFileSync(key, '{');
+  expect(() => state.start()).toThrow('Unreadable');
+  rmSync(key);
+  expect(() => state.start()).toThrow();
+  expect(existsSync(key)).toBe(false);
+});
+
+test('pins bunker public key for login and each signature after restart', async () => {
+  const file = join(directory(), 'identity.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      key: nsecEncode(generateSecretKey()),
+      pubkey: first,
+      bunker: { pubkey: second, relays: ['wss://example.com'], secret: null },
+    }),
+    { mode: 0o600 },
+  );
+  const changedSigner = { getPublicKey: async () => second, signEvent: async () => ({ pubkey: second }) };
+  const stub = spyOn(BunkerSigner, 'fromBunker').mockReturnValue(changedSigner as unknown as BunkerSigner);
+  try {
+    const identity = Identity.load(file);
+    await expect(identity.signer.getPublicKey()).rejects.toThrow('identity changed');
+    await expect(identity.signer.signEvent({ kind: 1, tags: [], content: '', created_at: 0 })).rejects.toThrow(
+      'identity changed',
+    );
+  } finally {
+    stub.mockRestore();
+  }
+});
+
+test('pools discovery and print RPCs, replacing a failed link after its last active request', async () => {
+  let connections = 0;
+  let closes = 0;
+  let fail = false;
+  const uploading = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const core = new GatewayCore(directory(), async (_ref, signer) => {
+    connections++;
+    return {
+      printers: async () => {
+        if (fail) throw Error('Connection closed');
+        return { printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 };
+      },
+      upload: async () => {
+        uploading.resolve();
+        await finish.promise;
+      },
+      submit: async (id, printer) => ({
+        id,
+        printer,
+        status: 'completed',
+        owner: await signer.getPublicKey(),
+        options: '{}',
+        created: 1,
+      }),
+      cancel: async () => {
+        throw Error();
+      },
+      job: async () => {
+        throw Error();
+      },
+      close: async () => {
+        closes++;
+      },
+    };
+  });
+  cores.add(core);
+  await core.addServer(first, 'A');
+  const p = core.snapshot().printers[0];
+  core.configurePrinter(p.id, true, p.name);
+  const job = await core.submit(p.id, pdf, {});
+  await uploading.promise;
+  fail = true;
+  await expect(core.refresh(first)).rejects.toThrow('closed');
+  expect(connections).toBe(1);
+  expect(closes).toBe(0);
+  fail = false;
+  await core.refresh(first);
+  expect(connections).toBe(2);
+  finish.resolve();
+  await Bun.sleep(10);
+  expect(core.getJob(job)?.status).toBe('completed');
+  expect(closes).toBe(1);
+  await stop(core);
+  expect(closes).toBe(2);
+});
+
+test('blocked server cannot delay another queue; changed printer options yield a terminal refusal', async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const core = new GatewayCore(directory(), async (ref) => ({
+    printers: async () => ({ printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 }),
+    upload: async () => {},
+    submit: async () => {
+      if (ref.pubkey === first) {
+        entered.resolve();
+        await release.promise;
+      }
+      throw Error('Copies must be between 1 and 1');
+    },
+    job: async () => {
+      throw Error('Job unavailable');
+    },
+    cancel: async () => {
+      throw Error('Job unavailable');
+    },
+    close: async () => {},
+  }));
+  cores.add(core);
+  await core.addServer(first, 'A');
+  await core.addServer(second, 'B');
+  const [a, b] = [first, second].map((s) => core.snapshot().printers.find((p) => p.server === s)!);
+  for (const p of [a, b]) core.configurePrinter(p.id, true, 'Office');
+  const stalled = await core.submit(a.id, pdf, {});
+  await entered.promise;
+  try {
+    const other = await core.submit(b.id, pdf, {});
+    await Bun.sleep(10);
+    expect(core.getJob(other)?.status).toBe('rejected');
+    expect(core.listJobs(b.id, 'completed').map((j) => j.id)).toEqual([other]);
+    expect(core.countActiveJobs(a.id)).toBe(1);
+    await core.cancelJob(stalled);
+    expect(core.getJob(stalled)?.status).toBe('unknown');
+  } finally {
+    release.resolve();
+  }
+  await Bun.sleep(10);
+  expect(core.getJob(stalled)?.status).toBe('cancelled');
+});
+
+test('cancel after a timeout drops the bytes but reconciles a delayed remote row across restart', async () => {
+  const dir = directory();
+  let row: Job | undefined;
+  let visible = false;
+  let sends = 0;
+  let cancels = 0;
+  const start = () => {
+    const core = new GatewayCore(dir, async (_ref, signer) => ({
+      printers: async () => ({ printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 }),
+      upload: async () => {},
+      submit: async (id, printer) => {
+        sends++;
+        row = { id, owner: await signer.getPublicKey(), printer, options: '{}', status: 'processing', created: 1 };
+        throw Error('Timeout');
+      },
+      job: async () => ({ ...row!, status: 'cancelled' }),
+      cancel: async () => {
+        if (!visible) throw Error('Job unavailable');
+        cancels++;
+        return { ...row!, reason: 'Cancellation requested' };
+      },
+      close: async () => {},
+    }));
+    cores.add(core);
+    return core;
+  };
+  let core = start();
+  await core.addServer(first, 'A');
+  const p = core.snapshot().printers[0];
+  core.configurePrinter(p.id, true, p.name);
+  const id = await core.submit(p.id, pdf, {});
+  await Bun.sleep(10);
+  await core.cancelJob(id);
+  await Bun.sleep(10);
+  expect(core.getJob(id)?.reason).toContain('Cancellation unconfirmed');
+  expect(existsSync(join(dir, 'spool', core.getJob(id)!.uuid))).toBe(false);
+  visible = true;
+  await stop(core);
+  core = start();
+  await Bun.sleep(10);
+  expect(core.getJob(id)?.reason).toBe('Cancellation requested');
+  await stop(core);
+  core = start();
+  await Bun.sleep(10);
+  expect(core.getJob(id)?.status).toBe('cancelled');
+  expect(cancels).toBe(1);
+  expect(sends).toBe(1);
+});

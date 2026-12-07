@@ -1,0 +1,45 @@
+# Loopback IPP gateway
+
+Run the gateway on the Linux workstation that submits the PDFs. Each enabled local printer maps to one specific queue on one remote Print Portal server. All programs with access to the workstation's loopback interface can submit, inspect, and cancel jobs through IPP, sharing the gateway's account and daily quota on that server.
+
+## Start and authorize
+
+1. From the repository root, run `bun install --frozen-lockfile`, then `bun run gateway:start` with Bun 1.4.5. Leave the process running. Both listeners bind to `127.0.0.1`: IPP defaults to port 8631 and the operator portal to port 8632. `--ipp-port` and `--admin-port` override these; keep the IPP port stable once queues are installed.
+2. Open the exact **Operator portal** URL printed in the terminal and enter the one-time setup code. Keep this tab open; use **Refresh dashboard** to update it. Restart to issue a fresh code if you close the tab, sign out, or the session expires. For a headless machine, forward the portal to the same loopback port (for example, `ssh -N -L 127.0.0.1:8632:127.0.0.1:8632 user@host`).
+3. Copy the gateway **npub** from Settings. Ask each server's owner to enable that account, and an admin to grant it print access to the desired queues. The gateway does not use your personal signed-in browser account.
+4. Under Servers, add the server's `nprofile` and a display name. Refresh its queues after grant changes. Under Printers, select **Expose printer** and save the desired queue. Exposure is a local choice; readiness depends on the remote queue. Other servers' queues with the same name have different URIs.
+5. Copy the printer's entire `ipp://127.0.0.1:8631/printers/…` URI. On the gateway host, use CUPS's `ipptool` and its standard test files to query it, then send a PDF. The second command submits a **real job** to the selected queue:
+
+   ```sh
+   uri='paste the complete printer URI here'
+   ipptool -tv "$uri" get-printer-attributes.test
+   ipptool -tv -f document.pdf "$uri" print-job.test
+   ```
+
+Use the Jobs section to inspect the local ID, queue and status or request cancellation. Renaming a printer does not change its URI. Clear **Expose printer** to stop accepting new submissions without redirecting them.
+
+To try an installed queue with a local CUPS scheduler, use the same `uri` as above and choose an unused local queue name. This is a native driver negotiation check; some drivers require raster formats the gateway does not advertise.
+
+```sh
+lpadmin -p portal-smoke -E -v "$uri" -m everywhere
+lpoptions -p portal-smoke -l
+lp -d portal-smoke document.pdf   # submits a real job
+lpstat -W all -o portal-smoke
+lpadmin -x portal-smoke          # remove the local test queue when done
+```
+
+Documents up to 2 MiB travel in encrypted ContextVM chunks. Larger PDFs require blob downloads to be enabled on the remote service: the gateway uploads an encrypted copy to Blossom and passes its download information to the server. The gateway caps each job at 50 MiB and outstanding work at 128 active jobs and 128 MiB of unconfirmed documents. Remote limits can be lower.
+
+## Data and identity
+
+Default Linux desktop storage is `$XDG_DATA_HOME/print-portal-gateway` or `~/.local/share/print-portal-gateway`. `--service` selects `/var/lib/print-portal-gateway` (pre-create an owner-only directory writable by the service account). `--data-dir /absolute/path` overrides either default. Settings displays the resolved path.
+
+Run one instance per private data directory, owned by the account running the gateway. It contains signing credentials, durable configuration and job records, and spooled document bytes. Stop the process before backing up the entire directory; protect the backup as you would a signing key and the original documents. Reuse the directory on restart to keep the same identity and printer mappings. Do not remove credentials to recover from a read error.
+
+To change identity, drain active jobs and use Settings to enter the new nsec or a preauthorized `bunker://` URI. The gateway does not open interactive signer approval URLs. Authorize the replacement npub on each server, refresh its queues and expose the desired printers again.
+
+## Milestone scope
+
+Run `bun gateway/scripts/cups-smoke.ts` from the repository root as an unprivileged Linux user to test native CUPS without changing system queues or printing on paper. It starts a private scheduler, installs a driverless queue with `lpadmin -m everywhere`, and checks PDF content and options received from `ipptool` and `lp`. It requires CUPS, its client and IPP tools, the CUPS sample PDF and `pdftotext`; missing prerequisites are reported as a skip.
+
+This milestone targets explicit IPP URIs and PDF documents on Linux. A passing Linux CUPS smoke test does not certify IPP Everywhere conformance or establish macOS/Windows compatibility. LAN listeners, TLS, DNS-SD discovery, raster conversion and OS service installers are outside this milestone.
