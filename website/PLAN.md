@@ -42,6 +42,8 @@ A public landing site plus a full print management web app in `website/`, built 
 
 ### 2. App foundation
 
+Status: done (2026-12-07). React Router 7, the app shell, the friendly print-shop tokens, applesauce providers, the sign-in dialog, saved servers with one `PrintClient` per server, `useTool`, and Vitest. Feature pages are placeholders in their own folders under `website/src/routes/`.
+
 - Router (TanStack Router or React Router), app shell layout, shadcn components, theme provider, and the friendly print-shop design tokens: warm paper neutrals, a CMYK accent set, rounded cards.
 - applesauce `EventStore`, `RelayPool`, `AccountManager` with persistence, and `applesauce-react` providers.
 - Sign-in dialog: extension, Nostr Connect QR, bunker URL, NIP-05, nsec. Account switcher.

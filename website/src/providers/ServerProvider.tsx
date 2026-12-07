@@ -1,0 +1,43 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useActiveAccount } from 'applesauce-react/hooks';
+import { ConnectionPool, type Connector } from '@/lib/connections';
+import { ServerStore, type ServerStorage } from '@/lib/servers';
+import { ServerContext } from './server-context';
+
+export interface ServerProviderProps {
+  children: ReactNode;
+  /** Defaults to localStorage. */
+  storage?: ServerStorage;
+  /** Defaults to `connectNostr`; tests pass an in-memory link. */
+  connector?: Connector;
+}
+
+/**
+ * The saved server list and the connection pool. Signs every connection in as
+ * the active applesauce account, and starts over when that account changes.
+ */
+export function ServerProvider({ children, storage, connector }: ServerProviderProps) {
+  const [store] = useState(() => new ServerStore(storage ?? localStorage));
+  const [pool] = useState(() => new ConnectionPool(connector));
+  const account = useActiveAccount();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const before = pool.userPubkey;
+    pool.setUser(
+      account
+        ? {
+            pubkey: account.pubkey,
+            signer: { getPublicKey: async () => account.pubkey, signEvent: (t) => account.signEvent(t) },
+          }
+        : undefined,
+    );
+    // Cached tool results belong to the previous account.
+    if (before && before !== account?.pubkey) queryClient.removeQueries({ queryKey: ['tool'] });
+  }, [account, pool, queryClient]);
+
+  useEffect(() => () => pool.closeAll(), [pool]);
+
+  return <ServerContext value={{ store, pool }}>{children}</ServerContext>;
+}
