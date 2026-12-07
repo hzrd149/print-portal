@@ -5,7 +5,7 @@ export interface AdminSnapshot {
   npub: string;
   dataDir: string;
   sharing: { address: string; addresses: string[]; origin: string; error?: string };
-  servers: readonly { pubkey: string; name: string; error?: string | null }[];
+  servers: readonly { pubkey: string; name: string; error?: string | null; refreshing?: boolean }[];
   printers: readonly {
     id: string;
     server: string;
@@ -28,6 +28,7 @@ export interface AdminSnapshot {
 export interface AdminCore {
   snapshot(): AdminSnapshot | Promise<AdminSnapshot>;
   addServer(address: string, name: string): unknown;
+  renameServer(server: string, name: string): unknown;
   removeServer(server: string): Promise<boolean> | boolean;
   setSharing(address: string): string | undefined;
   publicCertificate(): string | undefined;
@@ -44,6 +45,12 @@ const SESSION_SECONDS = 12 * 60 * 60;
 
 function escape(value: string | number) {
   return Bun.escapeHTML(String(value));
+}
+
+function displayName(value: string, fallback: string) {
+  return !value.trim() || /^(?:[a-f0-9]{64}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(value.trim())
+    ? fallback
+    : value;
 }
 
 function diagnostic(label: string, message?: string | null) {
@@ -92,26 +99,46 @@ function dashboard(state: AdminSnapshot, session: Session) {
   function idField(id: string | number) {
     return `<input type="hidden" name="id" value="${escape(id)}">`;
   }
-  const names = new Map(state.servers.map((s) => [s.pubkey, s.name]));
+  const names = new Map(state.servers.map((s) => [s.pubkey, displayName(s.name, 'Print server')]));
+  const identifiers = [
+    ...state.servers.map((s) => `Server ${names.get(s.pubkey)}: ${s.pubkey}`),
+    ...state.printers.map(
+      (p) => `Printer ${displayName(p.name, 'Printer')} on ${names.get(p.server) ?? 'Unknown server'}: ${p.id}`,
+    ),
+    ...state.jobs.filter((j) => j.uuid).map((j) => `Job ${j.id}: ${j.uuid}`),
+  ].join('\n');
   const servers = state.servers
-    .map(
-      (s) => `<li>${escape(s.name)} <code>${escape(s.pubkey)}</code>
-    ${diagnostic('Server error', s.error)}
-    ${form('refresh', idField(s.pubkey), 'Refresh queues')}
-    ${form('confirmremove', idField(s.pubkey), 'Remove server…')}</li>`,
-    )
+    .map((s, i) => {
+      const name = escape(names.get(s.pubkey)!);
+      const id = `server-options-${i}`;
+      const status = s.refreshing ? 'Checking…' : s.error ? 'Needs attention' : 'Connected';
+      const queues = state.printers.filter((p) => p.server === s.pubkey);
+      return `<li class="server-row"><strong>${name}</strong>
+        <span class="badge${status === 'Connected' ? ' ready' : ''}">${status}</span>
+        <button type="button" commandfor="${id}" command="show-modal" aria-label="Options for ${name}">Options</button>
+        <dialog id="${id}" aria-labelledby="${id}-title">
+          <h3 id="${id}-title">${name} options</h3>
+          <p>${status} · ${queues.filter((p) => p.enabled).length} of ${queues.length} printers exposed</p>
+          ${diagnostic('Server error', s.error)}
+          ${form('rename', idField(s.pubkey) + `<label>Server name <input name="name" required value="${name}"></label>`, 'Save name')}
+          ${form('refresh', idField(s.pubkey), 'Refresh queues')}
+          ${form('confirmremove', idField(s.pubkey), 'Remove server…')}
+          <button type="button" commandfor="${id}" command="close">Close</button>
+        </dialog></li>`;
+    })
     .join('');
   const printers = state.printers
     .map(
-      (p) => `<li><strong>${escape(p.name)}</strong>
-    — ${escape(names.get(p.server) || p.server)} / ${escape(p.queue)} <code>${escape(p.server)}</code>
+      (p) => `<li><strong>${escape(displayName(p.name, 'Printer'))}</strong>
+    — ${escape(names.get(p.server) ?? 'Unknown server')} / ${escape(displayName(p.queue, 'Print queue'))}
     <p><span class="badge">${p.enabled ? 'Exposed' : 'Unexposed'}</span> <span class="badge${p.ready ? ' ready' : ''}">${p.ready ? 'Ready' : 'Unavailable'}</span></p>
-    <label>Printer URI <input readonly value="${escape(p.uri)}"></label>
+    <details><summary>Printer addresses for setup</summary><label>Printer URI <input readonly value="${escape(p.uri)}"></label>
     ${state.sharing.origin && p.enabled ? `<label>LAN printer URI <input readonly value="${escape(state.sharing.origin)}/printers/${encodeURIComponent(p.id)}"></label>` : ''}
+    </details>
     ${form(
       'printer',
       idField(p.id) +
-        `<label>Display name <input name="name" required value="${escape(p.name)}"></label>
+        `<label>Display name <input name="name" required value="${escape(displayName(p.name, 'Printer'))}"></label>
     <label><input type="checkbox" name="enabled" value="yes"${p.enabled ? ' checked' : ''}> Expose printer</label>`,
       'Save printer',
     )}</li>`,
@@ -119,8 +146,7 @@ function dashboard(state: AdminSnapshot, session: Session) {
     .join('');
   const jobs = state.jobs
     .map(
-      (j) => `<li>Job ${escape(j.id)} · ${escape(j.printer)} · ${escape(j.status)}
-    ${j.uuid ? `<code>${escape(j.uuid)}</code>` : ''}
+      (j) => `<li>Job ${escape(j.id)} · ${escape(displayName(j.printer, 'Printer'))} · ${escape(j.status)}
     ${j.created ? escape(new Date(j.created * 1000).toUTCString()) : ''}
     ${diagnostic('Reason', j.reason)}
     ${TERMINAL_JOB_STATUSES.includes(j.status) ? '' : form('cancel', idField(j.id), 'Cancel job')}</li>`,
@@ -134,10 +160,8 @@ function dashboard(state: AdminSnapshot, session: Session) {
       'Add server',
     )}</section>
     <section id="jobs"><h2>Jobs</h2>${jobs ? `<ul>${jobs}</ul>` : 'No jobs.'}</section>
-    <section id="settings"><h2>Settings</h2><label>Gateway npub <input readonly value="${escape(state.npub)}"></label>
-    <p>Storage location: <code>${escape(state.dataDir)}</code></p>
-    <h3>Printer sharing</h3>
-    <p>${state.sharing.address ? `Local computer and LAN (${escape(state.sharing.address)})` : 'This computer only'}</p>
+    <section id="settings"><h2>Settings</h2>
+    <details class="setting"><summary>Printer sharing <span class="badge">${state.sharing.address ? `Local computer and LAN (${escape(state.sharing.address)})` : 'This computer only'}</span></summary>
     ${diagnostic('Sharing', state.sharing.error)}
     ${
       state.sharing.address
@@ -152,10 +176,25 @@ function dashboard(state: AdminSnapshot, session: Session) {
             )
           : '<p>No private IPv4 LAN interface is available.</p>'
     }
-    <p>Drain active jobs before replacing the identity. Authorize the replacement on each print server.</p>
+    </details>
+    <details class="setting"><summary>Gateway identity</summary>
+    <label>Public address (npub) <input readonly value="${escape(state.npub)}"></label>
+    <p>Give this address to the print server owner to authorize the gateway.</p>
+    <details><summary>Change identity</summary>
+    <p>Finish active jobs first. The new identity needs access to each print server.</p>
     ${form('identity', '<label>New nsec, nbunksec or bunker URI <input type="password" name="secret" autocomplete="off" required></label>', 'Replace identity')}
     ${form('identity/generate', '<label><input type="checkbox" name="confirm" value="yes" required> Replace the current identity with a new local key</label>', 'Generate new nsec')}
     ${form('identity/pair', '', 'Pair with a remote signer')}
+    </details></details>
+    <details class="setting"><summary>Storage and diagnostics</summary>
+    <p>Storage location: <code>${escape(state.dataDir)}</code></p>
+    ${
+      identifiers
+        ? `<label>Diagnostic IDs · Select and copy for support.
+    <textarea readonly rows="5" spellcheck="false">${escape(identifiers)}</textarea></label>`
+        : ''
+    }
+    </details>
     ${form('logout', '', 'Sign out')}</section>`);
 }
 
@@ -228,6 +267,10 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
           await core.addServer(address, name);
           break;
         }
+        case '/rename':
+          if (!id || !name) return notice(current, 'Enter a server name.', 400);
+          await core.renameServer(id, name);
+          break;
         case '/refresh':
           if (!id) return notice(current, 'Missing server', 400);
           await core.refresh(id);
@@ -257,7 +300,7 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
           const server = (await core.snapshot()).servers.find((s) => s.pubkey === id);
           if (!server) return notice(current, 'Server not found.', 404);
           return response(
-            page(`<section><h2>Remove ${escape(server.name)}?</h2>
+            page(`<section><h2>Remove ${escape(displayName(server.name, 'Print server'))}?</h2>
             <p>Its printers will no longer be available through this gateway. Completed job history is kept.</p>
             ${sessionForm(current, 'remove', `<input type="hidden" name="id" value="${escape(server.pubkey)}">`, 'Remove server')}
             ${sessionForm(current, 'dashboard', '', 'Keep server')}</section>`),

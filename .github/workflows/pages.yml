@@ -1,13 +1,16 @@
 name: GitHub Pages
 
 # Publishes the website (website/: the landing page, the web app and the VR
-# station at /vr) as this repository's Pages site, at /<repo>/. It builds with
-# WEB_BASE=/<repo>/, and its dist/404.html (written by the build) is the
+# station at /vr) as this repository's Pages site, served at the custom domain
+# https://print-portal.ink/ (set in the repository's Pages settings; the CNAME
+# file in website/public records it). It builds with WEB_BASE=/, and its
+# dist/404.html (written by the build) is the
 # single-page-app fallback, so deep links such as /app/jobs or /vr load the app
 # and its router. Old links keep working inside the app: /?server=<nprofile>
 # (the VR portal that used to live at the root) opens /vr, and /web/* (where
 # the website used to live) opens the same path at the root. Pages serves
-# HTTPS, which WebXR and the camera scanner need.
+# HTTPS, which WebXR and the camera scanner need. GitHub redirects the old
+# https://hzrd149.github.io/napplet-print-portal/… addresses to the domain.
 on:
   push:
     branches: [master]
@@ -31,7 +34,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      WEB_BASE: /${{ github.event.repository.name }}/
+      WEB_BASE: /
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

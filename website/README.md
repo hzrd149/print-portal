@@ -13,7 +13,7 @@ bun run --cwd website lint   # oxlint
 VR_HTTPS=1 bun run website:dev -- --host   # HTTPS on the LAN, for a VR headset
 ```
 
-`WEB_BASE` sets the public path for hosting under a subfolder, for example `WEB_BASE=/napplet-print-portal/ bun run website:build`. `VITE_PORT` changes the dev port. Route pages and the app layout are code-split in `src/routes.tsx`, and `vite.config.ts` splits the first load into vendor chunks, so the landing page does not download the app.
+`WEB_BASE` sets the public path for hosting under a subfolder, for example `WEB_BASE=/print/ bun run website:build`; the default is `/`, which is how https://print-portal.ink/ is served. `VITE_PORT` changes the dev port. Route pages and the app layout are code-split in `src/routes.tsx`, and `vite.config.ts` splits the first load into vendor chunks, so the landing page does not download the app.
 
 ## The VR station
 
@@ -23,7 +23,7 @@ It is the same app, not a separate client: the accounts, saved servers, connecti
 
 Before entering, a 2D gate signs in (the app's sign-in panel, plus scanning a bunker:// QR code with the headset's cameras where the browser offers one), picks or adds a server, and offers **ENTER VR** (WebXR `immersive-vr`) or **ENTER 3D** (mouse and touch). When a print server asks to sign in again, or a large file needs the file host's approval, the station says "Approve the request on your signer".
 
-WebXR and the camera need a secure context, so a headset needs HTTPS (or `localhost` through `adb reverse`). `VR_HTTPS=1` makes the dev server use a self-signed certificate (`@vitejs/plugin-basic-ssl`) and `-- --host` exposes it on the LAN; accept the certificate once in the headset browser. `/vr?server=nprofile1…` adds and selects a server, and links to the old standalone VR portal (`https://hzrd149.github.io/napplet-print-portal/?server=…`) redirect there.
+WebXR and the camera need a secure context, so a headset needs HTTPS (or `localhost` through `adb reverse`). `VR_HTTPS=1` makes the dev server use a self-signed certificate (`@vitejs/plugin-basic-ssl`) and `-- --host` exposes it on the LAN; accept the certificate once in the headset browser. `/vr?server=nprofile1…` adds and selects a server, and links to the old standalone VR portal (`https://hzrd149.github.io/napplet-print-portal/?server=…`, which GitHub now redirects to `https://print-portal.ink/?server=…`) open there.
 
 | Device                      | Point                      | Click / press | Grab and carry                    | Other                                                                       |
 | --------------------------- | -------------------------- | ------------- | --------------------------------- | --------------------------------------------------------------------------- |
@@ -38,8 +38,14 @@ Clicking a shard loads it into the printer, or takes it back out. Clicking a job
 
 Every build also writes `404.html` next to `index.html` (the `spaFallback` plugin in `vite.config.ts`, so `--outDir` and other `vite build` flags apply), a copy of `index.html` that static hosts serve for unknown paths, so deep links such as `/app/jobs` reach the router. Under a subpath it first sends visitors of paths outside `WEB_BASE` to the site's start page.
 
-- **GitHub Pages.** `.github/workflows/pages.yml` publishes this website as the repository's Pages site, https://hzrd149.github.io/napplet-print-portal/ (the VR station at `…/vr`), on every push to `master` that touches it, built with `WEB_BASE=/<repo>/`; its `404.html` is the SPA fallback. The job runs the client and website tests, the website lint and the type-checks first. Old links keep working: the standalone VR portal used to sit at the root and took `?server=`, which now opens `/vr`, and the website used to live under `/web/`, whose paths now open at the root.
+- **GitHub Pages.** `.github/workflows/pages.yml` publishes this website as the repository's Pages site at the custom domain https://print-portal.ink/ (the VR station at https://print-portal.ink/vr), on every push to `master` that touches it, built with `WEB_BASE=/`; its `404.html` is the SPA fallback. The domain is set in the repository's Pages settings (with a GitHub Actions deploy the `CNAME` file in `public/` is only a record of it) and needs DNS pointing at GitHub Pages. GitHub redirects the old `https://hzrd149.github.io/napplet-print-portal/…` addresses to the domain. The job runs the client and website tests, the website lint and the type-checks first. Old links keep working: the standalone VR portal used to sit at the root and took `?server=`, which now opens `/vr`, and the website used to live under `/web/`, whose paths now open at the root.
 - **nsite.** `bun run website:deploy` builds with the root base and publishes `dist/` as the named nsite `print-portal` (`.nsite/config.json`, with `fallback: /index.html` for client-side routes); `bun run --cwd website deploy:dry` previews it. Signing needs a key: link your nsyte bunker once with `nsyte bunker use` in `website/` (it writes `bunkerPubkey` to the config), or pass `--sec`. The deploy passes `--skip-secrets-scan`, because the scan flags the bundle's `bunker://` help text and crypto constants.
+
+## Build your own client
+
+The landing page's `#build` section and the "Build your own client" dialog (also on each server card in `/app/servers` and in the admin Share dialog) hand an AI app builder a prompt: **Open in Replit** (Replit Agent prefilled with the whole guide), **Copy prompt & open Shakespeare** (Shakespeare has no prefill link), **Copy prompt**, **Copy full context**, and a link to the hosted guide. A switch leaves the server address out, and the dialog says that the prompt goes to a third-party AI service.
+
+The guide's one source is `src/build/context.md`. Every build (and the dev server) publishes it as `build/context.md` and `llms.txt` with a generic line instead of a server address; the app imports the same file with `?raw` and fills the address in. Prompts always link `https://print-portal.ink/build/context.md`, since the builders fetch it from outside. Keep the guide in step with `specs/cvm-print-portal.md`: `tests/guidance.test.mjs` fails when its tool names, constants, package ranges or error strings drift.
 
 ## Layout
 

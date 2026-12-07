@@ -3,6 +3,7 @@ import { ArrowRightIcon, ServerIcon } from 'lucide-react';
 import { Navigate, useLocation } from 'react-router';
 import { LinkButton } from '@/components/app/LinkButton';
 import { LogoMark } from '@/components/brand/Logo';
+import { BuildSection } from '@/components/landing/BuildSection';
 import { ClientsSection } from '@/components/landing/ClientsSection';
 import { FaqSection } from '@/components/landing/FaqSection';
 import { FeatureGrid } from '@/components/landing/FeatureGrid';
@@ -44,6 +45,7 @@ export function LandingPage() {
       <FeatureGrid />
       <SelfHostSection />
       <ClientsSection />
+      <BuildSection />
       <FaqSection />
       <section aria-labelledby="start-title" className="px-4 py-16 md:py-24">
         <div className="paper relative mx-auto flex max-w-4xl flex-col items-center overflow-hidden px-6 py-12 text-center md:py-16">

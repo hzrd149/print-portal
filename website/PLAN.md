@@ -102,7 +102,18 @@ Status: done (2026-12-07). The standalone `vr-portal/` moved into the website as
 - Tests: the bridge against the real tray (load, print, failure, shred to cancel or archive, settings, cues, signer prompts), the gate signed out and signed in with a fake connector (the station stubbed: jsdom has no WebGL), old-link redirects, and the bunker scan parser. The scene itself was checked in headless Chromium (SwiftShader WebGL) with the dev hook `window.portal.enter3D()`.
 - Not carried over: the old portal remembered a printer per server (the tray keeps one printer choice for the session), staged at most 12 documents (the tray holds 30; the shelf shows 12 at a time plus the loaded one), and per-document settings cannot be edited in VR (the VR panel edits the batch settings).
 
-### 9. Invite links
+### 9. Build your own client
+
+Status: done (2026-12-07). A landing section (`#build`, in the nav) and a reusable `BuildClientDialog`, opened from the landing page (generic, or with a pasted server), each server card and the admin Share dialog.
+
+- Content: one maintained guide, `src/build/context.md` (about 14 KB, checked against the spec and the server code), plus a short linked prompt and a condensed inline prompt in `src/build/prompts.ts`. A Vite plugin publishes the generic guide as `build/context.md` and `llms.txt`; the service worker leaves `.md` and `.txt` navigations to the network.
+- Builders: Replit through its documented prefill (`?stack=Build&prompt=<lz-string>&referrer=`, up to 50,000 characters, so the whole guide goes in); Shakespeare has no prefill, so the dialog copies the prompt, toasts and opens `shakespeare.diy`; any other assistant gets Copy prompt and Copy full context.
+- Sign-in advice: reuse the project's own Nostr login (Shakespeare's MKStack has one), else sigport (`@sigport/elements` 0.1, experimental), else a plain applesauce or NIP-07 signer.
+- Privacy: the dialog says the prompt goes to a third-party AI service, and a switch leaves the server address out.
+- Drift guard in `tests/guidance.test.mjs`; unit tests for the prompts, the Replit link and the dialog buttons.
+- Not verified end to end: building and printing from an app either builder generated. Later: a Shakespeare starter repo opened through `shakespeare.diy/clone?url=`.
+
+### 10. Invite links
 
 Status: done (2026-12-07).
 

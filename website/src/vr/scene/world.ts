@@ -159,7 +159,20 @@ export function createWorld(container: HTMLElement) {
       window.removeEventListener('resize', resize);
       void renderer.xr.getSession()?.end();
       composer.dispose();
+      // Free every geometry, material and texture, then the WebGL context itself:
+      // each visit to /vr and each account switch builds a new world.
+      scene.traverse((object) => {
+        const mesh = object as { geometry?: { dispose(): void }; material?: unknown };
+        mesh.geometry?.dispose();
+        for (const material of [mesh.material].flat() as ({ dispose(): void; [key: string]: unknown } | undefined)[]) {
+          if (!material) continue;
+          for (const value of Object.values(material))
+            if (value && typeof value === 'object' && 'isTexture' in value) (value as unknown as { dispose(): void }).dispose();
+          material.dispose();
+        }
+      });
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };

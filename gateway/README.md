@@ -40,7 +40,7 @@ The gateway uses `openssl` on first enable to generate a certificate for the sel
 
 ## Remove a server
 
-Under Servers, choose **Remove server…** and confirm. Removal withdraws that server’s queues from the gateway. Finish or cancel its active jobs first. Other servers and terminal job history are preserved.
+Under Servers, open **Options** on the server’s row, choose **Remove server…**, and confirm. The same dialog lets you rename the server or refresh its queues. Removal withdraws that server’s queues from the gateway. Finish or cancel its active jobs first. Other servers and terminal job history are preserved.
 
 ## Data and identity
 

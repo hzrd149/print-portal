@@ -1,43 +1,64 @@
-# napplet-print-portal
+# Print Portal
 
-A Svelte 5 print napplet (`napplet/src/`) and a Bun/SQLite print service (`server/`). All remote operations use encrypted ContextVM tools. The service connects outbound to relays and uses a local CUPS Unix socket. It does not serve HTTP or announce itself publicly.
+Print Portal is a private, invite-only print service over Nostr. A small server sits next to a printer, talks to its local CUPS scheduler, and accepts print jobs from allowlisted Nostr accounts over encrypted [ContextVM](https://contextvm.org) (CVM). It opens no inbound ports and serves no HTTP: it connects out to Nostr relays, and clients reach it through its `nprofile` address.
 
-To submit PDFs from a Linux workstation through a local IPP printer URI, see the [gateway operator guide](gateway/README.md). The gateway runs on the workstation; the remote print service needs no extra listener.
+## Parts
+
+| Part       | What it is                                                                                                                | Docs                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `server/`  | The print server: Bun, SQLite and the local CUPS socket. Ships as a Docker image with its own CUPS.                       | This README                                              |
+| `website/` | The landing page and full web app at https://print-portal.ink/, with a WebXR print station at `/vr`.                      | [`website/README.md`](website/README.md)                 |
+| `napplet/` | A sandboxed NIP-5D napplet for Nostr shells such as Kehto Paja, covering printing and administration.                     | [Use the napplet](#the-napplet-in-kehto-paja)            |
+| `gateway/` | A Linux workstation service that exposes remote Print Portal queues as local IPP printers, so any app can print.          | [`gateway/README.md`](gateway/README.md)                 |
+| `client/`  | `@print-portal/client`, the shared TypeScript client (CVM, Nostr sign-in, Blossom upload) behind the website and gateway. | [`AGENTS.md`](AGENTS.md#architecture)                    |
+| `specs/`   | The public CVM protocol: every tool, its arguments, results, errors and access level.                                     | [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) |
+
+## How it works
+
+1. The operator runs the server with an **owner** npub and a list of CUPS queues. The server prints its address, an `nprofile` with its public key and relays.
+2. The owner adds accounts (npubs) to the allowlist and grants them queues. Nobody else can sign in.
+3. A client opens a CVM session under a session key that is not the user's key (the web app and gateway generate a throwaway one), gets a challenge, and has the user sign a short-lived kind-21316 login proof. The server binds the session to the user for one hour. Sessions live in memory, so a server restart signs everyone out.
+4. The client uploads the document in 12 KiB chunks over CVM (up to 2 MiB). Larger documents are encrypted on the client (AES-256-GCM, a fresh key per file) and uploaded to a file host such as a Blossom server; the server downloads the ciphertext over HTTPS, checks its hash and decrypts it.
+5. The server identifies the format from the bytes, checks the queue supports it and the requested settings, enforces the daily quota, records the job and hands it to CUPS over IPP.
+
+### Privacy
+
+What each party can see:
+
+- **Relays** carry encrypted CVM messages. They can see that a session key talks to the server's key, when, and how much.
+- **The napplet's login proof** is published through the shell to the server's relays (the shell signs by publishing). Kind 21316 is in the ephemeral range, so relays should not store it, but anyone subscribed at the time can see that your npub signed in to that server. The website and the gateway send the proof only inside the encrypted CVM channel.
+- **The file host** (for documents over 2 MiB) stores only ciphertext and cannot read it. The web app's Blossom uploads are authorized with an event signed by your key, so the host learns your npub, the blob's size and its hash; the napplet's uploads go through the shell's NAP-UPLOAD, under whatever account the shell uses. The decryption key travels only inside the encrypted CVM channel. The server cannot delete the blob afterwards.
+- **The print server and its operator** see your npub, the document, the printer, the settings and the job history. Filenames never reach the server: the CUPS job title is the job's UUID. Staged chunks and blob keys are deleted when the job is handed to CUPS or the upload expires (15 minutes); job metadata and the audit log are kept.
+- **CUPS** keeps whatever its own configuration keeps (job history, possibly document files). With host CUPS that is the host's configuration.
+
+The server publishes no announcement, profile or relay list. Knowing its address does not grant access.
 
 ## Run a server
 
-On Linux install Bun 1.4.5 and a local CUPS scheduler. Configure a working CUPS queue first (`lpstat -p`). Run the service as an unprivileged account allowed to submit, inspect and cancel its own CUPS jobs. Set local CUPS sharing and document retention to match your privacy policy. This project does not change the system CUPS configuration.
-
-```sh
-bun install --frozen-lockfile
-bun run server:cli printers
-bun run server:cli serve npub1... --printers office
-```
-
-Replace the placeholders with your own Nostr public key and configured queue name(s). `bun run server:cli --help` lists the commands; `pubkey` prints the server address. For watch mode, use `PRINTERS=office bun run server:dev npub1...`. The positional key takes precedence over `OWNER` and the legacy `FIRST_ADMIN`. The owner is read on every start and never stored, so every start needs it. To hand the server to someone else, restart it with their key: their account is created, or enabled and made an admin, and the previous owner keeps their account as it was, without owner rights. `PRINTERS` is a comma-separated allowlist. `RELAYS` optionally selects the comma-separated relay URLs the server talks CVM over (the older name `RELAY` still works); `DATA_DIR` sets the private database/key directory (default `server/.data/`). `PRINT_NSEC` optionally supplies the server key (an nsec or hex secret) directly, and `PRINT_NSEC_FILE` from a protected file; set at most one. Either replaces the generated `server.key`; `CUPS_SOCKET` defaults to `/run/cups/cups.sock`. `MAX_BLOB_MIB` (or `--max-blob-mib`) sets the largest document the server downloads as an encrypted blob, default 50; `0` turns downloads off and limits files to 2 MiB. `MAX_PENDING_UPLOADS` (or `--max-pending`) sets how many unfinished uploads each user may hold at once, from 1 to 50, default 3; raise it for clients that send a batch of files at once. Downloads use HTTPS only and never reach loopback or private addresses. The server logs its activity to the terminal: logins, every request and each refusal, each job's handoff to CUPS with the reason for a rejection or unconfirmed handoff, status changes with CUPS's reasons, and CUPS lookups that failed. The ContextVM SDK adds its own JSON lines. Run one process per data directory. Back up the database and key securely when stopped. Do not expose CUPS to the internet.
+You need a printer CUPS can reach and the npub of the person who will own the server.
 
 ### Run with Docker
 
-The image bundles its own CUPS scheduler, reachable only through a Unix socket inside the container, and creates one driverless (IPP Everywhere) queue for each network printer you name. GitHub Actions builds it for `linux/amd64` and `linux/arm64` and publishes it to GHCR. On the machine that will run it:
+The image bundles a CUPS scheduler reachable only through a Unix socket inside the container, and creates one driverless (IPP Everywhere) queue for each printer you name. Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/hzrd149/napplet-print-portal`.
 
 ```sh
-curl -O https://raw.githubusercontent.com/hzrd149/napplet-print-portal/master/compose.yaml   # or use this checkout
+curl -O https://raw.githubusercontent.com/hzrd149/napplet-print-portal/master/compose.yaml
 OWNER=npub1... CUPS_PRINTERS=office=ipp://192.168.1.50/ipp/print docker compose up -d
-docker compose logs print-portal | grep 'Print server:'   # the nprofile to share
-docker compose run --rm print-portal link                 # a Kehto Paja link that opens the napplet on it
+docker compose run --rm print-portal pubkey   # the server's nprofile, to share with users
+docker compose run --rm print-portal link     # a Kehto Paja link that opens the napplet on it
 ```
 
-`CUPS_PRINTERS` is a comma-separated list of `name=uri` pairs. Each URI is the printer's IPP address (`ipp://` or `ipps://`, usually ending in `/ipp/print`); the printer must be on when the container starts, because CUPS asks it for its formats and options. If a printer does not answer after five tries the container starts without that queue and logs why; restart it once the printer is on. `PRINTERS` defaults to the queue names. Docker's bridge network reaches printers by IP address or DNS name; `.local` (mDNS) names need `network_mode: host`. `OWNER` is read on every start. The `data` volume holds the database and `server.key`, the server's identity: keep it and back it up, or users must be sent a new address. To give the container a fixed identity instead, set `PRINT_NSEC` to the server's nsec (or hex secret); the container then never writes `server.key`. Anyone who can read the container's environment (`docker inspect`) can read that key, so keep the `.env` file private. `RELAYS`, `MAX_BLOB_MIB` and `MAX_PENDING_UPLOADS` work as above. `docker compose run --rm print-portal <command>` runs any CLI command (`pubkey`, `printers`, `link`). The container publishes no ports; it needs outbound access to the relays, the printers and, for large documents, HTTPS file hosts. Set `PRINT_PORTAL_IMAGE` to use another image, or run `docker compose up -d --build` to build this checkout.
+You can put these variables in a `.env` file next to `compose.yaml` instead. Notes:
+
+- `CUPS_PRINTERS` is a comma-separated list of `name=uri` pairs. The URI is the printer's `ipp://` or `ipps://` address, usually ending in `/ipp/print`. The printer must be on when the container starts, because CUPS asks it for its formats and options; after five failed tries the container starts without that queue and logs why. `PRINTERS` defaults to the queue names.
+- The bridge network reaches printers by IP address or DNS name. For `.local` (mDNS) names, uncomment `network_mode: host` in `compose.yaml`.
+- The `data` volume holds `portal.sqlite` and `server.key`, the server's identity. Keep and back it up, or users need a new address. To pin the identity instead, set `PRINT_NSEC`; anyone who can run `docker inspect` can read it, so keep `.env` private.
+- The container publishes no ports. It needs outbound access to the relays, the printers and, for large documents, HTTPS file hosts.
+- `docker compose run --rm print-portal <command>` runs any [CLI command](#cli). Set `PRINT_PORTAL_IMAGE` to use another image, or run `docker compose up -d --build` to build this checkout.
 
 #### Use the host's CUPS instead
 
-If the machine already runs CUPS with working queues (`lpstat -p`), the container can print through it instead of running its own. Mount the host's CUPS socket directory and name the queues to offer; leave `CUPS_PRINTERS` unset, so no CUPS starts in the container.
-
-```sh
-lpstat -p                                        # the host's queue names
-```
-
-In `compose.yaml`, uncomment the `/run/cups` volume:
+If the host already runs CUPS with working queues (`lpstat -p`), leave `CUPS_PRINTERS` unset and mount the host's socket directory by uncommenting this line in `compose.yaml`:
 
 ```yaml
 volumes:
@@ -45,81 +66,129 @@ volumes:
   - /run/cups:/run/cups:ro
 ```
 
-Then start it with your queue names:
-
 ```sh
 OWNER=npub1... PRINTERS=office docker compose up -d
-docker compose run --rm print-portal printers    # should list the host's queues
+docker compose run --rm print-portal printers   # should list the host's queues
 ```
 
-Mount the directory, not `cups.sock` itself: CUPS recreates the socket when it restarts, and a mounted file would keep pointing at the old one. Read-only is enough. The socket is usually world-writable (`srw-rw-rw-`), so the container's `bun` user (uid 1000) can use it; if your distribution restricts it, check `ls -l /run/cups/cups.sock`. The server submits as the user `bun` and cancels only the jobs it submitted, which the default CUPS policy allows. If the socket lives elsewhere, mount that directory and set `CUPS_SOCKET` to the socket's path inside the container. The container's startup log says "CUPS is not reachable" when the mount is missing, and names any `PRINTERS` queue the host does not have. With host CUPS, its configuration (drivers, filters, sharing, job retention) is yours to manage. Jobs are converted by the host's filters, not the image's: make sure the host has CUPS's `pstops` filter (Debian and Ubuntu: `cups-core-drivers`, installed with the `cups` package), or PostScript jobs, and PDF jobs to PostScript queues, stop with filter errors.
+Mount the directory, not `cups.sock`: CUPS recreates the socket when it restarts. Read-only is enough. The container's `bun` user (uid 1000) needs access to the socket, which is usually world-writable; check `ls -l /run/cups/cups.sock`. The server cancels only jobs it submitted, which the default CUPS policy allows. If the socket lives elsewhere, mount its directory and set `CUPS_SOCKET` (add it to `compose.yaml`'s `environment`). The startup log says "CUPS is not reachable" when the mount is missing and names any `PRINTERS` queue the host lacks. Jobs then go through the host's filters: PostScript queues need CUPS's `pstops` filter (Debian and Ubuntu: `cups-core-drivers`).
 
-### CVM signing key and relays
+### Run from source
 
-Pass the same options to `serve` and `pubkey` to run the service and print its invitation address:
+On Linux, install Bun 1.4.5 and set up a working CUPS queue (`lpstat -p`). Run the server as an unprivileged account that may submit and cancel its own CUPS jobs. This project does not change the system CUPS configuration; set its sharing and job retention to match your privacy needs, and do not expose CUPS to the internet.
 
 ```sh
-bun run server:cli serve npub1... --printers office --key-file /run/secrets/print.nsec --relays wss://relay.example.org
-bun run server:cli pubkey --key-file /run/secrets/print.nsec --relays wss://relay.example.org
+bun install --frozen-lockfile
+bun run server:cli printers                          # list local CUPS queues
+bun run server:cli serve npub1... --printers office  # or OWNER=npub1... PRINTERS=office bun run server:cli serve
+bun run server:cli pubkey                            # print the server nprofile
 ```
 
-`--key-file` reads an nsec or hex secret without modifying the file. `--cvm-key` accepts the secret directly, but puts it in the command line. Either overrides `PRINT_NSEC` and `PRINT_NSEC_FILE`; `--relays` takes a comma-separated list and overrides `RELAYS`. These options apply to that invocation. The signing key identifies the service; the positional owner key identifies the person who manages access.
+The server logs one line per event: logins, requests, refusals, CUPS handoffs and status changes. Run one process per data directory. Back up the database and key while the server is stopped.
 
-Share the printed nprofile directly with invited users. The server subscribes for encrypted requests without publishing a service announcement, profile, or relay list. Knowing the address alone does not grant print access.
+The owner is read on every start and never stored. To hand the server over, restart it with the new owner's key: their account is created or enabled as an admin, and the previous owner keeps their account without owner rights.
 
-## Use the napplet
+### Configuration
 
-Run `bun run napplet:dev` for a Paja preview or load the built `napplet/dist/index.html` in a compatible shell. Paste the **server nprofile** printed on startup. Sign in with your shell's Nostr user. The shell needs `identity`, `outbox` and `cvm`; `fs`, `theme`, `storage`, `common` and `intent` are optional. With `fs`, Browse opens the shell's file picker; without it, the napplet falls back to a plain browser file input. With `storage`, the napplet remembers the last five servers each account signed in to, and the printer last used on each, so you can reconnect from the list. With `common`, it shows profile names instead of abbreviated keys for job owners, accounts and the signed-in user. Login publishes a short-lived signed challenge to the server's relays and sends it over CVM; the proof contains no document information. Each session lasts one hour. There is no reusable print password.
+| Variable              | Flag (`serve`)         | Default                                                 | Meaning                                                                                                                                          |
+| --------------------- | ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OWNER`               | `[owner]` (positional) | required                                                | The owner's npub, nprofile or hex key. The positional argument wins over `OWNER`, which wins over the legacy `FIRST_ADMIN`.                      |
+| `PRINTERS`            | `--printers`           | required (Docker: the `CUPS_PRINTERS` names)            | Comma-separated allowlist of CUPS queues to offer.                                                                                               |
+| `RELAYS`              | `--relays`             | `wss://relay.contextvm.org,wss://bucket.coracle.social` | Comma-separated `ws://` or `wss://` relays the server listens on. `RELAY` is the legacy name.                                                    |
+| `DATA_DIR`            |                        | `server/.data/` (Docker: `/data`)                       | Holds `portal.sqlite` and the generated `server.key`.                                                                                            |
+| `PRINT_NSEC`          | `--cvm-key`            | generated `server.key`                                  | The server's secret key, nsec or hex. The flag puts it on the command line; prefer a file.                                                       |
+| `PRINT_NSEC_FILE`     | `--key-file`           | generated `server.key`                                  | A file holding the server's secret key, read and never modified. Set at most one of `PRINT_NSEC` and `PRINT_NSEC_FILE`; the flags override both. |
+| `CUPS_SOCKET`         |                        | `/run/cups/cups.sock`                                   | The CUPS Unix socket.                                                                                                                            |
+| `MAX_BLOB_MIB`        | `--max-blob-mib`       | `50`                                                    | Largest document, in MiB (0 to 1024), the server downloads as an encrypted blob. `0` turns downloads off and limits documents to 2 MiB.          |
+| `MAX_PENDING_UPLOADS` | `--max-pending`        | `3`                                                     | Unfinished uploads each user may hold at once, 1 to 50. Raise it for clients that send batches.                                                  |
+| `CUPS_PRINTERS`       |                        | unset                                                   | Docker only: `name=ipp://…` pairs; starts the bundled CUPS with one queue each.                                                                  |
+| `PRINT_PORTAL_IMAGE`  |                        | `ghcr.io/hzrd149/napplet-print-portal:latest`           | `compose.yaml` only: the image to run.                                                                                                           |
 
-As owner, open Accounts, add a user's npub, select their queues, and set their maximum jobs per UTC day. Edit your own account to grant yourself printing. Users choose a file (up to 2 MiB, or larger when the server and shell allow it; see below), check the preview, choose a queue and press Print. PDFs are previewed page by page with pdf.js, running inside the napplet; JPEG, PNG and GIF images are shown directly. TIFF, PostScript and plain text files print without a preview. The server identifies each file from its bytes and offers a format on a queue only when CUPS lists it in that queue's `document-format-supported`; PDF is always offered. The Print tab warns, and keeps Print disabled, when the chosen queue cannot take the file or the file is larger than the server or shell allows. Under the preview, choose copies, paper, sides, color and scaling; More settings adds orientation, pages per sheet, page ranges and borderless. Only values the queue reports are offered, and the server checks them again. Transfers use 12 KiB chunks, digest verification and 15-minute upload expiry. Files over 2 MiB are encrypted in the napplet (AES-256-GCM, a fresh key per file) and uploaded through the shell's NAP-UPLOAD to its file host, such as a Blossom server; the server downloads the ciphertext over HTTPS, checks its hash, decrypts it and prints it. The file host only ever sees ciphertext; the key travels inside the encrypted ContextVM channel. This needs a shell that offers NAP-UPLOAD and a server with downloads on. Retry a lost submit response with **Retry same job**. Check My jobs before starting a new upload after reloading. Accepted means handed to CUPS; use **Check status** for a fresh CUPS reading. Unknown means the handoff cannot be confirmed: check the printer before reprinting. Uncertain handoffs and cancellations count toward the daily quota; confirmed CUPS rejections do not.
+Downloads use HTTPS only and never reach loopback or private addresses.
+
+### CLI
+
+`bun run server:cli <command>` from source, or `docker compose run --rm print-portal <command>` in Docker. `--help` works on every command.
+
+| Command    | Does                                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `serve`    | Starts the server. Takes `[owner]`, `--printers`, `--max-blob-mib`, `--max-pending`, `--key-file`, `--cvm-key`, `--relays`. |
+| `printers` | Lists the local CUPS queues.                                                                                                |
+| `pubkey`   | Prints the server's nprofile, creating its key on first use. Takes `--key-file`, `--cvm-key`, `--relays`.                   |
+| `link`     | Prints a Kehto Paja link that opens the napplet on this server. Also takes `--napplet <naddr\|nevent>` and `--paja <url>`.  |
+
+Pass `pubkey` and `link` the same key and relay options as `serve`, or they describe a different address.
+
+## Use it
+
+### The web app
+
+Open https://print-portal.ink/, sign in with Nostr (browser extension, a signer app through a QR code, bunker link or NIP-05 address, or a key), and add the server's nprofile. Share links of the form `https://print-portal.ink/connect#server=nprofile1…` add the server and open the app in one step; admins find them, with the other share formats, under Printers → Share…. The VR station at https://print-portal.ink/vr uses the same accounts, servers and print tray. See [`website/README.md`](website/README.md).
+
+### The napplet in Kehto Paja
+
+The napplet runs inside a NIP-5D shell. It needs the shell's `identity`, `outbox` and `cvm` domains; `fs`, `theme`, `storage`, `common`, `upload` and `intent` are optional. When a required domain is missing, the napplet lists every domain, whether the shell offers it, and the fallback for optional ones. Files over 2 MiB need `upload`. `bun run server:cli link` prints a Kehto Paja link that opens the published napplet already pointed at your server, through the NAP-INTENT `napplet:print/open?server=nprofile1…`. Other napplets can open it the same way.
+
+### The gateway
+
+To print from ordinary desktop apps, run the [gateway](gateway/README.md) on a Linux workstation. It has its own npub: add it as an account and grant it queues like any user.
+
+### Accounts, roles and grants
+
+Access is an npub allowlist. Each account has a set of granted queues and a daily job quota, and can be disabled without being removed.
+
+| Role  | Can                                                                                                                                                                                        |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| User  | Print on granted queues, see and cancel their own jobs, see their own usage.                                                                                                               |
+| Admin | Also see and cancel every job, see queue and usage stats, grant or revoke queues for existing accounts, and read the audit log.                                                            |
+| Owner | Also add, edit, disable and remove accounts, set quotas, and promote or demote admins. Only the owner can change the owner's own grants. The owner cannot be disabled, removed or demoted. |
+
+Admin rights and print rights are separate: the owner cannot print until they grant themselves a queue. Removing an account signs out its sessions and drops its pending uploads; its job history stays.
 
 ### Invite a guest with a link
 
-The owner can invite someone who has no Nostr account: in the web app's Accounts page choose **Create invite** (in the napplet, Accounts → **Invite…**), pick printers, an expiry (up to 90 days), a number of prints (up to 100) or both, and a daily quota. The owner's app generates a fresh Nostr key and registers only its public key with the server; the link it shows, `https://print-portal.ink/invite#key=nsec1…&server=nprofile1…`, carries the secret key. Opening it signs the guest in with that key in their browser, adds the server and opens the app, where they see what the invite still allows. The server is the source of truth for the limits: it refuses an expired invite, signs out its sessions at the expiry, disables it within a minute, and refuses new prints once the cap is used. The owner can end an invite early (disable it) or remove it; the guest's jobs and the audit history stay.
+The owner can invite someone who has no Nostr account: in the web app's Accounts page choose **Create invite** (in the napplet, Accounts → **Invite…**), pick printers, an expiry (up to 90 days), a number of prints (up to 100) or both, and a daily quota. The owner's app generates a fresh Nostr key and registers only its public key with the server; the link it shows, `https://print-portal.ink/invite#key=nsec1…&server=nprofile1…`, carries the secret key. Opening it signs the guest in with that key in their browser, adds the server and opens the app, where they see what the invite still allows. The server is the source of truth for the limits: it refuses an expired invite, signs out its sessions at the expiry, disables it within a minute, and refuses new prints once the cap is used. The owner can end an invite early (disable it) or remove it; the guest's jobs and the audit history stay. Guests are never admins.
 
-The trade-off: **the link is a password**. Anyone who gets it can print as the guest until the invite ends, so send it over a private channel and keep the limits small. The key sits in the URL fragment, which browsers never send to the web host, its logs or other sites, and the page removes it from the address bar at once; the guest's browser then keeps the key in local storage. The owner's app shows the link once and never stores it. Guests are never admins.
+The trade-off: **the link is a password**. Anyone who gets it can print as the guest until the invite ends, so send it over a private channel and keep the limits small. The key sits in the URL fragment, which browsers never send to the web host, its logs or other sites, and the page removes it from the address bar at once; the guest's browser then keeps the key in local storage. The owner's app shows the link once and never stores it.
 
-Admins can inspect and cancel jobs under All jobs. On the Printers tab they see each queue's unfinished and daily jobs, and grant or revoke an existing account's access to that queue; only the owner can change the owner's own grants. Refresh checks CUPS for jobs that have finished. If CUPS is unavailable or has purged a job from its history, its last known status is retained. Only the owner can add or remove accounts, set quotas, or promote and demote admins. The owner cannot be disabled, removed or demoted. Removing a user revokes their sessions and drops pending uploads; job and audit history is retained. The SQLite audit table records committed admin changes; admins can read it through the `admin_audit_list` tool (account changes and removals only the owner), and usage through `jobs_stats` and `admin_stats` (see `specs/cvm-print-portal.md`). Jobs use opaque IDs in CUPS; the original filename stays in the napplet. Staged bytes are removed on handoff or expiry; application metadata is retained locally.
+### Quotas
 
-### Open the napplet on a server with NAP-INTENT
+Each account may submit `daily_jobs` jobs per UTC day (the owner sets it per account). Jobs count, not pages or copies. Jobs whose handoff could not be confirmed (`unknown`) and cancelled jobs count; jobs CUPS rejected do not.
 
-The napplet handles the `print` archetype through the convention `napplet:print/open`, with one parameter, `server` (an nprofile or 64-hex pubkey). When it receives that intent, it fills in the server address and signs in. If it is already signed in to another server, it signs out first. If it is busy, it only reports the request.
+### Audit log
 
-The server travels only as a text query parameter in the convention URI; no part of the intent uses JSON. Another napplet can open it directly:
+Every admin and owner change (account edits, grants and revokes, removals, admin cancellations) writes an audit row with the actor, target and details. Admins read it in the web app or through `admin_audit_list`; only the owner sees account edits and removals.
 
-```ts
-await intent.open('napplet:print/open?server=nprofile1…');
-```
+### Integrate
 
-Admins can also share from the napplet: on the Printers tab, **Share…** opens a dialog with the NAP-INTENT URI and a public Kehto Paja link (`https://kehto.github.io/web/paja/`) for the connected server. Each can be selected or copied. If the host blocks the clipboard, Copy selects the text for a manual copy. The link names the published napplet (`NAPPLET_NADDR` in `napplet/src/intent.ts`).
+Other clients and compatible servers can speak the same protocol. [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) documents every tool, the login proof, the upload flow and large documents.
 
-To print the same Paja link from the server, run:
-
-```bash
-bun run server:cli link
-```
-
-It prints `https://kehto.github.io/web/paja/?intent=napplet%3Aprint%2Fopen%3Fserver%3Dnprofile1…&naddr=naddr1…`. Pass `--napplet <naddr|nevent>` to open a different build. Use `--paja <url>` to point at another Paja runtime, for example a local `http://127.0.0.1:5197/`. The command takes the same `--key-file` and `--relays` options as `pubkey`.
-
-## Use the website and the VR station
-
-`website/` is the landing page and the full web app (printing, jobs, usage, and the admin and owner tools across many saved servers), published at https://hzrd149.github.io/napplet-print-portal/. Run it with `bun run website:dev` (http://localhost:5190); see [`website/README.md`](website/README.md).
-
-Its `/vr` route is a cyberpunk WebXR print station for a Meta Quest, a SteamVR headset, a phone or a desktop. It shares the web app's accounts, saved servers, connections and print tray: stage files in the app, then **Enter VR** to pick a printer and settings, drop a document shard into the printer, press PRINT and throw job cards into the shredder to cancel them. Without a headset it opens with mouse and touch. WebXR needs HTTPS, so for a headset on the LAN run `VR_HTTPS=1 bun run website:dev -- --host`. Old links to the standalone VR portal (`…/napplet-print-portal/?server=nprofile1…`) open `/vr` with the same server.
-
-## Integrate
-
-Other napplets, clients and servers can speak the same protocol: [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) specifies every CVM tool, its arguments, results, errors and access level, plus the login proof and the upload flow.
-
-## Verify
+## Development
 
 ```sh
-bun run verify
-bun run napplet:test:conformance
-bun run server:test:cups  # Linux, CUPS 2.x tools on PATH: creates its own paused null queue and Unix socket
-bun run napplet:deploy --dry-run
+bun install --frozen-lockfile
+bun run server:dev npub1...   # server with --watch (set PRINTERS)
+bun run website:dev           # web app on http://localhost:5190
+bun run napplet:dev           # napplet in Kehto Paja against live relays
+bun run gateway               # IPP gateway
 ```
 
-`bun run napplet:deploy` builds the napplet and runs the pinned napplet CLI. On first use it downloads the release binary from GitHub, verifies its SHA-256 checksum and caches it under `napplet/node_modules/.cache/napplet`. It passes `--format current --no-zapstore` unless you give `--format` or `--zapstore` yourself; `bun run napplet:deploy --zapstore` also publishes the Zapstore listing configured under `zapstore:` in `napplet/.napplet/config.yaml`. That file holds the publishing relays (the publisher's kind 10002 write relays), Blossom servers (kind 10063), title, description and discovery topics. Omit `--dry-run` to sign and publish; signing is interactive.
+| Script                                                                               | Does                                                                                                            |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `bun run verify`                                                                     | Guidance lint, every workspace's tests, type checks, and the napplet and website builds. Run before committing. |
+| `bun run test:guidance`                                                              | Static repository lint (`tests/guidance.test.mjs`).                                                             |
+| `bun run type-check`                                                                 | Type checks every workspace (`svelte-check --fail-on-warnings` for the napplet).                                |
+| `bun run server:test`, `client:test`, `gateway:test`, `napplet:test`, `website:test` | One workspace's tests.                                                                                          |
+| `bun run server:test:cups`                                                           | Runs the CUPS client against a private, throwaway `cupsd` with a paused null queue (Linux, CUPS 2.x tools).     |
+| `bun run napplet:test:conformance`                                                   | Builds the napplet and runs napplet-conformance in real Chromium (`:ui` for a live runtime UI).                 |
+| `bun run napplet:build`, `website:build`                                             | Production builds.                                                                                              |
+| `bun run napplet:deploy`, `website:deploy`                                           | Publish the napplet (pass `--dry-run` first) and the website nsite.                                             |
+| `bun run format`                                                                     | Formats the repository with Prettier.                                                                           |
 
-The server tests use an in-memory MCP transport, independently signed user proofs and a fake CUPS adapter. They never print to a physical queue. The compiled applet uses shell APIs only. Developer skills: `bunx --bun skills add napplet/napplet`.
+The server tests run the real tools over an in-memory transport with a fake CUPS; no test prints on a physical queue. The website is published to https://print-portal.ink/ by `.github/workflows/pages.yml`, and `.github/workflows/docker.yml` runs `bun run verify` and publishes the server image.
+
+[`AGENTS.md`](AGENTS.md) holds the architecture, the napplet rules and the commit rules. Napplet developer skills: `bunx --bun skills add napplet/napplet`.
+
+## License
+
+[MIT](LICENSE)

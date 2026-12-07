@@ -19,5 +19,6 @@ export const SECTIONS = [
   { id: 'features', label: 'Features' },
   { id: 'self-host', label: 'Self-host' },
   { id: 'clients', label: 'Clients' },
+  { id: 'build', label: 'Build your own' },
   { id: 'faq', label: 'FAQ' },
 ] as const;

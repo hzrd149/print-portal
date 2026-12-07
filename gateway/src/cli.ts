@@ -34,7 +34,7 @@ async function main() {
         printers: printers.map((p) => ({ ...p, uri: `${ippOrigin}/printers/${encodeURIComponent(p.id)}` })),
         jobs: jobs.map((j) => ({
           id: j.id,
-          printer: names.get(j.printerId) ?? j.printerId,
+          printer: names.get(j.printerId) ?? 'Removed printer',
           status: j.status,
           reason: j.reason,
           uuid: j.uuid,
@@ -43,6 +43,7 @@ async function main() {
       };
     },
     addServer: (address, name) => core.addServer(address, name),
+    renameServer: (server, name) => core.renameServer(server, name),
     removeServer: (server) => core.removeServer(server),
     setSharing: (address) => sharing.set(address),
     publicCertificate: () => sharing.publicCertificate(),
