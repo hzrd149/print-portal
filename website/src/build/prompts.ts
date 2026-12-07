@@ -47,7 +47,7 @@ ${CONTEXT_URL_PLACEHOLDER}
 
 The app should:
 - let me sign in with Nostr: reuse the project's existing Nostr login if it has one, else sigport (@sigport/elements) or a NIP-07 extension;
-- connect with @contextvm/sdk's NostrClientTransport, EncryptionMode.REQUIRED and a throwaway session key, then log in by signing the kind-21316 proof;
+- use the @print-portal/client library from JSR (npx jsr add @print-portal/client): PrintClient with nostrTransport from @print-portal/client/nostr connects over ContextVM with a throwaway session key and logs in by signing the kind-21316 proof;
 - list my printers, let me pick or drop a file (PDF, images, text), choose the options the printer supports, upload it in 12 KiB chunks and submit the job;
 - show my jobs and their live status, with cancel.
 
@@ -57,7 +57,9 @@ Keep it a single-page browser app, friendly and mobile-first.`;
 const INLINE_PROMPT = `Build a browser app that prints on my Print Portal server, a ContextVM (MCP over Nostr) server with no HTTP API.
 Server address: ${SERVER_PLACEHOLDER}
 
-Use @contextvm/sdk@^0.14.4 and @contextvm/mcp-sdk@^1.30.0 (import Client from @contextvm/mcp-sdk/client/index.js). Connect with NostrClientTransport({ signer: new PrivateKeySigner() /* throwaway session key */, relayHandler: new ApplesauceRelayPool(relays from the nprofile), serverPubkey, encryptionMode: EncryptionMode.REQUIRED }). Results: structuredContent; on isError show content[0].text.
+Easiest: the @print-portal/client package from JSR (npx jsr add @print-portal/client) does all of the below: client = new PrintClient(server, await nostrTransport(server) /* from @print-portal/client/nostr */, userSigner); await client.login(); job = await client.print(await prepare(bytes), { printer }); for await (const j of watchJob(client, job.id)) show(j.status). parseServerAddress is in @print-portal/client/address.
+
+Without it: use @contextvm/sdk@^0.14.4 and @contextvm/mcp-sdk@^1.30.0 (import Client from @contextvm/mcp-sdk/client/index.js). Connect with NostrClientTransport({ signer: new PrivateKeySigner() /* throwaway session key */, relayHandler: new ApplesauceRelayPool(relays from the nprofile), serverPubkey, encryptionMode: EncryptionMode.REQUIRED }). Results: structuredContent; on isError show content[0].text.
 
 Login: auth_challenge {} → {session, challenge, server}; the user's Nostr signer signs kind 21316, content "", tags [["p",server],["session",session],["challenge",challenge],["alt","Print Portal login"]]; then login {proof} on the same connection. On "Sign in again", log in again and retry.
 

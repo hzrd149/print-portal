@@ -26,6 +26,33 @@ Full protocol spec: https://github.com/hzrd149/print-portal/blob/master/specs/cv
 
 ## 3. Packages and connection
 
+**Easiest in TypeScript: the client library.** `@print-portal/client` on JSR (`npx jsr add @print-portal/client`, or `deno add jsr:@print-portal/client`) implements sections 3–6: connection, login with re-login on `Sign in again`, resumable chunked or blob uploads, a submit that never prints twice, job polling and typed tool calls. Use it unless the project cannot.
+
+```ts
+import { PrintClient, PrintError, prepare, watchJob } from '@print-portal/client';
+import { parseServerAddress } from '@print-portal/client/address';
+import { nostrTransport } from '@print-portal/client/nostr';
+import { blossomUploader } from '@print-portal/client/blossom'; // only for files over 2 MiB
+
+const server = parseServerAddress(address);
+// userSigner: { getPublicKey(), signEvent(template) } (section 7). It signs only the login proof.
+const client = new PrintClient(server, await nostrTransport(server, { clientName: 'my-print-client' }), userSigner);
+await client.login();
+const { printers, formats, options, maxBlobBytes } = await client.printers();
+const doc = await prepare(new Uint8Array(await file.arrayBuffer())); // id, digest, sniffed format
+const uploader = blossomUploader({ servers: ['https://blossom.primal.net'], signer: userSigner });
+try {
+  const job = await client.print(doc, { printer: printers[0], options: {}, uploader });
+  for await (const j of watchJob(client, job.id)) showStatus(j.status, j.reason);
+} catch (e) {
+  // e.kind: 'upload-limit' (wait), 'upload-lost' or 'unanswered' (retry with the onState state), 'refused'
+  if (e instanceof PrintError) showError(e.message);
+}
+const { jobs } = await client.call('jobs_list', { offset: 0 }); // any tool, typed by name
+```
+
+The rest of this guide is the raw protocol, for other languages or a hand-written client.
+
 ```bash
 npm install @contextvm/sdk@^0.14.4 @contextvm/mcp-sdk@^1.30.0 nostr-tools@^2.26.1 applesauce-signers@^7.3.0
 ```

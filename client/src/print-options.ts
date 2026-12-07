@@ -1,17 +1,34 @@
-// Per-job print settings. Pure and shared: the server reads each queue's
-// capabilities from CUPS and checks every submitted value against them, and
-// the napplet uses the same shapes and labels to offer only what the queue can
-// do. Nothing free-form ever reaches CUPS.
+/**
+ * Per-job print settings. Pure and shared: the server reads each queue's
+ * capabilities from CUPS and checks every submitted value against them, and
+ * clients use the same shapes and labels to offer only what the queue can do.
+ * Nothing free-form ever reaches CUPS.
+ *
+ * @example
+ * ```ts
+ * import { checkOptions, defaultOptions } from "@print-portal/client/print-options";
+ *
+ * // `caps` comes from `printers_list` (`options[printer]`).
+ * const options = { ...defaultOptions(caps), copies: 2 };
+ * checkOptions(options, caps); // throws when the queue cannot do it
+ * ```
+ *
+ * @module
+ */
 
 /** A setting the queue supports, with its own default when it reports one. */
 export interface Choice<T> {
+  /** The values the queue accepts. */
   supported: T[];
+  /** The queue's default, or null when it reports none. */
   default: T | null;
 }
 
 /** IPP width and height, in hundredths of a millimetre. */
 export interface MediaDimensions {
+  /** Width. */
   x: number;
+  /** Height. */
   y: number;
 }
 
@@ -30,16 +47,21 @@ export interface MediaMargins {
 
 /** Both inclusive intervals belong to one supported paper size collection. */
 export interface MediaSizeRange {
+  /** Width range. */
   x: [number, number];
+  /** Height range. */
   y: [number, number];
 }
 
+/** What one queue can do, as `printers_list` reports it in `options[printer]` (null when CUPS did not say). */
 export interface PrintCapabilities {
   /** Most copies one job may ask for; 1 when the queue cannot make copies. */
   copies: number;
   /** IPP media keywords such as `iso_a4_210x297mm`. */
   media: Choice<string>;
-  mediaSizes?: MediaSizeRange[]; // absent on older servers
+  /** Custom paper size ranges; absent on older servers. */
+  mediaSizes?: MediaSizeRange[];
+  /** `sides`: `one-sided`, `two-sided-long-edge`, `two-sided-short-edge`. */
   sides: Choice<string>;
   /** `print-color-mode`: `color`, `monochrome`, … */
   color: Choice<string>;
@@ -47,7 +69,9 @@ export interface PrintCapabilities {
   orientation: Choice<number>;
   /** `print-scaling`: `auto`, `auto-fit`, `fit`, `fill`, `none`. */
   scaling: Choice<string>;
+  /** `number-up`: pages per sheet. */
   numberUp: Choice<number>;
+  /** The queue accepts `page-ranges`. */
   pageRanges: boolean;
   /** The queue accepts zero margins on every edge. */
   borderless: boolean;
@@ -56,16 +80,25 @@ export interface PrintCapabilities {
 
 /** A job's settings. A missing key leaves that setting to the queue. */
 export interface PrintOptions {
+  /** Copies, 1 to the queue's `copies` and at most `MAX_COPIES`. */
   copies?: number;
+  /** A paper size keyword from the queue's `media`. */
   media?: string;
+  /** A custom paper size within one of the queue's `mediaSizes`. */
   mediaSize?: MediaDimensions;
+  /** One- or two-sided. */
   sides?: string;
+  /** Color mode. */
   color?: string;
+  /** `PORTRAIT` or `LANDSCAPE`. */
   orientation?: number;
+  /** How pages are scaled to the paper. */
   scaling?: string;
+  /** Pages per sheet. */
   numberUp?: number;
   /** Page ranges as typed, such as `1-3, 5`. */
   pages?: string;
+  /** Print without margins (only where the queue supports it). */
   borderless?: boolean;
 }
 
@@ -75,9 +108,12 @@ const MAX_PAGE = 9999;
 /** The most comma-separated ranges a `pages` option may hold. */
 export const MAX_RANGES = 32;
 
+/** `orientation-requested` value for portrait. */
 export const PORTRAIT = 3;
+/** `orientation-requested` value for landscape. */
 export const LANDSCAPE = 4;
 
+/** Capabilities of a queue that reports nothing: no settings beyond one copy. */
 export const NO_CAPABILITIES: PrintCapabilities = {
   copies: 1,
   media: { supported: [], default: null },
@@ -146,12 +182,14 @@ export function mediaLabel(keyword: string): string {
   return `${pretty} (${w} × ${h} ${unit === 'in' ? 'in' : 'mm'})`;
 }
 
+/** Human labels for `sides` keywords. */
 export const SIDES_LABELS: Record<string, string> = {
   'one-sided': 'One-sided',
   'two-sided-long-edge': 'Two-sided, flip on long edge',
   'two-sided-short-edge': 'Two-sided, flip on short edge',
 };
 
+/** Human labels for `print-color-mode` keywords. */
 export const COLOR_LABELS: Record<string, string> = {
   color: 'Color',
   monochrome: 'Black and white',
@@ -160,6 +198,7 @@ export const COLOR_LABELS: Record<string, string> = {
   'bi-level': 'Black and white, no grey',
 };
 
+/** Human labels for `print-scaling` keywords. */
 export const SCALING_LABELS: Record<string, string> = {
   auto: 'Automatic',
   'auto-fit': 'Shrink only if too large',
@@ -168,6 +207,7 @@ export const SCALING_LABELS: Record<string, string> = {
   none: 'Actual size',
 };
 
+/** Human labels for `orientation-requested` values. */
 export const ORIENTATION_LABELS: Record<number, string> = {
   [PORTRAIT]: 'Portrait',
   [LANDSCAPE]: 'Landscape',

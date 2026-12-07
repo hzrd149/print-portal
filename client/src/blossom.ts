@@ -1,16 +1,32 @@
-// Large documents travel as an AES-GCM encrypted blob on the user's Blossom
-// servers; the print server gets the key over the encrypted CVM channel and
-// the file hosts only ever see ciphertext.
+/**
+ * A `BlobUploader` for Blossom servers (through `blossom-client-sdk`). Large
+ * documents travel as an AES-GCM encrypted blob on the user's Blossom servers;
+ * the print server gets the key over the encrypted CVM channel and the file
+ * hosts only ever see ciphertext.
+ *
+ * @example
+ * ```ts
+ * import { blossomUploader } from "@print-portal/client/blossom";
+ *
+ * const uploader = blossomUploader({ servers: ["https://blossom.primal.net"], signer });
+ * await client.print(doc, { printer: "office", uploader });
+ * ```
+ *
+ * @module
+ */
 import { multiServerUpload } from 'blossom-client-sdk/actions/multi-server';
 import { createUploadAuth } from 'blossom-client-sdk/auth';
 import type { BlobRef } from './blob.ts';
 import type { EventTemplate, SignedEvent } from './client.ts';
 import { uploadBlob, type BlobLocations, type BlobUploader } from './print.ts';
 
+/** Signs the BUD-02 upload authorization; any Nostr signer fits. */
 export interface BlobSigner {
+  /** Sign an event as the user. */
   signEvent(template: EventTemplate): Promise<SignedEvent>;
 }
 
+/** Options for `blossomUploader`. */
 export interface BlossomUploaderOptions {
   /** Blossom server URLs, e.g. the user's kind-10063 list. */
   servers: string[];

@@ -28,7 +28,9 @@ export interface BlobUploader {
 
 /** What `print()` needs from a document; a `PreparedDoc` fits. */
 export interface PrintDoc {
+  /** The upload and job id (a UUID). */
   id: string;
+  /** The document's bytes. */
   bytes: Uint8Array<ArrayBuffer>;
   /** SHA-256 of the bytes, lowercase hex. */
   digest: string;
@@ -46,9 +48,12 @@ export interface PrintState {
   attempt?: { printer: string; options: PrintOptions };
 }
 
+/** What `print()` is doing, as `onProgress` hears it. */
 export type PrintStage = 'checking' | 'encrypting' | 'uploading' | 'registering' | 'submitting';
 
+/** A progress report from `print()`. */
 export interface PrintProgress {
+  /** The current step. */
   stage: PrintStage;
   /** 0 to 1, or null when unknown. */
   share: number | null;
@@ -56,11 +61,15 @@ export interface PrintProgress {
   detail?: string;
 }
 
+/** Options for `print()`. */
 export interface PrintOpts {
+  /** The CUPS queue, one of `printers_list().printers`. */
   printer: string;
+  /** The job's settings, checked against the queue's capabilities by the server. */
   options?: PrintOptions;
   /** Needed for documents over `MAX_BYTES`. */
   uploader?: BlobUploader;
+  /** Hears each step; `share` is the upload's progress. */
   onProgress?: (progress: PrintProgress) => void;
   /** The state a previous attempt left; omit for a first attempt. */
   state?: PrintState;

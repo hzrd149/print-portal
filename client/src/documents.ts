@@ -8,10 +8,13 @@ import { sha256Hex, type BlobRef } from './blob.ts';
 export interface PreparedDoc {
   /** A fresh UUID: the upload and job id (and the CUPS job title). */
   id: string;
+  /** The document's bytes. */
   bytes: Uint8Array<ArrayBuffer>;
+  /** Size in bytes. */
   size: number;
   /** SHA-256 of the bytes, lowercase hex. */
   digest: string;
+  /** The format sniffed from the bytes. */
   format: Format;
 }
 
@@ -33,11 +36,17 @@ export async function fromBlob(blob: Blob, id?: string): Promise<PreparedDoc> {
   return prepare(new Uint8Array(await blob.arrayBuffer()), id);
 }
 
+/** A document a client has staged with its name and upload progress. */
 export interface StagedDoc {
+  /** The upload and job id. */
   id: string;
+  /** The file name (stays on the client; the server never sees it). */
   name: string;
+  /** The document's bytes. */
   bytes: Uint8Array<ArrayBuffer>;
+  /** SHA-256 of the bytes, lowercase hex. */
   digest: string;
+  /** The format sniffed from the bytes. */
   format: Format;
   /** Set once the ciphertext is on a file host, so a retry does not upload it again. */
   blob?: BlobRef;
@@ -45,7 +54,9 @@ export interface StagedDoc {
   uploaded?: boolean;
 }
 
+/** `bytes` as MiB with one decimal, rounded down, e.g. `2.5 MiB`. */
 export const mib = (bytes: number): string => `${Math.floor((bytes / 1048576) * 10) / 10} MiB`;
+/** Whether a document is over `MAX_BYTES` and so must travel as a blob. */
 export const isLarge = (doc: { bytes: Uint8Array }): boolean => doc.bytes.length > MAX_BYTES;
 
 /** Why `doc` cannot go to `printer`, or '' when it can. */

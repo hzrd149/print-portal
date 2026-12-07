@@ -4,6 +4,8 @@ Status: draft, describes server version `0.3.1` (`server/package.json`).
 
 This document specifies the ContextVM (CVM) tools a Print Portal server exposes, so that other napplets, clients and compatible servers can interoperate with it. The source of truth is the code; if the two disagree, the code wins and this document should be fixed.
 
+[`jsr:@print-portal/client`](https://jsr.io/@print-portal/client) (source in [`client/`](../client/README.md)) implements this interface in TypeScript for Bun, Deno, Node, browsers and napplets.
+
 ## 1. Transport
 
 - The server is a [ContextVM](https://contextvm.org) MCP server reached over Nostr relays. It does not serve HTTP.

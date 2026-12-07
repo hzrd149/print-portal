@@ -29,7 +29,7 @@ function replitPromptOf(url: string) {
 describe('the guide source', () => {
   it('has exactly one server placeholder and stays readable in size', () => {
     expect(GUIDE_SOURCE.split(SERVER_PLACEHOLDER)).toHaveLength(2);
-    expect(GUIDE_SOURCE.length).toBeLessThan(15_000);
+    expect(GUIDE_SOURCE.length).toBeLessThan(17_500);
   });
 });
 

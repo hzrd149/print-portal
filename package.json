@@ -21,6 +21,8 @@
     "type-check": "bun run --cwd napplet type-check && bun run --cwd server type-check && bun run --cwd client type-check && bun run --cwd gateway type-check && bun run --cwd website type-check",
     "verify": "bun run test:guidance && bun run server:test && bun run napplet:test && bun run client:test && bun run gateway:test && bun run website:test && bun run type-check && bun run napplet:build && bun run website:build",
     "client:test": "bun run --cwd client test",
+    "client:smoke": "bun run --cwd client test:node && bun run --cwd client test:deno",
+    "client:check:jsr": "bun run --cwd client check:jsr",
     "gateway": "bun gateway/src/cli.ts",
     "gateway:test": "bun run --cwd gateway test",
     "server:cli": "bun run --cwd server cli",

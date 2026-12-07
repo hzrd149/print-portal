@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noUnusedLocals": false,
+    "paths": { "@napplet/sdk": ["../../../napplet/node_modules/@napplet/sdk"] }
+  },
+  "include": ["*.ts"],
+  "exclude": []
+}

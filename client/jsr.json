@@ -1,0 +1,21 @@
+{
+  "name": "@print-portal/client",
+  "version": "0.3.1",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./address": "./src/address.ts",
+    "./nostr": "./src/nostr.ts",
+    "./napplet": "./src/napplet.ts",
+    "./blossom": "./src/blossom.ts",
+    "./protocol": "./src/protocol.ts",
+    "./formats": "./src/formats.ts",
+    "./print-options": "./src/print-options.ts",
+    "./blob": "./src/blob.ts",
+    "./tools": "./src/tools.ts"
+  },
+  "publish": {
+    "include": ["src/**/*.ts", "README.md", "LICENSE", "package.json", "jsr.json"],
+    "exclude": ["src/cvm.ts"]
+  }
+}
