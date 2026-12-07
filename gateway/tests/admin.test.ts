@@ -95,6 +95,9 @@ test('login serves the local theme and fonts before authentication without enabl
     expect(new TextDecoder().decode((await font.bytes()).subarray(0, 4))).toBe('wOF2');
   }
   expect((await asset('/fonts/unknown')).status).toBe(404);
+  const icon = await asset('/icon');
+  expect(icon.headers.get('content-type')).toBe('image/svg+xml');
+  expect(await icon.text()).toContain('<svg');
   expect(core.snapshot).not.toHaveBeenCalled();
 });
 

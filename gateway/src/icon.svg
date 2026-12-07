@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The Print Portal mark, the master for every app icon: run `bun scripts/icons.ts` after editing. -->
+  <!-- Paper going in. -->
+  <rect x="140" y="40" width="232" height="170" rx="22" fill="#fefcf7" stroke="#cfc3b5" stroke-width="10"/>
+  <rect x="176" y="76" width="96" height="22" rx="11" fill="#e0479c"/>
+  <!-- Body, highlight and shading. -->
+  <rect x="32" y="150" width="448" height="220" rx="76" fill="#19adcc"/>
+  <rect x="96" y="172" width="230" height="22" rx="11" fill="#fff" fill-opacity="0.35"/>
+  <clipPath id="body"><rect x="32" y="150" width="448" height="220" rx="76"/></clipPath>
+  <rect x="32" y="300" width="448" height="70" fill="#000" fill-opacity="0.1" clip-path="url(#body)"/>
+  <!-- The lock. -->
+  <circle cx="134" cy="262" r="56" fill="#f7cd3a"/>
+  <path d="M120 256v-12a14 14 0 0 1 28 0v12" fill="none" stroke="#362b24" stroke-width="10"/>
+  <rect x="110" y="252" width="48" height="38" rx="8" fill="#362b24"/>
+  <!-- Status lights. -->
+  <rect x="240" y="232" width="202" height="62" rx="31" fill="#271d16"/>
+  <circle cx="274" cy="263" r="15" fill="#3bc4e0"/>
+  <circle cx="317" cy="263" r="15" fill="#ed68ae"/>
+  <circle cx="360" cy="263" r="15" fill="#f7cd3a"/>
+  <circle cx="403" cy="263" r="15" fill="#dcd7cd"/>
+  <!-- Output slot and the page coming out. -->
+  <path d="M128 332h256v116a22 22 0 0 1-22 22H150a22 22 0 0 1-22-22z" fill="#fefcf7" stroke="#cfc3b5" stroke-width="10" stroke-linejoin="round"/>
+  <rect x="164" y="372" width="120" height="18" rx="9" fill="#362b24" fill-opacity="0.75"/>
+  <rect x="164" y="410" width="184" height="14" rx="7" fill="#362b24" fill-opacity="0.25"/>
+  <rect x="96" y="314" width="320" height="30" rx="15" fill="#271d16"/>
+</svg>
