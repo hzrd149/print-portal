@@ -13,3 +13,8 @@ __pycache__/
 
 # nsyte bunker use writes a copy of the config here
 .nsite/*.backup
+
+# Planning notes stay local
+PLAN.md
+*-PLAN.md
+.planning/

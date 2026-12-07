@@ -1,6 +1,6 @@
 # Print Portal website
 
-The public landing site, the full Print Portal web app (print, follow your jobs and, for admins and the owner, run the server) and the VR print station at `/vr`. It talks to the same ContextVM print server as the napplet, through `@print-portal/client`. See [`PLAN.md`](./PLAN.md) for the roadmap.
+The public landing site, the full Print Portal web app (print, follow your jobs and, for admins and the owner, run the server) and the VR print station at `/vr`. It talks to the same ContextVM print server as the napplet, through `@print-portal/client`.
 
 ## Run it
 

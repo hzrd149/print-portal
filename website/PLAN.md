@@ -113,17 +113,6 @@ Status: done (2026-12-07). A landing section (`#build`, in the nav) and a reusab
 - Drift guard in `tests/guidance.test.mjs`; unit tests for the prompts, the Replit link and the dialog buttons.
 - Not verified end to end: building and printing from an app either builder generated. Later: a Shakespeare starter repo opened through `shakespeare.diy/clone?url=`.
 
-### 10. Invite links
-
-Status: done (2026-12-07).
-
-- Server: `admin_invites_create { pubkey, printers, daily_jobs?, expires?, max_jobs? }` (owner only; at least one limit, expiry within 90 days, 1 to 100 jobs) adds a guest account for a key the client generated. `users` gains `invite`, `expires` and `max_jobs` (migrated in place), `Account` gains `jobs_left`, `jobs_stats` gains `invite`. Expired invites are refused at login and on every call, sessions end at the expiry and `expire()` disables them; a used-up invite cannot start uploads or jobs. Invite audit rows are owner only. Tests in `server/tests/invites.test.ts`.
-- Link: `<site>/invite#key=<nsec>&server=<nprofile>` (optional `by`, `name`), built and parsed by `napplet/src/invite.ts`; `WEB_APP_URL` is `https://print-portal.ink/`. The secret stays in the fragment and the link holds no limits.
-- Owner: Create invite on the Accounts page (presets for expiry and print cap, custom values, daily quota), the link shown once with copy, QR and Web Share, never persisted; guest badge, limits and End invite on the account rows and sheet. The napplet's Accounts tab has the same flow, compact.
-- Guest: `/invite` scrubs the fragment from history, shows the server and who shared it, warns that the key is kept in this browser, and on one click adds a `Guest (<server>)` account (next to a signed-in account, never replacing it), adds and activates the server and opens the app. A banner shows the remaining prints and the expiry, or a friendly "ask the owner for a new invite" once it ended.
-- Tests: link building and parsing (napplet), the fragment scrub, the route signing in and adding the server, the dialog's tool arguments and that no nsec is stored, End invite, and the guest banner (website).
-- Not done: extending an invite (re-enabling an expired one does not extend it; create a new invite).
-
 ## Implementation choices
 
 - Router: React Router 7 (library mode, `createBrowserRouter`, `basename` from Vite's `BASE_URL` for GitHub Pages).
