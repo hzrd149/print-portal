@@ -6,6 +6,7 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
+import { CONTEXT_PATH, LLMS_PATH, fullContext, llmsText } from './src/build/prompts.ts';
 
 // WEB_BASE sets the public path, e.g. /napplet-print-portal/ on GitHub Pages.
 const raw = process.env.WEB_BASE || '/';
@@ -56,6 +57,48 @@ function spaFallback(): Plugin {
   };
 }
 
+/**
+ * Publishes the "build your own client" guide from its one source,
+ * src/build/context.md, as `build/context.md` and `llms.txt` under the base,
+ * with the generic text in place of a server address (the app fills in the
+ * address itself, from the same file imported with `?raw`). Served by the dev
+ * server too.
+ */
+function clientGuide(): Plugin {
+  const source = path.resolve(import.meta.dirname, 'src/build/context.md');
+  const files = async (): Promise<Record<string, string>> => {
+    const context = await readFile(source, 'utf8');
+    return { [CONTEXT_PATH]: fullContext(context), [LLMS_PATH]: llmsText(context) };
+  };
+  const types: Record<string, string> = {
+    [CONTEXT_PATH]: 'text/markdown; charset=utf-8',
+    [LLMS_PATH]: 'text/plain; charset=utf-8',
+  };
+  return {
+    name: 'client-guide',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url ?? '').split('?')[0];
+        const file = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.replace(/^\//, '');
+        if (!(file in types)) return next();
+        files().then(
+          (all) => {
+            res.setHeader('Content-Type', types[file]);
+            res.end(all[file]);
+          },
+          (error: unknown) => next(error),
+        );
+      });
+    },
+    async generateBundle() {
+      this.addWatchFile(source);
+      for (const [fileName, text] of Object.entries(await files())) {
+        this.emitFile({ type: 'asset', fileName, source: text });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base,
   plugins: [
@@ -66,6 +109,7 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
     spaFallback(),
+    clientGuide(),
     // An installable app with an offline shell and a share target; src/sw.ts is the worker.
     VitePWA({
       strategies: 'injectManifest',

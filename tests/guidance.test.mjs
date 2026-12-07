@@ -202,3 +202,73 @@ test('keeps the applet layout contract: no title header, frame-filling root', ()
   assert.doesNotMatch(css, /\bbody\s*\{[^}]*min-width/);
   assert.match(css, /html,\s*body,\s*#app\s*\{[^}]*height:\s*100%/);
 });
+
+test('keeps the "build your own client" guide in step with the tools, the spec and the shared constants', async () => {
+  const guide = sources.get('website/src/build/context.md');
+  const prompts = sources.get('website/src/build/prompts.ts');
+  const spec = sources.get('specs/cvm-print-portal.md');
+
+  // Every tool in the client's table, which must be every tool the spec documents.
+  const toolsBlock = sources.get('client/src/tools.ts').match(/export interface Tools \{([\s\S]*?)\n\}/)[1];
+  const tools = new Set([...toolsBlock.matchAll(/^ {2}([a-z_]+): \{/gm)].map((m) => m[1]));
+  assert.ok(tools.size >= 20, 'parsed the Tools table');
+  const specTools = new Set(
+    [...spec.matchAll(/^#### (.*)$/gm)].flatMap((m) => [...m[1].matchAll(/`([a-z_]+)`/g)].map((n) => n[1])),
+  );
+  assert.deepEqual([...tools].sort(), [...specTools].sort(), 'client/src/tools.ts and the spec list the same tools');
+
+  // The guide and the prompts name only real tools, and the guide mentions every one.
+  const toolLike = /\b(?:auth|printers|uploads|jobs|admin)_[a-z_]+\b/g;
+  for (const [path, text] of [
+    ['website/src/build/context.md', guide],
+    ['website/src/build/prompts.ts', prompts],
+  ]) {
+    for (const [name] of text.matchAll(toolLike)) assert.ok(tools.has(name), `${path} names an unknown tool: ${name}`);
+  }
+  for (const name of tools) {
+    assert.ok(new RegExp(`[\`']${name}[\`'\\s]`).test(guide), `context.md does not mention ${name}`);
+  }
+
+  // The constants it quotes match napplet/src/protocol.ts.
+  const protocol = await import('../napplet/src/protocol.ts');
+  const quoted = (name) => Number(guide.match(new RegExp(`\\| \`${name}\` +\\| \`(\\d+)\``))?.[1]);
+  assert.equal(quoted('PROOF_KIND'), protocol.PROOF_KIND);
+  assert.equal(quoted('CHUNK_BYTES'), protocol.CHUNK_BYTES);
+  assert.equal(quoted('MAX_BYTES'), protocol.MAX_BYTES);
+  const pending = guide.match(/\| `max_pending_uploads` +\|[^\n]*assume `(\d+)`/)?.[1];
+  assert.equal(Number(pending), protocol.DEFAULT_MAX_PENDING_UPLOADS);
+  for (const text of [guide, prompts]) {
+    // The login proof's kind (kind-10063 is the user's Blossom server list).
+    for (const [, a, b] of text.matchAll(/\bkind(?::\s*|\s+`?)(\d{5})|\bkind-(\d{5}) proof/g)) {
+      assert.equal(Number(a ?? b), protocol.PROOF_KIND);
+    }
+    for (const [, a, b] of text.matchAll(/\b(\d+)-byte chunk|pos \+= (\d+)/g)) {
+      assert.equal(Number(a ?? b), protocol.CHUNK_BYTES);
+    }
+  }
+  const { DEFAULT_RELAYS } = await import('../napplet/src/address.ts');
+  assert.ok(
+    guide.includes(`[${DEFAULT_RELAYS.map((r) => `'${r}'`).join(', ')}]`),
+    'context.md quotes the default relays',
+  );
+
+  // Package ranges match the client package.
+  const clientDeps = JSON.parse(sources.get('client/package.json')).dependencies;
+  for (const [, name, range] of guide.matchAll(/(@?[a-z0-9-]+(?:\/[a-z0-9-]+)?)@(\^[\d.]+)/g)) {
+    if (clientDeps[name]) assert.equal(range, clientDeps[name], `${name} range in context.md`);
+  }
+
+  // Every error the guide lists comes from the server or the shared modules.
+  const code = [...sources]
+    .filter(([path]) => /^(server|napplet)\/src\/.*\.ts$/.test(path))
+    .map(([, source]) => source)
+    .join('\n');
+  const errors = guide.match(/## 6\. Errors[\s\S]*?\n## /)?.[0];
+  assert.ok(errors, 'context.md has an errors section');
+  for (const [, message] of errors.matchAll(/`([^`]+)`/g)) {
+    if (tools.has(message)) continue;
+    for (const piece of message.split(/\bN\b|…|<[a-z]+>/)) {
+      if (piece.trim().length > 3) assert.ok(code.includes(piece.trim()), `error text not in the code: ${message}`);
+    }
+  }
+});
