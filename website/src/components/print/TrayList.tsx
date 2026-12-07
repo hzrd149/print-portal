@@ -1,6 +1,5 @@
 import { BrushCleaningIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { closePdf } from '@/lib/print/pdf';
 import { tray } from '@/lib/print/store';
 import { problemFor, type PrintSetup } from './hooks';
 import { TrayCard } from './TrayCard';
@@ -32,14 +31,7 @@ export function TrayList({ setup, onPreview, onSettings }: TrayListProps) {
             </Button>
           )}
           {removable > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                for (const it of items) if (it.status !== 'queued' && it.status !== 'sending') closePdf(it.doc.id);
-                tray.clear();
-              }}
-            >
+            <Button variant="ghost" size="sm" onClick={() => tray.clear()}>
               <BrushCleaningIcon />
               Clear tray
             </Button>
@@ -54,10 +46,7 @@ export function TrayList({ setup, onPreview, onSettings }: TrayListProps) {
             problem={problemFor(setup, item)}
             onPreview={() => onPreview(item.doc.id)}
             onSettings={() => onSettings(item.doc.id)}
-            onRemove={() => {
-              closePdf(item.doc.id);
-              tray.remove(item.doc.id);
-            }}
+            onRemove={() => tray.remove(item.doc.id)}
             onRetry={() => send([item.doc.id])}
             onCancel={() => tray.cancel(item.doc.id)}
           />

@@ -10,6 +10,16 @@ const rules: [RegExp, string, string][] = [
     'Too many uploads at once',
     'The server holds a few unfinished uploads for you. Try again in a moment; stale ones clear after 15 minutes.',
   ],
+  [
+    /Upload conflict/i,
+    'This upload clashed with an earlier one',
+    'The server holds a different document under the same id. Remove it from the tray and add it again.',
+  ],
+  [
+    /Job conflict/i,
+    'This job clashed with an earlier one',
+    'The server already holds a job under this id for another printer. Remove the document and add it again to print it anew.',
+  ],
   [/Daily job quota reached/i, "You've reached today's print quota", 'It resets at midnight UTC.'],
   [
     /No printer grant|Printer access denied/i,
@@ -48,6 +58,9 @@ export function describeSendProblem(error: unknown): Problem {
   for (const [pattern, title, hint] of rules) if (pattern.test(detail)) return { kind: 'unknown', title, hint, detail };
   return describeProblem(error);
 }
+
+/** Whether the server holds too many unfinished uploads, so the document should wait and try again. */
+export const uploadLimit = (problem: Problem) => /Upload limit reached/i.test(problem.detail);
 
 /** Whether the server lost the upload, so a retry must send it again. */
 export const uploadLost = (problem: Problem) => /Upload unavailable|Incomplete upload/i.test(problem.detail);

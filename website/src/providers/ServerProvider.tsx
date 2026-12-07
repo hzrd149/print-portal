@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useActiveAccount } from 'applesauce-react/hooks';
 import { ConnectionPool, type Connector } from '@/lib/connections';
+import { tray } from '@/lib/print/store';
 import { ServerStore, type ServerStorage } from '@/lib/servers';
 import { ServerContext } from './server-context';
 
@@ -33,7 +34,8 @@ export function ServerProvider({ children, storage, connector }: ServerProviderP
           }
         : undefined,
     );
-    // Cached tool results belong to the previous account.
+    // The tray, and cached tool results, belong to the previous account.
+    tray.setUser(account?.pubkey);
     if (before && before !== account?.pubkey) queryClient.removeQueries({ queryKey: ['tool'] });
   }, [account, pool, queryClient]);
 

@@ -24,10 +24,13 @@ interface FakeOptions {
   dropPut?: Set<string>;
   /** Hold each `jobs_submit` until released. */
   slowSubmit?: boolean;
+  /** Time out the next `jobs_submit`: after committing the job (`after`) or before (`before`). */
+  loseSubmit?: 'after' | 'before';
 }
 
 /** A print server in memory: uploads, chunks, a pending cap and jobs. */
-function fakeServer({ maxPending, dropPut = new Set(), slowSubmit }: FakeOptions) {
+function fakeServer(opts: FakeOptions) {
+  const { maxPending, dropPut = new Set(), slowSubmit } = opts;
   const pending = new Map<string, { size: number; chunks: Set<number>; blob?: unknown }>();
   const jobs = new Map<string, Job>();
   const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -50,8 +53,19 @@ function fakeServer({ maxPending, dropPut = new Set(), slowSubmit }: FakeOptions
         pending.get(id)!.chunks.add(args.pos as number);
         return {};
       }
+      case 'jobs_get': {
+        if (!jobs.has(id)) throw Error('Job unavailable');
+        return jobs.get(id);
+      }
       case 'jobs_submit': {
-        if (jobs.has(id)) return jobs.get(id);
+        if (jobs.has(id)) {
+          if (jobs.get(id)!.printer !== args.printer) throw Error('Job conflict');
+          return jobs.get(id);
+        }
+        if (opts.loseSubmit === 'before') {
+          opts.loseSubmit = undefined;
+          throw Error('Request timed out');
+        }
         const up = pending.get(id);
         if (!up) throw Error('Upload unavailable');
         if (!up.blob && up.chunks.size < Math.ceil(up.size / CHUNK_BYTES)) throw Error('Incomplete upload');
@@ -66,6 +80,10 @@ function fakeServer({ maxPending, dropPut = new Set(), slowSubmit }: FakeOptions
           options: JSON.stringify(args.options ?? {}),
         };
         jobs.set(id, job);
+        if (opts.loseSubmit === 'after') {
+          opts.loseSubmit = undefined;
+          throw Error('Request timed out');
+        }
         return job;
       }
     }
@@ -131,7 +149,7 @@ describe('Tray', () => {
   it('sends a batch with at most max_pending_uploads in flight and records each job', async () => {
     const fake = fakeServer({ maxPending: 2, slowSubmit: true });
     const library = { record: vi.fn(async () => {}) };
-    const tray = new Tray(library);
+    const tray = new Tray({ library });
     const docs = await Promise.all([1, 2, 3, 4, 5].map((n) => text(n)));
     expect(tray.add(docs)).toHaveLength(5);
     // The same bytes again are not staged twice.
@@ -245,7 +263,7 @@ describe('Tray', () => {
     const library = new Library(new IDBFactory(), storage());
     await library.setSettings({ keepFiles: true });
     const fake = fakeServer({ maxPending: 3 });
-    const tray = new Tray(library);
+    const tray = new Tray({ library });
     const doc = await text(7);
     tray.add([doc]);
     tray.send(target(fake));
@@ -253,5 +271,98 @@ describe('Tray', () => {
     const record = await library.get(SERVER, doc.id);
     expect(record).toMatchObject({ name: 'doc7.txt', kept: true, printer: 'office' });
     expect([...(await library.file(SERVER, doc.id))!]).toEqual([...doc.bytes]);
+  });
+
+  it('adopts a job that landed although its submit timed out, with the settings the server holds', async () => {
+    const fake = fakeServer({ maxPending: 3, loseSubmit: 'after' });
+    const library = { record: vi.fn(async () => {}) };
+    const tray = new Tray({ library });
+    const doc = await text(1);
+    tray.add([doc]);
+    tray.setBatch({ copies: 2 });
+    tray.send(target(fake));
+    await tray.queue.idle();
+    expect(tray.item(doc.id)?.status).toBe('failed');
+    expect(tray.item(doc.id)?.attempt).toEqual({ printer: 'office', options: { copies: 2 } });
+
+    // The retry changes the settings; the job already exists, so it is adopted, not resent.
+    tray.setBatch({ copies: 4 });
+    tray.send(target(fake), [doc.id]);
+    await tray.queue.idle();
+    expect(tray.item(doc.id)?.status).toBe('done');
+    expect(fake.calls.filter((c) => c.name === 'jobs_submit')).toHaveLength(1);
+    expect(fake.calls.at(-1)?.name).toBe('jobs_get');
+    expect(library.record).toHaveBeenCalledWith(
+      expect.objectContaining({ job: doc.id, printer: 'office', options: { copies: 2 } }),
+      doc.bytes,
+    );
+  });
+
+  it('sends under a new id when an unclear submit did not land and the printer changed', async () => {
+    const fake = fakeServer({ maxPending: 3, loseSubmit: 'before' });
+    const tray = new Tray();
+    const doc = await text(1);
+    tray.add([doc]);
+    tray.send(target(fake));
+    await tray.queue.idle();
+    expect(tray.item(doc.id)?.status).toBe('failed');
+
+    tray.send(target(fake, { printer: 'lab' }), [doc.id]);
+    await tray.queue.idle();
+    const [item] = tray.getSnapshot().items;
+    expect(item.status).toBe('done');
+    expect(item.doc.id).not.toBe(doc.id);
+    expect(fake.jobs.get(item.doc.id)?.printer).toBe('lab');
+    expect(fake.calls.filter((c) => c.name === 'uploads_begin').map((c) => c.args.id)).toEqual([doc.id, item.doc.id]);
+  });
+
+  it('waits and tries again when the server holds too many uploads', async () => {
+    const fake = fakeServer({ maxPending: 1 });
+    // An unfinished upload from another device holds the only slot.
+    fake.pending.set('other', { size: 1, chunks: new Set() });
+    const tray = new Tray({ limitWait: 10 });
+    const doc = await text(1);
+    tray.add([doc]);
+    const failed = vi.fn();
+    tray.send(target(fake, { onFailed: failed }));
+    await vi.waitFor(() => expect(tray.item(doc.id)?.progress?.label).toMatch(/free an upload slot/));
+    expect(tray.item(doc.id)?.status).toBe('queued');
+    expect(tray.busy).toBe(true);
+    fake.pending.delete('other');
+    await vi.waitFor(() => expect(tray.item(doc.id)?.status).toBe('done'));
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('empties the tray, and frees its previews, when another account signs in', async () => {
+    const release = vi.fn();
+    const tray = new Tray({ release });
+    tray.setUser(USER);
+    const docs = await Promise.all([1, 2].map((n) => text(n)));
+    tray.add(docs);
+    tray.setBatch({ copies: 2 });
+    tray.setPrinter('office');
+    tray.setUser(USER);
+    expect(tray.getSnapshot().items).toHaveLength(2);
+
+    tray.setUser('d'.repeat(64));
+    expect(tray.getSnapshot()).toEqual({ items: [], batch: {}, printer: undefined });
+    expect(release.mock.calls.map(([id]) => id)).toEqual(docs.map((d) => d.id));
+  });
+
+  it('sends a document again under a new id for another user', async () => {
+    const doc = await text(1);
+    const fake = fakeServer({ maxPending: 3, dropPut: new Set([doc.id]) });
+    const tray = new Tray();
+    tray.add([doc]);
+    tray.send(target(fake));
+    await tray.queue.idle();
+    expect(tray.item(doc.id)?.status).toBe('failed');
+
+    const other = 'e'.repeat(64);
+    tray.send(target(fake, { user: other }), [doc.id]);
+    await tray.queue.idle();
+    const [item] = tray.getSnapshot().items;
+    expect(item).toMatchObject({ status: 'done', user: other, server: SERVER });
+    expect(item.doc.id).not.toBe(doc.id);
   });
 });
