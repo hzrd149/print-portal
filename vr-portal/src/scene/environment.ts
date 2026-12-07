@@ -98,7 +98,8 @@ export function buildEnvironment(scene: Scene) {
       depthWrite: false,
       fog: false,
       uniforms: { time },
-      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      vertexShader:
+        'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: skyFragment,
     }),
   );
@@ -111,7 +112,8 @@ export function buildEnvironment(scene: Scene) {
       uniforms: { time },
       fog: false,
       transparent: true,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      vertexShader:
+        'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: sunFragment,
     }),
   );
@@ -134,12 +136,21 @@ export function buildEnvironment(scene: Scene) {
   // The platform the player stands on.
   const ring = new Mesh(
     new RingGeometry(0.62, 0.66, 64),
-    new MeshBasicMaterial({ color: '#00f0ff', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }),
+    new MeshBasicMaterial({
+      color: '#00f0ff',
+      transparent: true,
+      opacity: 0.85,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.005;
   root.add(ring);
-  const disc = new Mesh(new CircleGeometry(0.62, 64), new MeshBasicMaterial({ color: '#12052a', transparent: true, opacity: 0.85 }));
+  const disc = new Mesh(
+    new CircleGeometry(0.62, 64),
+    new MeshBasicMaterial({ color: '#12052a', transparent: true, opacity: 0.85 }),
+  );
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = 0.003;
   root.add(disc);
@@ -192,7 +203,10 @@ function mountains(side: -1 | 1) {
     pos.setZ(i, Math.max(0, (1 - edge) * edge * 4 * (12 + 22 * fromCenter) * (0.6 + 0.4 * noise)));
   }
   geometry.computeVertexNormals();
-  const wire = new Mesh(geometry, new MeshBasicMaterial({ color: '#ff2a6d', wireframe: true, transparent: true, opacity: 0.55 }));
+  const wire = new Mesh(
+    geometry,
+    new MeshBasicMaterial({ color: '#ff2a6d', wireframe: true, transparent: true, opacity: 0.55 }),
+  );
   const fill = new Mesh(geometry, new MeshBasicMaterial({ color: '#0a0118' }));
   fill.position.z = -0.05;
   group.add(fill, wire);

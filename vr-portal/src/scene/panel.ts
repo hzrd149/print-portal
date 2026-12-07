@@ -67,7 +67,13 @@ export class Painter {
   }
 
   /** Word-wrapped text; returns the y below the last line. */
-  paragraph(value: string, x: number, y: number, width: number, style: TextStyle & { lineHeight?: number; lines?: number } = {}) {
+  paragraph(
+    value: string,
+    x: number,
+    y: number,
+    width: number,
+    style: TextStyle & { lineHeight?: number; lines?: number } = {},
+  ) {
     const size = style.size ?? 22;
     this.ctx.font = `${style.weight ?? 400} ${size}px ${style.font === 'display' ? FONT_DISPLAY : FONT_MONO}`;
     const words = value.split(/\s+/);
@@ -139,7 +145,16 @@ export class Painter {
     ctx.shadowBlur = 0;
   }
 
-  button(id: string, x: number, y: number, w: number, h: number, label: string, onPress: () => void, style: ButtonStyle = {}) {
+  button(
+    id: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    label: string,
+    onPress: () => void,
+    style: ButtonStyle = {},
+  ) {
     const hover = this.hovered.has(id) && !style.disabled;
     const color = style.disabled ? NEON.dim : (style.color ?? NEON.cyan);
     const fill = style.active ? withAlpha(color, 0.35) : hover ? withAlpha(color, 0.22) : 'rgba(255,255,255,0.04)';
@@ -225,7 +240,12 @@ export class Panel implements Target {
     this.texture.anisotropy = 4;
     const worldHeight = (options.worldWidth * options.height) / options.width;
     const material = new ShaderMaterial({
-      uniforms: { map: { value: this.texture }, time: { value: 0 }, glitch: { value: 0 }, opacity: { value: options.opacity ?? 1 } },
+      uniforms: {
+        map: { value: this.texture },
+        time: { value: 0 },
+        glitch: { value: 0 },
+        opacity: { value: options.opacity ?? 1 },
+      },
       vertexShader: vertex,
       fragmentShader: fragment,
       transparent: true,
@@ -265,7 +285,8 @@ export class Panel implements Target {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     this.regions = [];
     const painter = new Painter(ctx, canvas.width, canvas.height, this.regions, new Set(this.hovered.values()));
-    if (!this.options.bare) painter.frame(3, 3, canvas.width - 6, canvas.height - 6, this.options.color ?? NEON.cyan, NEON.panel, 22, 3);
+    if (!this.options.bare)
+      painter.frame(3, 3, canvas.width - 6, canvas.height - 6, this.options.color ?? NEON.cyan, NEON.panel, 22, 3);
     this.options.draw(painter, time);
     this.texture.needsUpdate = true;
   }

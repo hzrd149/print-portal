@@ -146,7 +146,10 @@ export async function loadProfile(pubkey: string, timeoutMs = 6000): Promise<Pro
   const profile = await castUser(pubkey, eventStore).profile$.$first(timeoutMs, undefined);
   const fallback = `${pubkey.slice(0, 8)}…${pubkey.slice(-4)}`;
   if (!profile) return { name: fallback };
-  return { name: (getDisplayName(profile.metadata, fallback) || fallback).slice(0, 40), picture: getProfilePicture(profile.metadata) };
+  return {
+    name: (getDisplayName(profile.metadata, fallback) || fallback).slice(0, 40),
+    picture: getProfilePicture(profile.metadata),
+  };
 }
 
 /** The user's BUD-03 Blossom servers, falling back to a public default. */

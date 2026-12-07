@@ -51,15 +51,20 @@ export class PrinterMachine {
   private readonly scanner: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly paper: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly edges: LineSegments<EdgesGeometry, LineBasicMaterial>;
-  private view: PrinterView = { printer: '', printers: 0, busy: null, loaded: '', problem: '', message: { text: '', tone: 'info' } };
+  private view: PrinterView = {
+    printer: '',
+    printers: 0,
+    busy: null,
+    loaded: '',
+    problem: '',
+    message: { text: '', tone: 'info' },
+  };
   private zoneLit = false;
   private pressed = 0;
   private paperT = -1;
   private alarm = 0;
 
-  constructor(
-    private readonly actions: { print(): void; stepPrinter(dir: 1 | -1): void },
-  ) {
+  constructor(private readonly actions: { print(): void; stepPrinter(dir: 1 | -1): void }) {
     place(this.group, 0, 1.0, 0);
     const metal = new MeshStandardMaterial({ color: '#1c1236', metalness: 0.75, roughness: 0.35, emissive: '#0a0418' });
 
@@ -80,7 +85,14 @@ export class PrinterMachine {
     this.intake.position.set(0, 0.852, -0.08);
     this.scanner = new Mesh(
       new PlaneGeometry(0.44, 0.012),
-      new MeshBasicMaterial({ color: NEON.cyan, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({
+        color: NEON.cyan,
+        transparent: true,
+        opacity: 0,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide,
+      }),
     );
     this.scanner.position.set(0, 0.9, -0.08);
 
@@ -102,8 +114,14 @@ export class PrinterMachine {
       new ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { progress: { value: 0 }, color: { value: new Color(NEON.cyan) }, time: { value: 0 }, spin: { value: 0 } },
-        vertexShader: 'varying vec2 vPos; void main(){ vPos = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        uniforms: {
+          progress: { value: 0 },
+          color: { value: new Color(NEON.cyan) },
+          time: { value: 0 },
+          spin: { value: 0 },
+        },
+        vertexShader:
+          'varying vec2 vPos; void main(){ vPos = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
         fragmentShader: /* glsl */ `
           varying vec2 vPos; uniform float progress; uniform vec3 color; uniform float time; uniform float spin;
           void main(){
@@ -119,7 +137,13 @@ export class PrinterMachine {
 
     this.buttonCap = new Mesh(
       new CylinderGeometry(0.055, 0.06, 0.03, 32),
-      new MeshStandardMaterial({ color: '#0c3', emissive: NEON.green, emissiveIntensity: 1, metalness: 0.2, roughness: 0.4 }),
+      new MeshStandardMaterial({
+        color: '#0c3',
+        emissive: NEON.green,
+        emissiveIntensity: 1,
+        metalness: 0.2,
+        roughness: 0.4,
+      }),
     );
     this.buttonCap.position.set(0.19, 0.865, 0.1);
     const buttonRim = new Mesh(new TorusGeometry(0.065, 0.006, 8, 32), glow(NEON.green));
@@ -129,12 +153,33 @@ export class PrinterMachine {
     buttonLabel.position.set(0.19, 0.853, 0.19);
     buttonLabel.rotation.x = -Math.PI / 2;
 
-    this.screen = new Panel({ width: 1024, height: 360, worldWidth: 0.62, draw: (p, time) => this.drawScreen(p, time), color: NEON.magenta });
+    this.screen = new Panel({
+      width: 1024,
+      height: 360,
+      worldWidth: 0.62,
+      draw: (p, time) => this.drawScreen(p, time),
+      color: NEON.magenta,
+    });
     this.screen.mesh.position.set(0, 1.14, -0.06);
     this.screen.mesh.rotation.x = -0.12;
     this.screen.animated = true;
 
-    this.group.add(pedestal, base, body, this.edges, this.intake, this.scanner, outSlot, tray, this.paper, this.ring, this.buttonCap, buttonRim, buttonLabel, this.screen.mesh);
+    this.group.add(
+      pedestal,
+      base,
+      body,
+      this.edges,
+      this.intake,
+      this.scanner,
+      outSlot,
+      tray,
+      this.paper,
+      this.ring,
+      this.buttonCap,
+      buttonRim,
+      buttonLabel,
+      this.screen.mesh,
+    );
 
     this.group.updateMatrixWorld(true);
     this.slot.copy(this.intake.position).add(new Vector3(0, 0.1, 0));
@@ -202,7 +247,8 @@ export class PrinterMachine {
     const v = this.view;
     const multi = v.printers > 1;
     p.text('QUEUE', 40, 48, { size: 22, color: NEON.dim, font: 'display' });
-    if (multi) p.button('prev', 36, 80, 90, 90, '◀', () => this.actions.stepPrinter(-1), { color: NEON.magenta, size: 40 });
+    if (multi)
+      p.button('prev', 36, 80, 90, 90, '◀', () => this.actions.stepPrinter(-1), { color: NEON.magenta, size: 40 });
     p.text(v.printer ? v.printer.toUpperCase() : 'NO ACCESS', width / 2, 125, {
       size: 56,
       align: 'center',
@@ -211,11 +257,20 @@ export class PrinterMachine {
       max: width - 300,
       glow: 18,
     });
-    if (multi) p.button('next', width - 126, 80, 90, 90, '▶', () => this.actions.stepPrinter(1), { color: NEON.magenta, size: 40 });
+    if (multi)
+      p.button('next', width - 126, 80, 90, 90, '▶', () => this.actions.stepPrinter(1), {
+        color: NEON.magenta,
+        size: 40,
+      });
 
     if (v.busy) {
       p.text(v.busy.label.toUpperCase(), 40, 220, { size: 26, color: NEON.yellow, font: 'display', max: width - 200 });
-      if (v.busy.progress !== null) p.text(`${Math.floor(v.busy.progress * 100)}%`, width - 40, 220, { size: 26, align: 'right', color: NEON.yellow });
+      if (v.busy.progress !== null)
+        p.text(`${Math.floor(v.busy.progress * 100)}%`, width - 40, 220, {
+          size: 26,
+          align: 'right',
+          color: NEON.yellow,
+        });
       p.bar(40, 250, width - 80, 30, v.busy.progress, NEON.yellow, time);
     } else if (v.problem) {
       p.paragraph(v.problem, 40, 220, width - 80, { size: 26, color: NEON.red, lines: 2 });
@@ -223,9 +278,18 @@ export class PrinterMachine {
       p.text('LOADED', 40, 220, { size: 22, color: NEON.dim, font: 'display' });
       p.text(v.loaded, 180, 220, { size: 28, color: NEON.text, max: width - 220 });
       const blink = Math.sin(time * 4) > 0;
-      p.text('PRESS PRINT ▼', width / 2, 290, { size: 30, align: 'center', font: 'display', color: blink ? NEON.green : '#1c6' });
+      p.text('PRESS PRINT ▼', width / 2, 290, {
+        size: 30,
+        align: 'center',
+        font: 'display',
+        color: blink ? NEON.green : '#1c6',
+      });
     } else {
-      p.paragraph('Grab a document and drop it in the intake slot', 40, 220, width - 80, { size: 26, color: NEON.dim, lines: 2 });
+      p.paragraph('Grab a document and drop it in the intake slot', 40, 220, width - 80, {
+        size: 26,
+        color: NEON.dim,
+        lines: 2,
+      });
     }
   }
 
@@ -247,7 +311,9 @@ export class PrinterMachine {
     const busy = this.view.busy;
     ring.progress.value = busy?.progress ?? (this.view.loaded ? 1 : 0);
     ring.spin.value = busy && busy.progress === null ? 1 : 0;
-    (ring.color.value as Color).set(busy ? NEON.yellow : this.alarm > 0 ? NEON.red : this.view.loaded ? NEON.green : NEON.cyan);
+    (ring.color.value as Color).set(
+      busy ? NEON.yellow : this.alarm > 0 ? NEON.red : this.view.loaded ? NEON.green : NEON.cyan,
+    );
 
     this.scanner.material.opacity = busy ? 0.9 : 0;
     if (busy) this.scanner.position.z = -0.08 + Math.sin(time * 6) * 0.15;
@@ -287,5 +353,8 @@ function labelPlane(text: string, color: string) {
   ctx.fillText(text, 128, 34);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
-  return new Mesh(new PlaneGeometry(0.1, 0.025), new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
+  return new Mesh(
+    new PlaneGeometry(0.1, 0.025),
+    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+  );
 }

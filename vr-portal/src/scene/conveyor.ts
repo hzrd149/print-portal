@@ -62,7 +62,13 @@ class Card implements Target {
     private readonly actions: ConveyorActions,
     private readonly scene: Scene,
   ) {
-    this.panel = new Panel({ width: 320, height: 400, worldWidth: 0.13, color: statusColor(job.status), draw: (p) => this.draw(p) });
+    this.panel = new Panel({
+      width: 320,
+      height: 400,
+      worldWidth: 0.13,
+      color: statusColor(job.status),
+      draw: (p) => this.draw(p),
+    });
     this.object.add(this.panel.mesh);
     this.object.userData = { kind: 'job', id: job.id };
   }
@@ -80,7 +86,14 @@ class Card implements Target {
     const job = this.job;
     const color = statusColor(job.status);
     p.rect(12, 12, 296, 64, color);
-    p.text(job.status.toUpperCase(), 160, 46, { size: 30, align: 'center', font: 'display', color: '#05010f', glow: 0, max: 280 });
+    p.text(job.status.toUpperCase(), 160, 46, {
+      size: 30,
+      align: 'center',
+      font: 'display',
+      color: '#05010f',
+      glow: 0,
+      max: 280,
+    });
     p.text(job.printer, 24, 112, { size: 28, color: NEON.text, max: 272 });
     p.text(ago(job.created), 24, 150, { size: 22, color: NEON.dim });
     p.text(`#${job.id.slice(0, 8)}`, 296, 150, { size: 20, color: NEON.dim, align: 'right' });
@@ -162,7 +175,8 @@ export class Conveyor {
       side: DoubleSide,
       transparent: true,
       uniforms: { flow: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      vertexShader:
+        'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: /* glsl */ `
         varying vec2 vUv; uniform float flow;
         void main(){
@@ -185,7 +199,9 @@ export class Conveyor {
       }
       const g = new BufferGeometry();
       g.setAttribute('position', new Float32BufferAttribute(pts, 3));
-      this.group.add(new Line(g, new LineBasicMaterial({ color: NEON.cyan, blending: AdditiveBlending, transparent: true })));
+      this.group.add(
+        new Line(g, new LineBasicMaterial({ color: NEON.cyan, blending: AdditiveBlending, transparent: true })),
+      );
     }
     const legMaterial = new MeshStandardMaterial({ color: '#1c1236', metalness: 0.7, roughness: 0.4 });
     for (const angle of [START, START + 22, end - 4]) {

@@ -63,7 +63,10 @@ export const NO_CAPABILITIES: PrintCapabilities = {
 
 /** Parse `1-3, 5, 7-` style page ranges into ascending, non-overlapping pairs. */
 export function parsePageRanges(text: string): [number, number][] {
-  const parts = text.split(',').map((p) => p.trim()).filter(Boolean);
+  const parts = text
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
   if (!parts.length) throw Error('Enter pages such as 1-3, 5');
   if (parts.length > MAX_RANGES) throw Error(`At most ${MAX_RANGES} page ranges`);
   const ranges = parts.map((part): [number, number] => {
@@ -75,8 +78,7 @@ export function parsePageRanges(text: string): [number, number][] {
     return [from, to];
   });
   ranges.sort((a, b) => a[0] - b[0]);
-  for (let i = 1; i < ranges.length; i++)
-    if (ranges[i][0] <= ranges[i - 1][1]) throw Error('Page ranges overlap');
+  for (let i = 1; i < ranges.length; i++) if (ranges[i][0] <= ranges[i - 1][1]) throw Error('Page ranges overlap');
   return ranges;
 }
 

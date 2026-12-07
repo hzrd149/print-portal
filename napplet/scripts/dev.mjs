@@ -41,10 +41,14 @@ function start(name, cmd, args, options = {}) {
   return child;
 }
 
-const pajaRelays = [...new Set((process.env.PAJA_RELAYS ??
-  'wss://relay.contextvm.org,wss://bucket.coracle.social')
-  .split(',').map((url) => url.trim()).filter(Boolean)
-)];
+const pajaRelays = [
+  ...new Set(
+    (process.env.PAJA_RELAYS ?? 'wss://relay.contextvm.org,wss://bucket.coracle.social')
+      .split(',')
+      .map((url) => url.trim())
+      .filter(Boolean),
+  ),
+];
 
 // Paja spawns Vite with this process's environment, including an optional
 // VITE_PRINT_SERVER to prefill a particular server.
@@ -52,13 +56,23 @@ const paja = start(
   'paja',
   'bun',
   [
-    'run', '--bun', 'kehto', 'paja',
-    '--target-url', TARGET_URL,
-    '--relay-mode', 'live',
+    'run',
+    '--bun',
+    'kehto',
+    'paja',
+    '--target-url',
+    TARGET_URL,
+    '--relay-mode',
+    'live',
     ...pajaRelays.flatMap((url) => ['--relay-url', url]),
     ...process.argv.slice(2),
     '--',
-    'bun', 'run', 'dev:vite', '--port', TARGET_PORT, '--strictPort',
+    'bun',
+    'run',
+    'dev:vite',
+    '--port',
+    TARGET_PORT,
+    '--strictPort',
   ],
   {
     cwd: root,
@@ -82,9 +96,11 @@ paja.stdout.on('data', (chunk) => {
 
 function openBrowser(url) {
   const [cmd, ...cmdArgs] =
-    process.platform === 'darwin' ? ['open', url]
-    : process.platform === 'win32' ? ['cmd', '/c', 'start', '', url]
-    : ['xdg-open', url];
+    process.platform === 'darwin'
+      ? ['open', url]
+      : process.platform === 'win32'
+        ? ['cmd', '/c', 'start', '', url]
+        : ['xdg-open', url];
   const opener = spawn(cmd, cmdArgs, { stdio: 'ignore', detached: true });
   opener.on('error', () => console.warn(`Open ${url} in your browser.`));
   opener.unref();

@@ -29,12 +29,12 @@ follow sets.
 
 ## Why existing NAPs are insufficient
 
-| Option | Why it does not work |
-| --- | --- |
-| `outbox.query` | Returns the event with private items still encrypted. |
-| `storage` | Stays in one shell on one device, with no Nostr sync. |
-| A decrypt API | Gives napplets a key oracle: any ciphertext sent to the user could be decrypted. That is the wrong boundary. |
-| Public list items | Readable, but they reveal the list to everyone. |
+| Option            | Why it does not work                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `outbox.query`    | Returns the event with private items still encrypted.                                                        |
+| `storage`         | Stays in one shell on one device, with no Nostr sync.                                                        |
+| A decrypt API     | Gives napplets a key oracle: any ciphertext sent to the user could be decrypted. That is the wrong boundary. |
+| Public list items | Readable, but they reveal the list to everyone.                                                              |
 
 The shell already decrypts private items to merge them during `add` and
 `remove`. Returning those same items to the napplet that may edit the list adds

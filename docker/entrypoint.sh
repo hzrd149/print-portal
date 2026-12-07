@@ -3,6 +3,19 @@
 # then runs the print server CLI as the unprivileged `bun` user.
 set -eu
 
+# Adds a driverless queue. Both generators ask the printer for its formats and
+# options, so it must be on. CUPS's `everywhere` needs PDF, Apple raster (URF) or
+# full PWG raster attributes; cups-filters' `driverless` also takes printers that
+# only accept PWG raster or PostScript.
+add_queue() {
+  lpadmin -p "$1" -E -v "$2" -m everywhere 2>/tmp/lpadmin.err && return 0
+  if lpadmin -p "$1" -E -v "$2" -m "driverless:$2" 2>>/tmp/lpadmin.err; then
+    echo "Added printer $1 with the cups-filters driverless driver"
+    return 0
+  fi
+  return 1
+}
+
 if [ -n "${CUPS_PRINTERS:-}" ]; then
   mkdir -p /run/cups
   cupsd -f &
@@ -30,11 +43,10 @@ if [ -n "${CUPS_PRINTERS:-}" ]; then
       ipp://* | ipps://*) ;;
       *) echo "CUPS_PRINTERS: $name needs an ipp:// or ipps:// URI" >&2; exit 1 ;;
     esac
-    # `everywhere` asks the printer for its formats and options, so it must be on.
     attempt=1
-    until lpadmin -p "$name" -E -v "$uri" -m everywhere 2>/tmp/lpadmin.err; do
+    until add_queue "$name" "$uri"; do
       if [ "$attempt" -ge 5 ]; then
-        echo "Could not add printer $name at $uri: $(cat /tmp/lpadmin.err); restart the container once it is on" >&2
+        echo "Could not add printer $name at $uri: $(grep -v deprecated /tmp/lpadmin.err | tr '\n' ' '); restart the container once it is on" >&2
         lpadmin -x "$name" 2>/dev/null || true # a failed add can leave a queue with no driver
         break
       fi

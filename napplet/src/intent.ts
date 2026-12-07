@@ -55,7 +55,8 @@ export function pajaIntentLink(server: string, pointer?: string, base = PAJA_URL
   const pairs = [`intent=${encodeURIComponent(uri)}`];
   const target = pointer?.trim().replace(/^nostr:/, '');
   if (target) {
-    if (!/^(naddr|nevent)1[02-9ac-hj-np-z]+$/.test(target)) throw Error('The napplet pointer must be an naddr or nevent');
+    if (!/^(naddr|nevent)1[02-9ac-hj-np-z]+$/.test(target))
+      throw Error('The napplet pointer must be an naddr or nevent');
     pairs.push(`${target.startsWith('naddr') ? 'naddr' : 'nevent'}=${encodeURIComponent(target)}`);
   }
   url.search = `?${pairs.join('&')}`;

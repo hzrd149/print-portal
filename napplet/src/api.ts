@@ -85,8 +85,7 @@ export async function pickDocument() {
   while (offset < size) {
     const read = await fs.read(entry.path, { offset, length: Math.min(READ_BYTES, size - offset) });
     const part = Uint8Array.from(atob(read.data), (c) => c.charCodeAt(0));
-    if (!part.length || part.length !== read.bytesRead || read.offset !== offset)
-      throw Error('Incomplete file read');
+    if (!part.length || part.length !== read.bytesRead || read.offset !== offset) throw Error('Incomplete file read');
     bytes.set(part, offset);
     offset += part.length;
   }
@@ -127,9 +126,17 @@ export function sizeProblem(size: number, maxBlob: number, canUpload: boolean) {
  * documents too large to send over ContextVM. The file host sees only
  * ciphertext; the key goes to the print server over the encrypted CVM channel.
  */
-export async function uploadBlob(bytes: Uint8Array<ArrayBuffer>, user: string, onProgress: (share: number) => void): Promise<BlobRef> {
+export async function uploadBlob(
+  bytes: Uint8Array<ArrayBuffer>,
+  user: string,
+  onProgress: (share: number) => void,
+): Promise<BlobRef> {
   const sealed = await encryptDocument(bytes);
-  let result = await upload.upload({ data: new Blob([sealed.ciphertext]), mimeType: 'application/octet-stream', noTransform: true });
+  let result = await upload.upload({
+    data: new Blob([sealed.ciphertext]),
+    mimeType: 'application/octet-stream',
+    noTransform: true,
+  });
   // Large uploads come back `pending`/`uploading`; follow them until they settle.
   while (result.ok && (result.status === 'pending' || result.status === 'uploading')) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -138,13 +145,24 @@ export async function uploadBlob(bytes: Uint8Array<ArrayBuffer>, user: string, o
     result = status;
   }
   if (!result.ok || result.status !== 'complete')
-    throw Error(`The upload ${result.status === 'cancelled' ? 'was cancelled' : `failed${result.error ? `: ${result.error}` : ''}`}`);
-  if (result.sha256 && result.sha256 !== sealed.sha256) throw Error('The file host changed the upload, so it cannot be printed');
+    throw Error(
+      `The upload ${result.status === 'cancelled' ? 'was cancelled' : `failed${result.error ? `: ${result.error}` : ''}`}`,
+    );
+  if (result.sha256 && result.sha256 !== sealed.sha256)
+    throw Error('The file host changed the upload, so it cannot be printed');
   const https = [result.url, ...(result.fallbackUrls ?? [])].filter((u): u is string => !!u?.startsWith('https://'));
   const urls = [...new Set(https)].slice(0, 4);
   // A BUD-10 URI also lets the server find the blob on the user's other Blossom servers.
   if (result.rail === 'blossom')
-    urls.push(formatBlossomUri({ sha256: sealed.sha256, extension: '', servers: https.map((u) => new URL(u).origin), authors: [user], size: sealed.ciphertext.length }));
+    urls.push(
+      formatBlossomUri({
+        sha256: sealed.sha256,
+        extension: '',
+        servers: https.map((u) => new URL(u).origin),
+        authors: [user],
+        size: sealed.ciphertext.length,
+      }),
+    );
   if (!urls.length) throw Error('The file host returned no https link for the upload');
   return { urls, sha256: sealed.sha256, key: sealed.key, iv: sealed.iv };
 }

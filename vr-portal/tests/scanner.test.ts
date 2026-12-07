@@ -8,7 +8,9 @@ test('accepts a bunker link and strips a nostr: prefix and whitespace', () => {
   const uri = `bunker://${key}?relay=wss%3A%2F%2Frelay.nsec.app&secret=abc`;
   expect(parseBunkerScan(uri)).toBe(uri);
   expect(parseBunkerScan(`  nostr:${uri}\n`)).toBe(uri);
-  expect(parseBunkerScan(`bunker://${key}?relay=wss://a.example&relay=wss://b.example`)).toContain('relay=wss://b.example');
+  expect(parseBunkerScan(`bunker://${key}?relay=wss://a.example&relay=wss://b.example`)).toContain(
+    'relay=wss://b.example',
+  );
 });
 
 test('refuses other codes with a reason', () => {

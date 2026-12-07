@@ -19,16 +19,28 @@ export const REQUIRED_NAPS: readonly Nap[] = [
 
 /** The napplet works without these, with the stated fallback. */
 export const OPTIONAL_NAPS: readonly Nap[] = [
-  { domain: 'fs', name: 'NAP-FS', use: "Opens files through the shell. Without it, the browser's file picker is used." },
+  {
+    domain: 'fs',
+    name: 'NAP-FS',
+    use: "Opens files through the shell. Without it, the browser's file picker is used.",
+  },
   { domain: 'theme', name: 'NAP-THEME', use: "Follows the shell's colors. Without it, the default look is used." },
-  { domain: 'storage', name: 'NAP-STORAGE', use: 'Remembers recently used print servers. Without it, they are forgotten.' },
+  {
+    domain: 'storage',
+    name: 'NAP-STORAGE',
+    use: 'Remembers recently used print servers. Without it, they are forgotten.',
+  },
   { domain: 'common', name: 'NAP-COMMON', use: 'Shows profile names. Without it, shortened keys are shown.' },
   {
     domain: 'upload',
     name: 'NAP-UPLOAD',
     use: "Prints files over 2 MiB by uploading them encrypted to the shell's file host. Without it, files are limited to 2 MiB.",
   },
-  { domain: 'intent', name: 'NAP-INTENT', use: 'Opens a print server from a link. Without it, paste the address instead.' },
+  {
+    domain: 'intent',
+    name: 'NAP-INTENT',
+    use: 'Opens a print server from a link. Without it, paste the address instead.',
+  },
 ];
 
 export const domains = (naps: readonly Nap[]) => naps.map((nap) => nap.domain);

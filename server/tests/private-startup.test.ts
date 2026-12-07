@@ -31,17 +31,38 @@ test('serve subscribes without publishing and uses the invitation printed by pub
   const secret = generateSecretKey();
   const url = `ws://127.0.0.1:${relay.port}`;
   const cli = [process.execPath, join(import.meta.dir, '../src/cli.ts')];
-  const env = { ...process.env, DATA_DIR: dir, PRINT_NSEC_FILE: join(dir, 'unused'), RELAYS: 'invalid', RELAY: undefined };
+  const env = {
+    ...process.env,
+    DATA_DIR: dir,
+    PRINT_NSEC_FILE: join(dir, 'unused'),
+    RELAYS: 'invalid',
+    RELAY: undefined,
+  };
   let child;
   try {
     writeFileSync(keyFile, nsecEncode(secret), { mode: 0o600 });
     const result = Bun.spawnSync([...cli, 'pubkey', '--key-file', keyFile, '--relays', url], { env });
     expect(result.exitCode).toBe(0);
     const invitation = result.stdout.toString().trim();
-    expect(decode(invitation)).toMatchObject({ type: 'nprofile', data: { pubkey: getPublicKey(secret), relays: [url] } });
+    expect(decode(invitation)).toMatchObject({
+      type: 'nprofile',
+      data: { pubkey: getPublicKey(secret), relays: [url] },
+    });
 
-    child = Bun.spawn([...cli, 'serve', getPublicKey(generateSecretKey()), '--printers', 'test',
-      '--cvm-key', nsecEncode(secret), '--relays', url], { env, stdout: 'pipe', timeout: 5000 });
+    child = Bun.spawn(
+      [
+        ...cli,
+        'serve',
+        getPublicKey(generateSecretKey()),
+        '--printers',
+        'test',
+        '--cvm-key',
+        nsecEncode(secret),
+        '--relays',
+        url,
+      ],
+      { env, stdout: 'pipe', timeout: 5000 },
+    );
     let output = '';
     for await (const chunk of child.stdout) {
       output += Buffer.from(chunk).toString();

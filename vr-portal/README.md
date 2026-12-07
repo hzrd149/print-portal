@@ -35,12 +35,12 @@ Documents up to 2 MiB are uploaded in 12 KiB chunks over CVM. Larger ones are en
 
 ## Controls
 
-| Device | Point | Click / press | Grab and carry | Other |
-|---|---|---|---|---|
-| Quest / SteamVR controllers | laser from each controller | trigger | trigger or grip | thumbstick ↕ pushes or pulls a held item; ← → snap-turns 30° |
-| Hand tracking | ray from the hand | pinch | pinch and hold | |
-| Desktop | mouse | click | drag; the wheel sets the distance | drag empty space to look; arrow keys look; `P` prints; `Esc` opens the terminal |
-| Phone | touch | tap | drag | drag empty space to look |
+| Device                      | Point                      | Click / press | Grab and carry                    | Other                                                                           |
+| --------------------------- | -------------------------- | ------------- | --------------------------------- | ------------------------------------------------------------------------------- |
+| Quest / SteamVR controllers | laser from each controller | trigger       | trigger or grip                   | thumbstick ↕ pushes or pulls a held item; ← → snap-turns 30°                    |
+| Hand tracking               | ray from the hand          | pinch         | pinch and hold                    |                                                                                 |
+| Desktop                     | mouse                      | click         | drag; the wheel sets the distance | drag empty space to look; arrow keys look; `P` prints; `Esc` opens the terminal |
+| Phone                       | touch                      | tap           | drag                              | drag empty space to look                                                        |
 
 Clicking a shard loads it into the printer, or takes it back out. Clicking a job card shows its details, with REFRESH and CANCEL JOB.
 
@@ -64,6 +64,7 @@ Shared protocol code comes from `../napplet/src/` (`protocol.ts`, `address.ts`, 
 ## Tests
 
 `bun run test:vr` runs:
+
 - `PrintClient` against the real server tools over an in-memory MCP link with a fake CUPS. It covers sign-in, chunked upload with resume, retry without reprinting, cancel and automatic re-login.
 - The session state machine.
 - The settings rows.

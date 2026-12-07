@@ -52,16 +52,27 @@ test('reads a queue into the settings it can offer', () => {
     borderless: false,
   });
   expect(capabilitiesFrom({})).toEqual(NO_CAPABILITIES);
-  expect(capabilitiesFrom({ 'media-left-margin-supported': [0, 300], 'media-right-margin-supported': 0,
-    'media-top-margin-supported': 0, 'media-bottom-margin-supported': [300, 0] }).borderless).toBe(true);
+  expect(
+    capabilitiesFrom({
+      'media-left-margin-supported': [0, 300],
+      'media-right-margin-supported': 0,
+      'media-top-margin-supported': 0,
+      'media-bottom-margin-supported': [300, 0],
+    }).borderless,
+  ).toBe(true);
   expect(defaultOptions(brother)).toEqual({
-    copies: 1, media: 'na_letter_8.5x11in', sides: 'one-sided', color: 'color', numberUp: 1,
+    copies: 1,
+    media: 'na_letter_8.5x11in',
+    sides: 'one-sided',
+    color: 'color',
+    numberUp: 1,
   });
 });
 
 test('checks options against the queue and normalizes them', () => {
   expect(checkOptions({ copies: 1, pages: ' 5, 1-2 ,7-', scaling: 'fit' }, brother)).toEqual({
-    scaling: 'fit', pages: '1-2,5,7-9999',
+    scaling: 'fit',
+    pages: '1-2,5,7-9999',
   });
   expect(() => checkOptions({ copies: 0 }, brother)).toThrow('between 1 and 10');
   expect(() => checkOptions({ copies: 2 }, NO_CAPABILITIES)).toThrow('between 1 and 1');
@@ -70,14 +81,17 @@ test('checks options against the queue and normalizes them', () => {
   expect(() => checkOptions({ borderless: true }, brother)).toThrow('borderless');
   expect(() => checkOptions({ pages: '1-3' }, NO_CAPABILITIES)).toThrow('page ranges');
   expect(checkOptions({ borderless: true }, { ...brother, borderless: true })).toEqual({
-    media: 'na_letter_8.5x11in', borderless: true,
+    media: 'na_letter_8.5x11in',
+    borderless: true,
   });
 });
 
 test('parses page ranges', () => {
-  expect(parsePageRanges('3,1-2')).toEqual([[1, 2], [3, 3]]);
-  for (const bad of ['', '0', '3-1', 'a', '1-3,2', '1--2'])
-    expect(() => parsePageRanges(bad)).toThrow();
+  expect(parsePageRanges('3,1-2')).toEqual([
+    [1, 2],
+    [3, 3],
+  ]);
+  for (const bad of ['', '0', '3-1', 'a', '1-3,2', '1--2']) expect(() => parsePageRanges(bad)).toThrow();
 });
 
 test('names and measures media', () => {
@@ -101,6 +115,9 @@ test('encodes options as IPP job template attributes', () => {
   expect(attrs[3].value).toEqual([range(1, 2), range(5, 5)]);
   const [col] = jobTemplate({ media: 'iso_a4_210x297mm', borderless: true });
   expect(col).toMatchObject({ name: 'media-col', tag: IppTag.BegCollection });
-  expect(col.value).toMatchObject({ 'media-size': { 'x-dimension': 21000, 'y-dimension': 29700 }, 'media-top-margin': 0 });
+  expect(col.value).toMatchObject({
+    'media-size': { 'x-dimension': 21000, 'y-dimension': 29700 },
+    'media-top-margin': 0,
+  });
   expect(jobTemplate({})).toEqual([]);
 });

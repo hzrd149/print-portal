@@ -23,7 +23,8 @@ const wsRelays = (list: unknown) =>
 export function bunkerFromNostrJson(name: string, json: unknown): { uri: string; pubkey: string; guessed: boolean } {
   const doc = (json ?? {}) as { names?: Record<string, unknown>; nip46?: unknown; relays?: Record<string, unknown> };
   const pubkey = doc.names?.[name];
-  if (typeof pubkey !== 'string' || !/^[0-9a-f]{64}$/i.test(pubkey)) throw Error(`That domain lists no key for "${name}"`);
+  if (typeof pubkey !== 'string' || !/^[0-9a-f]{64}$/i.test(pubkey))
+    throw Error(`That domain lists no key for "${name}"`);
   const key = pubkey.toLowerCase();
   const nip46 = (doc.nip46 ?? {}) as Record<string, unknown>;
   let relays = wsRelays(nip46[key] ?? nip46[pubkey]);
@@ -31,7 +32,8 @@ export function bunkerFromNostrJson(name: string, json: unknown): { uri: string;
   // Without signer relays, the NIP-05 relays are only a guess at where the
   // signer listens, so also ask on the relays signer apps default to.
   const guessed = !relays.length;
-  if (guessed) relays = [...new Set([...FALLBACK_BUNKER_RELAYS, ...wsRelays(doc.relays?.[key] ?? doc.relays?.[pubkey])])];
+  if (guessed)
+    relays = [...new Set([...FALLBACK_BUNKER_RELAYS, ...wsRelays(doc.relays?.[key] ?? doc.relays?.[pubkey])])];
   const query = relays.map((r) => `relay=${encodeURIComponent(r)}`).join('&');
   return { uri: `bunker://${key}?${query}`, pubkey: key, guessed };
 }

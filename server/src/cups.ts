@@ -35,7 +35,10 @@ const states: Record<number, string> = {
 };
 
 const statusNames = new Map<number, string>(
-  Object.entries(IppStatusCode).map(([name, code]) => [code, name.replace(/[A-Z]/g, (c, i) => (i ? '-' : '') + c.toLowerCase())]),
+  Object.entries(IppStatusCode).map(([name, code]) => [
+    code,
+    name.replace(/[A-Z]/g, (c, i) => (i ? '-' : '') + c.toLowerCase()),
+  ]),
 );
 
 /** `client-error-not-found (0x0406): No such job`, using CUPS's own explanation when it gives one. */
@@ -52,7 +55,8 @@ export function describeStatus(response: IppResponse) {
 /** Socket failures name the socket, so a stopped scheduler is obvious in the log. */
 function unreachable(socketPath: string, error: unknown, seconds: number) {
   const code = (error as { code?: string; name?: string })?.code ?? (error as { name?: string })?.name;
-  const reason = code === 'TimeoutError' || code === 'ABORT_ERR' ? `no answer within ${seconds} s` : code ?? String(error);
+  const reason =
+    code === 'TimeoutError' || code === 'ABORT_ERR' ? `no answer within ${seconds} s` : (code ?? String(error));
   return Error(`CUPS unreachable at ${socketPath}: ${reason}`, { cause: error });
 }
 
@@ -111,9 +115,7 @@ async function send(
         res.on('end', () => resolve(Buffer.concat(chunks)));
       },
     );
-    req.on('error', (error) =>
-      reject(/^CUPS /.test(error.message) ? error : unreachable(socketPath, error, seconds)),
-    );
+    req.on('error', (error) => reject(/^CUPS /.test(error.message) ? error : unreachable(socketPath, error, seconds)));
     req.end(body);
   });
   return decodeIppResponse(bytes);
@@ -129,9 +131,7 @@ function groups(response: IppResponse, tag: number) {
 /** Startup guidance only: a reachable scheduler with no queues differs from a missing socket. */
 export async function listQueues(): Promise<string[] | null> {
   try {
-    const response = await send('/', GET_PRINTERS, [
-      attr(IppTag.Keyword, 'requested-attributes', 'printer-name'),
-    ]);
+    const response = await send('/', GET_PRINTERS, [attr(IppTag.Keyword, 'requested-attributes', 'printer-name')]);
     if (response.statusCode === IppStatusCode.ClientErrorNotFound) return [];
     return groups(response, IppTag.PrinterAttributes)
       .map((g) => g['printer-name'])
@@ -165,15 +165,23 @@ function queueRequest(
 
 const capabilityAttributes = [
   'copies-supported',
-  'media-supported', 'media-default',
-  'sides-supported', 'sides-default',
-  'print-color-mode-supported', 'print-color-mode-default',
-  'orientation-requested-supported', 'orientation-requested-default',
-  'print-scaling-supported', 'print-scaling-default',
-  'number-up-supported', 'number-up-default',
+  'media-supported',
+  'media-default',
+  'sides-supported',
+  'sides-default',
+  'print-color-mode-supported',
+  'print-color-mode-default',
+  'orientation-requested-supported',
+  'orientation-requested-default',
+  'print-scaling-supported',
+  'print-scaling-default',
+  'number-up-supported',
+  'number-up-default',
   'page-ranges-supported',
-  'media-bottom-margin-supported', 'media-left-margin-supported',
-  'media-right-margin-supported', 'media-top-margin-supported',
+  'media-bottom-margin-supported',
+  'media-left-margin-supported',
+  'media-right-margin-supported',
+  'media-top-margin-supported',
 ];
 
 const list = (value: unknown) => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
@@ -241,12 +249,23 @@ export function jobTemplate(options: PrintOptions): IppAttribute[] {
   if (options.scaling) out.push(attr(IppTag.Keyword, 'print-scaling', options.scaling));
   if (options.numberUp) out.push(attr(IppTag.Integer, 'number-up', options.numberUp));
   if (options.pages)
-    out.push(attr(IppTag.RangeOfInteger, 'page-ranges', parsePageRanges(options.pages).map(([a, b]) => range(a, b))));
+    out.push(
+      attr(
+        IppTag.RangeOfInteger,
+        'page-ranges',
+        parsePageRanges(options.pages).map(([a, b]) => range(a, b)),
+      ),
+    );
   return out;
 }
 
 const jobAttributes = attr(IppTag.Keyword, 'requested-attributes', [
-  'job-id', 'job-name', 'job-state', 'job-printer-uri', 'job-state-reasons', 'job-printer-state-message',
+  'job-id',
+  'job-name',
+  'job-state',
+  'job-printer-uri',
+  'job-state-reasons',
+  'job-printer-state-message',
 ]);
 
 const quietReasons = new Set(['none', 'job-completed-successfully', 'job-printing', 'job-queued', 'job-incoming']);
@@ -256,14 +275,17 @@ export function jobReason(job: Record<string, unknown>, state: number) {
   if (![4, 6, 7, 8].includes(state)) return null;
   const message = job['job-printer-state-message'];
   if (typeof message === 'string' && message.trim()) return message.trim().slice(0, 200);
-  const reasons = list(job['job-state-reasons']).filter((r): r is string => typeof r === 'string' && !quietReasons.has(r));
+  const reasons = list(job['job-state-reasons']).filter(
+    (r): r is string => typeof r === 'string' && !quietReasons.has(r),
+  );
   return reasons.join(', ').slice(0, 200) || null;
 }
 
 function jobsOnQueue(response: IppResponse, printer: string) {
   const suffix = '/' + encodeURIComponent(printer);
-  return groups(response, IppTag.JobAttributes)
-    .filter((job) => typeof job['job-printer-uri'] === 'string' && job['job-printer-uri'].endsWith(suffix));
+  return groups(response, IppTag.JobAttributes).filter(
+    (job) => typeof job['job-printer-uri'] === 'string' && job['job-printer-uri'].endsWith(suffix),
+  );
 }
 
 export const cups: Queue = {
@@ -271,10 +293,7 @@ export const cups: Queue = {
     const result = await queueRequest(
       printer,
       IppOperation.PrintJob,
-      [
-        attr(IppTag.NameWithoutLanguage, 'job-name', title),
-        attr(IppTag.MimeMediaType, 'document-format', format),
-      ],
+      [attr(IppTag.NameWithoutLanguage, 'job-name', title), attr(IppTag.MimeMediaType, 'document-format', format)],
       document,
       jobTemplate(options),
     );
@@ -305,23 +324,24 @@ export const cups: Queue = {
     const finished = new Map<string, { id: number; status: string; reason: string | null }>();
     for (const job of jobsOnQueue(result, printer)) {
       const { 'job-name': title, 'job-id': id, 'job-state': state } = job;
-      if (typeof title === 'string' && typeof id === 'number' && typeof state === 'number' && state >= 7 && states[state])
+      if (
+        typeof title === 'string' &&
+        typeof id === 'number' &&
+        typeof state === 'number' &&
+        state >= 7 &&
+        states[state]
+      )
         finished.set(title, { id, status: states[state], reason: jobReason(job, state) });
     }
     return finished;
   },
   async inspect(title, printer, cupsId, cancel) {
-    const lookup =
-      cupsId === null ? attr(IppTag.Keyword, 'which-jobs', 'all') : attr(IppTag.Integer, 'job-id', cupsId);
-    const result = await queueRequest(
-      printer,
-      cupsId === null ? IppOperation.GetJobs : IppOperation.GetJobAttributes,
-      [lookup, jobAttributes],
-    );
-    if (
-      result.statusCode === IppStatusCode.ClientErrorNotFound ||
-      result.statusCode === IppStatusCode.ClientErrorGone
-    )
+    const lookup = cupsId === null ? attr(IppTag.Keyword, 'which-jobs', 'all') : attr(IppTag.Integer, 'job-id', cupsId);
+    const result = await queueRequest(printer, cupsId === null ? IppOperation.GetJobs : IppOperation.GetJobAttributes, [
+      lookup,
+      jobAttributes,
+    ]);
+    if (result.statusCode === IppStatusCode.ClientErrorNotFound || result.statusCode === IppStatusCode.ClientErrorGone)
       return { status: 'unknown', reason: 'CUPS has no record of this job' };
     const job = jobsOnQueue(result, printer).find((g) => g['job-name'] === title);
     const id = job?.['job-id'],

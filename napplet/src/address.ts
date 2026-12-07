@@ -36,7 +36,6 @@ export function serverAddress(server: ServerRef): string {
   return nprofileEncode({ pubkey: server.pubkey, relays: server.relays ?? DEFAULT_RELAYS });
 }
 
-
 /** A user pubkey from an npub, nprofile, `nostr:` URI or 64-hex string. */
 export function parsePubkey(input: string): string {
   const value = input.trim().replace(/^nostr:/, '');

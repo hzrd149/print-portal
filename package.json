@@ -7,7 +7,8 @@
   "workspaces": [
     "server",
     "napplet",
-    "vr-portal"
+    "vr-portal",
+    "website"
   ],
   "trustedDependencies": [
     "esbuild"
@@ -31,11 +32,13 @@
     "test:conformance": "bun run --cwd napplet test:conformance",
     "test:conformance:ui": "bun run --cwd napplet test:conformance:ui",
     "test:napplet": "bun run --cwd napplet test",
-    "test:vr": "bun run --cwd vr-portal test"
+    "test:vr": "bun run --cwd vr-portal test",
+    "format": "prettier -w ."
   },
   "packageManager": "bun@1.4.5",
   "license": "MIT",
   "devDependencies": {
+    "prettier": "^3.10.2",
     "typescript": "^6.0.3"
   }
 }

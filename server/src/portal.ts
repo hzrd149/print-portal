@@ -67,10 +67,16 @@ export class Portal {
       CREATE TABLE IF NOT EXISTS chunks(upload TEXT REFERENCES uploads(id) ON DELETE CASCADE, pos INTEGER, data BLOB, PRIMARY KEY(upload,pos));
       CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,owner TEXT,printer TEXT,status TEXT,created INTEGER,cups_id INTEGER);
       CREATE TABLE IF NOT EXISTS audit(actor TEXT,action TEXT,target TEXT,detail TEXT,created INTEGER);`);
-    const columns = db.query<{ name: string }, []>('PRAGMA table_info(jobs)').all().map((c) => c.name);
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(jobs)')
+      .all()
+      .map((c) => c.name);
     if (!columns.includes('options')) db.exec("ALTER TABLE jobs ADD COLUMN options TEXT NOT NULL DEFAULT '{}'");
     if (!columns.includes('reason')) db.exec('ALTER TABLE jobs ADD COLUMN reason TEXT');
-    const uploadColumns = db.query<{ name: string }, []>('PRAGMA table_info(uploads)').all().map((c) => c.name);
+    const uploadColumns = db
+      .query<{ name: string }, []>('PRAGMA table_info(uploads)')
+      .all()
+      .map((c) => c.name);
     if (!uploadColumns.includes('blob')) db.exec('ALTER TABLE uploads ADD COLUMN blob TEXT');
     this.accountsView();
   }
@@ -120,7 +126,9 @@ export class Portal {
   audit(actor: string, action: string, target: string, detail: string, summary: unknown = detail || undefined) {
     this.db.run('INSERT INTO audit VALUES(?,?,?,?,?)', [actor, action, target, detail, Date.now()]);
     const about = typeof summary === 'string' ? summary : JSON.stringify(summary);
-    console.log(`Admin ${who(actor)}: ${action} ${action === 'cancel' ? target : who(target)}${about ? ` ${about}` : ''}`);
+    console.log(
+      `Admin ${who(actor)}: ${action} ${action === 'cancel' ? target : who(target)}${about ? ` ${about}` : ''}`,
+    );
   }
   edit(
     actor: string,
@@ -152,7 +160,12 @@ export class Portal {
           change.daily_jobs ?? before.daily_jobs,
           key,
         ]);
-        const { previous_printers: _p, create: _c, pubkey: _k, ...changed } = change as typeof change & { pubkey?: string };
+        const {
+          previous_printers: _p,
+          create: _c,
+          pubkey: _k,
+          ...changed
+        } = change as typeof change & { pubkey?: string };
         this.audit(actor, 'account', key, JSON.stringify({ before, change }), changed);
       })
       .immediate();
@@ -181,14 +194,18 @@ export class Portal {
   async printerStats() {
     const pending = this.db.query<StoredJob, []>(`SELECT * FROM jobs WHERE ${unfinishedJob}`).all();
     const byQueue = Map.groupBy(pending, (job) => job.printer);
-    const lookups = await Promise.all(this.queues.filter((name) => byQueue.has(name)).map(async (name) => ({
-      jobs: byQueue.get(name)!,
-      // An unavailable scheduler or expired CUPS history leaves the last known status intact.
-      finished: await this.cups.finished(name).catch((error) => {
-        console.log(`CUPS: could not check finished jobs on ${name}: ${errorText(error)}`);
-        return null;
-      }),
-    })));
+    const lookups = await Promise.all(
+      this.queues
+        .filter((name) => byQueue.has(name))
+        .map(async (name) => ({
+          jobs: byQueue.get(name)!,
+          // An unavailable scheduler or expired CUPS history leaves the last known status intact.
+          finished: await this.cups.finished(name).catch((error) => {
+            console.log(`CUPS: could not check finished jobs on ${name}: ${errorText(error)}`);
+            return null;
+          }),
+        })),
+    );
     const markFinished = this.db.query(
       `UPDATE jobs SET status=?,reason=?,cups_id=COALESCE(cups_id,?) WHERE id=? AND ${unfinishedJob}
         AND (cups_id IS NULL OR cups_id=?)`,
@@ -230,13 +247,15 @@ export class Portal {
     if (changes) console.log(`Expired ${changes} unfinished upload${changes === 1 ? '' : 's'}`);
   }
   remove(actor: string, key: string) {
-    this.db.transaction(() => {
-      if (!this.user(actor).owner) throw Error('Server owner required');
-      if (actor === key) throw Error('Cannot remove the server owner');
-      if (!this.db.run('DELETE FROM users WHERE pubkey=?', [key]).changes) throw Error('Unknown account');
-      this.db.run('DELETE FROM uploads WHERE owner=?', [key]);
-      this.audit(actor, 'remove', key, '');
-    }).immediate();
+    this.db
+      .transaction(() => {
+        if (!this.user(actor).owner) throw Error('Server owner required');
+        if (actor === key) throw Error('Cannot remove the server owner');
+        if (!this.db.run('DELETE FROM users WHERE pubkey=?', [key]).changes) throw Error('Unknown account');
+        this.db.run('DELETE FROM uploads WHERE owner=?', [key]);
+        this.audit(actor, 'remove', key, '');
+      })
+      .immediate();
   }
   /** The largest document this server downloads as a blob; 0 when it does not. */
   get maxBlobBytes() {
@@ -254,9 +273,7 @@ export class Portal {
       if (blob && !this.blobs) throw Error('This print server does not download documents');
       if (size < 1 || size > (blob ? this.maxBlobBytes : MAX_BYTES))
         throw Error(`Document too large: this print server takes up to ${MiB(blob ? this.maxBlobBytes : MAX_BYTES)}`);
-      const row = this.db
-        .query<{ n: number }, [string]>('SELECT COUNT(*) n FROM uploads WHERE owner=?')
-        .get(owner)!;
+      const row = this.db.query<{ n: number }, [string]>('SELECT COUNT(*) n FROM uploads WHERE owner=?').get(owner)!;
       if (row.n >= 3) throw Error('Upload limit reached');
       this.db.run('INSERT INTO uploads(id,owner,size,digest,expires,blob) VALUES(?,?,?,?,?,?)', [
         id,
@@ -364,7 +381,10 @@ export class Portal {
     const about = `Job ${id} from ${who(owner)} on ${printer} (${format}, ${document.length} bytes${settings})`;
     try {
       const cupsId = await this.cups.submit(printer, id, document, format, options);
-      this.db.run("UPDATE jobs SET status=CASE WHEN status='unknown' THEN 'accepted' ELSE status END,cups_id=? WHERE id=?", [cupsId, id]);
+      this.db.run(
+        "UPDATE jobs SET status=CASE WHEN status='unknown' THEN 'accepted' ELSE status END,cups_id=? WHERE id=?",
+        [cupsId, id],
+      );
       console.log(`${about}: accepted as CUPS job ${cupsId}`);
     } catch (error) {
       if (error instanceof PrintRejected) {
@@ -395,7 +415,9 @@ export class Portal {
     const started = Date.now();
     const { bytes, from } = await this.blobs.download(blob, upload.size + TAG_BYTES);
     const document = Buffer.from(await decryptDocument(bytes, blob.key, blob.iv));
-    console.log(`Upload ${id}: downloaded ${MiB(bytes.length)} from ${from} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    console.log(
+      `Upload ${id}: downloaded ${MiB(bytes.length)} from ${from} in ${((Date.now() - started) / 1000).toFixed(1)} s`,
+    );
     return document;
   }
   private logStatus(job: StoredJob, { status, reason }: JobState) {
@@ -413,7 +435,10 @@ export class Portal {
       });
       // A job CUPS cannot find keeps the reason it already has (for example a lost receipt).
       const reason = state.status === 'unknown' && job.reason ? job.reason : (state.reason ?? null);
-      if (this.db.run('UPDATE jobs SET status=?,reason=? WHERE id=? AND status=?', [state.status, reason, id, job.status]).changes)
+      if (
+        this.db.run('UPDATE jobs SET status=?,reason=? WHERE id=? AND status=?', [state.status, reason, id, job.status])
+          .changes
+      )
         this.logStatus(job, { ...state, reason });
     }
     const result = this.job(id)!;

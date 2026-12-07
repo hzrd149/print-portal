@@ -58,7 +58,9 @@ Allow all
     const title = crypto.randomUUID();
     const pdf = Buffer.from('%PDF-1.4\n%%EOF\n');
     await expect(cups.submit('missing', title, pdf, 'application/pdf')).rejects.toThrow(PrintRejected);
-    await expect(cups.submit('missing', title, pdf, 'application/pdf')).rejects.toThrow(/^CUPS rejected the print job: client-error-/);
+    await expect(cups.submit('missing', title, pdf, 'application/pdf')).rejects.toThrow(
+      /^CUPS rejected the print job: client-error-/,
+    );
     expect(await cups.formats('smoke')).toContain('application/octet-stream');
     const id = await cups.submit('smoke', title, pdf, 'application/pdf');
     expect((await cups.inspect(title, 'smoke', id, false)).status).toBe('queued');
@@ -70,8 +72,15 @@ Allow all
     // Every job template attribute, the media-col collection and page-ranges included, must encode
     // well enough that CUPS accepts it rather than answering client-error-bad-request.
     const withOptions = await cups.submit('smoke', crypto.randomUUID(), pdf, 'application/pdf', {
-      copies: 2, sides: 'two-sided-long-edge', color: 'monochrome', orientation: 4,
-      scaling: 'fit', numberUp: 2, pages: '1-2,4', media: 'iso_a4_210x297mm', borderless: true,
+      copies: 2,
+      sides: 'two-sided-long-edge',
+      color: 'monochrome',
+      orientation: 4,
+      scaling: 'fit',
+      numberUp: 2,
+      pages: '1-2,4',
+      media: 'iso_a4_210x297mm',
+      borderless: true,
     });
     expect(withOptions).toBeGreaterThan(id);
     expect((await cups.capabilities('smoke')).copies).toBeGreaterThanOrEqual(1);

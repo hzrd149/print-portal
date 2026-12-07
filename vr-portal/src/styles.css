@@ -59,7 +59,9 @@ body {
   transform: translate(-50%, -100%);
   border-radius: 50%;
   background: linear-gradient(#ffd319, #ff2975 70%);
-  mask: repeating-linear-gradient(#000 0 14px, transparent 14px 20px) bottom / 100% 45% no-repeat, linear-gradient(#000, #000) top / 100% 55% no-repeat;
+  mask:
+    repeating-linear-gradient(#000 0 14px, transparent 14px 20px) bottom / 100% 45% no-repeat,
+    linear-gradient(#000, #000) top / 100% 55% no-repeat;
   filter: drop-shadow(0 0 40px #ff2975);
 }
 #backdrop .grid {
@@ -68,7 +70,8 @@ body {
   right: -50%;
   top: 50%;
   bottom: -20%;
-  background-image: linear-gradient(var(--magenta) 2px, transparent 2px), linear-gradient(90deg, var(--magenta) 2px, transparent 2px);
+  background-image:
+    linear-gradient(var(--magenta) 2px, transparent 2px), linear-gradient(90deg, var(--magenta) 2px, transparent 2px);
   background-size: 60px 60px;
   transform: perspective(300px) rotateX(70deg);
   transform-origin: top;
@@ -103,7 +106,11 @@ body {
   font-size: clamp(30px, 7vw, 64px);
   letter-spacing: 0.08em;
   color: #fff;
-  text-shadow: 0 0 12px var(--pink), 0 0 32px var(--magenta), 3px 0 var(--cyan), -3px 0 var(--magenta);
+  text-shadow:
+    0 0 12px var(--pink),
+    0 0 32px var(--magenta),
+    3px 0 var(--cyan),
+    -3px 0 var(--magenta);
   animation: flicker 6s infinite;
   text-align: center;
 }
@@ -117,16 +124,29 @@ body {
   text-shadow: 0 0 8px var(--cyan);
 }
 @keyframes flicker {
-  0%, 92%, 100% { opacity: 1; transform: none; }
-  93% { opacity: 0.6; transform: translateX(2px) skewX(-4deg); }
-  95% { opacity: 1; transform: translateX(-2px); }
+  0%,
+  92%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+  93% {
+    opacity: 0.6;
+    transform: translateX(2px) skewX(-4deg);
+  }
+  95% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
 }
 
 .card {
   width: min(640px, 100%);
   background: var(--panel);
   border: 1px solid var(--cyan);
-  box-shadow: 0 0 18px rgba(0, 240, 255, 0.25), inset 0 0 24px rgba(0, 240, 255, 0.06);
+  box-shadow:
+    0 0 18px rgba(0, 240, 255, 0.25),
+    inset 0 0 24px rgba(0, 240, 255, 0.06);
   clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
   padding: 18px 20px 20px;
   backdrop-filter: blur(6px);
@@ -186,7 +206,10 @@ button {
   padding: 11px 16px;
   cursor: pointer;
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
 }
 button:hover:not(:disabled) {
   background: rgba(0, 240, 255, 0.2);
@@ -348,7 +371,9 @@ button.big {
 .viewfinder::before {
   inset: 15% 25%;
   border: 2px solid var(--pink);
-  box-shadow: 0 0 0 100vmax rgba(5, 1, 15, 0.35), 0 0 14px var(--magenta);
+  box-shadow:
+    0 0 0 100vmax rgba(5, 1, 15, 0.35),
+    0 0 14px var(--magenta);
 }
 .viewfinder::after {
   left: 25%;
@@ -427,7 +452,8 @@ button.big {
 #hud {
   position: fixed;
   inset: auto 0 0 0;
-  padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
   display: flex;
   align-items: flex-end;
   justify-content: space-between;

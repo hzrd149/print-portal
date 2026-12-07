@@ -30,7 +30,10 @@ test('BUD-10 URIs parse and format', () => {
   expect(parseBlossomUri(formatBlossomUri(parsed))).toEqual(parsed);
   expect(parseBlossomUri(`blossom:${hash}`)).toMatchObject({ extension: '', servers: [], authors: [] });
   // http hints and malformed authors are dropped; non-blossom URIs are not parsed.
-  expect(parseBlossomUri(`blossom:${hash}?xs=http://plain.example&as=nope`)).toMatchObject({ servers: [], authors: [] });
+  expect(parseBlossomUri(`blossom:${hash}?xs=http://plain.example&as=nope`)).toMatchObject({
+    servers: [],
+    authors: [],
+  });
   expect(parseBlossomUri('https://cdn.example.com/x')).toBeNull();
   expect(parseBlossomUri('blossom:1234')).toBeNull();
 });
@@ -46,22 +49,47 @@ test('documents round-trip through AES-GCM and refuse the wrong key', async () =
 });
 
 test('only public addresses are reachable', async () => {
-  for (const a of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0',
-    '224.0.0.1', '255.255.255.255', '::1', '::', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1', '64:ff9b::a00:1'])
+  for (const a of [
+    '127.0.0.1',
+    '10.1.2.3',
+    '172.20.0.1',
+    '192.168.1.1',
+    '169.254.169.254',
+    '100.64.0.1',
+    '0.0.0.0',
+    '224.0.0.1',
+    '255.255.255.255',
+    '::1',
+    '::',
+    'fd00::1',
+    'fe80::1',
+    '::ffff:10.0.0.1',
+    '64:ff9b::a00:1',
+  ])
     expect(isPublicAddress(a)).toBe(false);
   for (const a of ['8.8.8.8', '1.1.1.1', '2606:4700::1111']) expect(isPublicAddress(a)).toBe(true);
   const fake = (addresses: string[]) =>
     publicLookup(((_host: string, _options: unknown, callback: (e: null, a: LookupAddress[]) => void) =>
-      callback(null, addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })))) as never);
+      callback(
+        null,
+        addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })),
+      )) as never);
   const resolve = (lookup: ReturnType<typeof fake>) =>
-    new Promise((ok, fail) => (lookup as never as Function)('h.example', { all: true }, (e: Error | null, a: unknown) => (e ? fail(e) : ok(a))));
+    new Promise((ok, fail) =>
+      (lookup as never as Function)('h.example', { all: true }, (e: Error | null, a: unknown) => (e ? fail(e) : ok(a))),
+    );
   expect(await resolve(fake(['8.8.8.8']))).toEqual([{ address: '8.8.8.8', family: 4 }]);
   // One private answer taints the host: no picking the public one and hoping.
   await expect(resolve(fake(['8.8.8.8', '127.0.0.1']))).rejects.toThrow('private address');
 });
 
 test('the downloader refuses private hosts and plain http', async () => {
-  const blob: BlobRef = { urls: ['https://internal.example/x', 'http://plain.example/x'], sha256: hash, key: '0'.repeat(64), iv: '0'.repeat(24) };
+  const blob: BlobRef = {
+    urls: ['https://internal.example/x', 'http://plain.example/x'],
+    sha256: hash,
+    key: '0'.repeat(64),
+    iv: '0'.repeat(24),
+  };
   const local = ((_h: string, _o: unknown, cb: (e: null, a: LookupAddress[]) => void) =>
     cb(null, [{ address: '127.0.0.1', family: 4 }])) as never;
   await expect(makeDownloader(async () => [], local)(blob, 100)).rejects.toThrow('private address');
@@ -69,7 +97,11 @@ test('the downloader refuses private hosts and plain http', async () => {
 
 test('candidates: URLs first, then server hints, then the author server list', async () => {
   const blob: BlobRef = {
-    urls: ['https://first.example/file', `blossom:${hash}.pdf?xs=hint.example&as=${author}`, `blossom:${'ef'.repeat(32)}?xs=wrong.example`],
+    urls: [
+      'https://first.example/file',
+      `blossom:${hash}.pdf?xs=hint.example&as=${author}`,
+      `blossom:${'ef'.repeat(32)}?xs=wrong.example`,
+    ],
     sha256: hash,
     key: '',
     iv: '',
@@ -80,11 +112,7 @@ test('candidates: URLs first, then server hints, then the author server list', a
       asked.push(who);
       return ['https://listed.example', 'https://hint.example'];
     }),
-  ).toEqual([
-    'https://first.example/file',
-    `https://hint.example/${hash}.pdf`,
-    `https://listed.example/${hash}.pdf`,
-  ]);
+  ).toEqual(['https://first.example/file', `https://hint.example/${hash}.pdf`, `https://listed.example/${hash}.pdf`]);
   expect(asked).toEqual([author]);
 });
 
@@ -115,7 +143,12 @@ test('large documents arrive as encrypted blobs within the server limit', async 
   plain.set(new TextEncoder().encode('%PDF-1.7\n'));
   const digest = createHash('sha256').update(plain).digest('hex');
   const sealed = await encryptDocument(plain);
-  const blob: BlobRef = { urls: [`blossom:${sealed.sha256}?xs=cdn.example`], sha256: sealed.sha256, key: sealed.key, iv: sealed.iv };
+  const blob: BlobRef = {
+    urls: [`blossom:${sealed.sha256}?xs=cdn.example`],
+    sha256: sealed.sha256,
+    key: sealed.key,
+    iv: sealed.iv,
+  };
 
   // Over 2 MiB needs a blob; a blob may not exceed the operator's limit.
   expect(() => portal.begin(owner, crypto.randomUUID(), plain.length, digest)).toThrow('up to 2.0 MiB');
@@ -138,7 +171,9 @@ test('large documents arrive as encrypted blobs within the server limit', async 
   // Same id, different blob: a conflict, not a silent swap.
   const id = crypto.randomUUID();
   portal.begin(owner, id, plain.length, digest, blob);
-  expect(() => portal.begin(owner, id, plain.length, digest, { ...blob, iv: '1'.repeat(24) })).toThrow('Upload conflict');
+  expect(() => portal.begin(owner, id, plain.length, digest, { ...blob, iv: '1'.repeat(24) })).toThrow(
+    'Upload conflict',
+  );
   expect((await portal.submit(owner, id, 'office')).status).toBe('accepted');
   expect(handed[0].equals(Buffer.from(plain))).toBe(true);
 

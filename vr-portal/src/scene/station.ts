@@ -28,7 +28,10 @@ export function buildStation(world: World, session: Session, options: StationOpt
   input.onLook = (dx, dy) => world.look(dx, dy);
   input.onTurn = (radians) => world.turn(radians);
 
-  const printer = new PrinterMachine({ print: () => void session.print(), stepPrinter: (dir) => session.stepPrinter(dir) });
+  const printer = new PrinterMachine({
+    print: () => void session.print(),
+    stepPrinter: (dir) => session.stepPrinter(dir),
+  });
   scene.add(printer.group);
   input.add(printer.screen);
   input.add(printer.button);
@@ -129,7 +132,13 @@ export function buildStation(world: World, session: Session, options: StationOpt
         hud.glitch(0.5);
         break;
       case 'job-changed':
-        audio.play(cue.job.status === 'completed' ? 'success' : ['failed', 'rejected'].includes(cue.job.status) ? 'error' : 'click');
+        audio.play(
+          cue.job.status === 'completed'
+            ? 'success'
+            : ['failed', 'rejected'].includes(cue.job.status)
+              ? 'error'
+              : 'click',
+        );
         if (cue.job.status === 'completed') world.environment.pulse();
         break;
       case 'shredded-doc':

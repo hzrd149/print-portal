@@ -12,7 +12,16 @@ describe('napplet:print/open', () => {
     expect(intentServer({ server: nprofile })).toBe(nprofile);
     expect(intentServer({ server: ` nostr:${nprofile} ` })).toBe(nprofile);
     expect(intentServer({ server: pubkey })).toBe(pubkey);
-    for (const payload of [undefined, null, 'x', [nprofile], {}, { server: 1 }, { server: 'npub1xyz' }, { server: 'x'.repeat(3000) }]) {
+    for (const payload of [
+      undefined,
+      null,
+      'x',
+      [nprofile],
+      {},
+      { server: 1 },
+      { server: 'npub1xyz' },
+      { server: 'x'.repeat(3000) },
+    ]) {
       expect(intentServer(payload)).toBeUndefined();
     }
   });

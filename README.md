@@ -38,9 +38,9 @@ lpstat -p                                        # the host's queue names
 In `compose.yaml`, uncomment the `/run/cups` volume:
 
 ```yaml
-    volumes:
-      - data:/data
-      - /run/cups:/run/cups:ro
+volumes:
+  - data:/data
+  - /run/cups:/run/cups:ro
 ```
 
 Then start it with your queue names:

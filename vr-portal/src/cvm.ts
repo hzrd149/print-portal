@@ -96,7 +96,9 @@ export class PrintClient {
       undefined,
       { timeout: timeoutMs },
     );
-    const text = (result.content as { type: string; text?: string }[] | undefined)?.find((c) => c.type === 'text')?.text;
+    const text = (result.content as { type: string; text?: string }[] | undefined)?.find(
+      (c) => c.type === 'text',
+    )?.text;
     if (result.isError) {
       // Sessions live in the server's memory: an hour passes, or it restarts.
       if (retry && text === SESSION_EXPIRED && this.account) {
@@ -112,7 +114,12 @@ export class PrintClient {
   async login(onStep?: (step: LoginStep) => void): Promise<Account> {
     onStep?.('contact');
     const user = (this.user ??= await this.signer.getPublicKey());
-    const c = await this.call<{ session: string; challenge: string; server: string }>('auth_challenge', {}, 30_000, false);
+    const c = await this.call<{ session: string; challenge: string; server: string }>(
+      'auth_challenge',
+      {},
+      30_000,
+      false,
+    );
     if (c.server !== this.server.pubkey) throw Error('Unexpected server identity');
     if (c.session !== this.link.session) throw Error('The server reported another session');
     onStep?.('sign');
@@ -152,7 +159,11 @@ export class PrintClient {
    * Stage a document on the server. Idempotent: chunks the server already
    * holds are skipped, so a retry after a dropped connection resumes.
    */
-  async upload(doc: { id: string; digest: string; size: number }, upload: Upload, onProgress?: (share: number) => void) {
+  async upload(
+    doc: { id: string; digest: string; size: number },
+    upload: Upload,
+    onProgress?: (share: number) => void,
+  ) {
     if (upload.kind === 'blob') {
       await this.call('uploads_begin', { id: doc.id, digest: doc.digest, size: doc.size, blob: upload.blob });
       onProgress?.(1);

@@ -91,8 +91,9 @@ export class Pointer {
 
   /** A haptic tick on XR controllers; nothing elsewhere. */
   pulse(intensity: number, ms: number) {
-    const actuator = (this.source?.gamepad as (Gamepad & { hapticActuators?: { pulse?(i: number, d: number): void }[] }) | undefined)
-      ?.hapticActuators?.[0];
+    const actuator = (
+      this.source?.gamepad as (Gamepad & { hapticActuators?: { pulse?(i: number, d: number): void }[] }) | undefined
+    )?.hapticActuators?.[0];
     try {
       actuator?.pulse?.(intensity, ms);
     } catch {
@@ -328,7 +329,9 @@ export class Input {
 
   update(now: number, dt: number) {
     const presenting = this.renderer.xr.isPresenting;
-    const all = presenting ? [...this.pointers.values()].filter((p) => p.kind === 'xr') : [this.mouse, ...[...this.pointers.values()].filter((p) => p.kind !== 'xr')];
+    const all = presenting
+      ? [...this.pointers.values()].filter((p) => p.kind === 'xr')
+      : [this.mouse, ...[...this.pointers.values()].filter((p) => p.kind !== 'xr')];
     for (const p of all) {
       if (p.kind === 'xr') this.aim(p);
       else if (p !== this.mouse || !this.looking) p.ray.setFromCamera(p.ndc, this.camera);
@@ -368,7 +371,9 @@ export class Input {
     object.lookAt(eye);
     if (!held.moved) {
       const world = object.getWorldPosition(new Vector3());
-      held.moved = held.screen ? held.screen.distanceTo(p.screen) > MOVE_PIXELS : world.distanceTo(held.start) > MOVE_METRES;
+      held.moved = held.screen
+        ? held.screen.distanceTo(p.screen) > MOVE_PIXELS
+        : world.distanceTo(held.start) > MOVE_METRES;
     }
     const zone = this.zoneFor(p, object);
     if (zone !== held.zone) {
@@ -403,7 +408,13 @@ function laser(color: string) {
   geometry.setAttribute('color', new Float32BufferAttribute([1, 1, 1, 0.2, 0.2, 0.2], 3));
   const line = new Line(
     geometry,
-    new LineBasicMaterial({ color, vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false }),
+    new LineBasicMaterial({
+      color,
+      vertexColors: true,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
   );
   line.renderOrder = 10;
   return line;

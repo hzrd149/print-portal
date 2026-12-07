@@ -3,10 +3,7 @@ type NappletWindow = Window & {
 };
 
 /** Return whether the runtime injected a domain for this load. */
-export function hasDomain(
-  napplet: Record<string, unknown> | undefined,
-  domain: string,
-): boolean {
+export function hasDomain(napplet: Record<string, unknown> | undefined, domain: string): boolean {
   return Boolean(napplet?.[domain]);
 }
 

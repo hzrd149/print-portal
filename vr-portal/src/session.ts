@@ -2,7 +2,13 @@
 // the document loaded in the printer, settings, jobs and the status line. It
 // knows nothing about three.js; the scene renders it and calls its actions.
 import { TERMINAL_JOB_STATUSES, type Account, type Job } from '../../napplet/src/protocol.js';
-import { NO_CAPABILITIES, checkOptions, defaultOptions, describeOptions, type PrintOptions } from '../../napplet/src/print-options.js';
+import {
+  NO_CAPABILITIES,
+  checkOptions,
+  defaultOptions,
+  describeOptions,
+  type PrintOptions,
+} from '../../napplet/src/print-options.js';
 import type { BlobRef } from '../../napplet/src/blob.js';
 import type { PrintClient, PrinterList } from './cvm.js';
 import { docProblem, isLarge, MAX_STAGED, type StagedDoc } from './documents.js';
@@ -185,11 +191,16 @@ export class Session {
         if (isLarge(doc)) {
           doc.blob ??= await this.deps.uploadBlob(doc, (share, note) => this.setBusy(note, share));
           this.setBusy('Registering upload', null);
-          await client.upload({ id: doc.id, digest: doc.digest, size: doc.bytes.length }, { kind: 'blob', blob: doc.blob });
+          await client.upload(
+            { id: doc.id, digest: doc.digest, size: doc.bytes.length },
+            { kind: 'blob', blob: doc.blob },
+          );
         } else {
           this.setBusy('Uploading', 0);
-          await client.upload({ id: doc.id, digest: doc.digest, size: doc.bytes.length }, { kind: 'chunks', bytes: doc.bytes }, (p) =>
-            this.setBusy('Uploading', p),
+          await client.upload(
+            { id: doc.id, digest: doc.digest, size: doc.bytes.length },
+            { kind: 'chunks', bytes: doc.bytes },
+            (p) => this.setBusy('Uploading', p),
           );
         }
         doc.uploaded = true;
@@ -278,7 +289,6 @@ export class Session {
     }
   }
 }
-
 
 export function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e);

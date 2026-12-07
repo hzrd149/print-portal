@@ -68,8 +68,14 @@ class Shard implements Target {
     const texture = thumb ? new CanvasTexture(thumb) : null;
     if (texture) texture.colorSpace = SRGBColorSpace;
     this.material = new ShaderMaterial({
-      uniforms: { map: { value: texture }, time: { value: 0 }, tint: { value: new Color(NEON.cyan) }, lift: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      uniforms: {
+        map: { value: texture },
+        time: { value: 0 },
+        tint: { value: new Color(NEON.cyan) },
+        lift: { value: 0 },
+      },
+      vertexShader:
+        'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: holoFragment,
       transparent: true,
       side: DoubleSide,
@@ -88,7 +94,12 @@ class Shard implements Target {
       bare: true,
       draw: (p) => {
         p.text(doc.name, 160, 22, { size: 24, align: 'center', max: 310, color: this.problem ? NEON.red : NEON.text });
-        p.text(`${doc.format.label} · ${mib(doc.bytes.length)}`, 160, 54, { size: 20, align: 'center', color: NEON.dim, max: 310 });
+        p.text(`${doc.format.label} · ${mib(doc.bytes.length)}`, 160, 54, {
+          size: 20,
+          align: 'center',
+          color: NEON.dim,
+          max: 310,
+        });
       },
     });
     this.label.mesh.position.y = -height / 2 - 0.022;
@@ -177,7 +188,13 @@ export class DocTray {
     return this.group.localToWorld(out);
   }
 
-  sync(docs: StagedDoc[], loaded: string, problems: (doc: StagedDoc) => string, slot: Vector3, slotRotation: Quaternion) {
+  sync(
+    docs: StagedDoc[],
+    loaded: string,
+    problems: (doc: StagedDoc) => string,
+    slot: Vector3,
+    slotRotation: Quaternion,
+  ) {
     this.group.updateMatrixWorld(true);
     for (const [id, shard] of this.shards) {
       if (docs.some((d) => d.id === id)) continue;

@@ -8,8 +8,11 @@
 export function parseBunkerScan(text: string): string {
   const value = text.trim().replace(/^nostr:/i, '');
   if (/^nostrconnect:\/\//i.test(value))
-    throw Error('That is a nostrconnect code. Make a bunker:// link in your signer app instead, or use SIGNER APP and scan this screen with your phone.');
-  if (/^nsec1|^ncryptsec1/i.test(value)) throw Error('That code holds a private key, not a bunker link. Keep it safe and show a bunker:// link instead.');
+    throw Error(
+      'That is a nostrconnect code. Make a bunker:// link in your signer app instead, or use SIGNER APP and scan this screen with your phone.',
+    );
+  if (/^nsec1|^ncryptsec1/i.test(value))
+    throw Error('That code holds a private key, not a bunker link. Keep it safe and show a bunker:// link instead.');
   if (!/^bunker:\/\//i.test(value)) throw Error('That QR code is not a bunker:// link');
   let url: URL;
   try {
@@ -19,7 +22,8 @@ export function parseBunkerScan(text: string): string {
   }
   const pubkey = url.hostname || url.pathname.replace(/^\/+/, '');
   if (!/^[0-9a-f]{64}$/i.test(pubkey)) throw Error('That bunker link has no valid signer key');
-  if (!url.searchParams.getAll('relay').some((r) => /^wss?:\/\//i.test(r))) throw Error('That bunker link names no relay');
+  if (!url.searchParams.getAll('relay').some((r) => /^wss?:\/\//i.test(r)))
+    throw Error('That bunker link names no relay');
   return value;
 }
 
@@ -131,8 +135,10 @@ export function startScanner<T>(accept: (text: string) => T, onReject: (e: unkno
         void tick();
       } catch (e) {
         const name = e instanceof DOMException ? e.name : '';
-        if (name === 'NotAllowedError') reject(Error('Camera access was denied. Allow it in the browser settings and try again.'));
-        else if (name === 'NotFoundError' || name === 'OverconstrainedError') reject(Error('No camera found on this device'));
+        if (name === 'NotAllowedError')
+          reject(Error('Camera access was denied. Allow it in the browser settings and try again.'));
+        else if (name === 'NotFoundError' || name === 'OverconstrainedError')
+          reject(Error('No camera found on this device'));
         else reject(e);
         stop();
       }

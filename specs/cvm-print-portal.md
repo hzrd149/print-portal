@@ -10,7 +10,7 @@ This document specifies the ContextVM (CVM) tools a Print Portal server exposes,
 - **Encryption is required.** The server refuses unencrypted CVM messages.
 - The server is **not announced**: it publishes no server announcement, profile or relay list. A client needs the server address out of band.
 - **Server address.** An `nprofile` carrying the server pubkey and the relays it listens on. A bare 64-character hex pubkey is also accepted, and means the default relays: `wss://relay.contextvm.org` and `wss://bucket.coracle.social`.
-- **Session key.** The pubkey that signs a client's CVM messages is that client's *session key*. It need not be, and usually is not, the user's own key: the user is bound to a session through the login proof (§3).
+- **Session key.** The pubkey that signs a client's CVM messages is that client's _session key_. It need not be, and usually is not, the user's own key: the user is bound to a session through the login proof (§3).
 - **Limits.** The server holds at most 256 concurrent CVM sessions.
 
 ### 1.1 Results and errors
@@ -23,22 +23,22 @@ Every tool returns an MCP `CallToolResult`:
 
 Error messages that any authenticated tool may return:
 
-| Message | Meaning |
-| --- | --- |
-| `Sign in again` | No live login for this session key, or it expired (1 hour). |
-| `Account not enabled on this server` | The bound user was removed or disabled. |
-| `Administrator required` | The tool needs `admin` access. |
-| `Server owner required` | The tool needs `owner` access. |
-| `Print server is shutting down` | The server is draining; retry later. |
+| Message                              | Meaning                                                     |
+| ------------------------------------ | ----------------------------------------------------------- |
+| `Sign in again`                      | No live login for this session key, or it expired (1 hour). |
+| `Account not enabled on this server` | The bound user was removed or disabled.                     |
+| `Administrator required`             | The tool needs `admin` access.                              |
+| `Server owner required`              | The tool needs `owner` access.                              |
+| `Print server is shutting down`      | The server is draining; retry later.                        |
 
 ### 1.2 Access levels
 
-| Level | Who may call |
-| --- | --- |
-| `public` | Any session key; no login needed. |
-| `user` | A session logged in as an **enabled** account. |
-| `admin` | As `user`, and the account has `admin = 1`. |
-| `owner` | As `user`, and the account is the server owner (exactly one per server, chosen by the operator's configuration at startup). |
+| Level    | Who may call                                                                                                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `public` | Any session key; no login needed.                                                                                           |
+| `user`   | A session logged in as an **enabled** account.                                                                              |
+| `admin`  | As `user`, and the account has `admin = 1`.                                                                                 |
+| `owner`  | As `user`, and the account is the server owner (exactly one per server, chosen by the operator's configuration at startup). |
 
 The level is checked again on every call against the current database row, so revoking a right takes effect immediately.
 
@@ -46,17 +46,17 @@ The level is checked again on every call against the current database row, so re
 
 These are defined in `napplet/src/protocol.ts`, `napplet/src/formats.ts` and `napplet/src/print-options.ts`.
 
-| Name | Value |
-| --- | --- |
-| `PROOF_KIND` | `21316` |
-| `CHUNK_BYTES` | `12288` (12 KiB) |
-| `MAX_BYTES` | `2097152` (2 MiB), the limit for chunked uploads |
-| Blob limit | Set by the operator (default 50 MiB, `0` = no downloads); reported as `printers_list().max_blob_bytes` |
-| `MAX_COPIES` | `10` |
-| Session lifetime | 3600 s from login |
-| Challenge lifetime | 300 s |
-| Upload lifetime | 900 s from `uploads_begin` |
-| Pending uploads per user | 3 |
+| Name                     | Value                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `PROOF_KIND`             | `21316`                                                                                                |
+| `CHUNK_BYTES`            | `12288` (12 KiB)                                                                                       |
+| `MAX_BYTES`              | `2097152` (2 MiB), the limit for chunked uploads                                                       |
+| Blob limit               | Set by the operator (default 50 MiB, `0` = no downloads); reported as `printers_list().max_blob_bytes` |
+| `MAX_COPIES`             | `10`                                                                                                   |
+| Session lifetime         | 3600 s from login                                                                                      |
+| Challenge lifetime       | 300 s                                                                                                  |
+| Upload lifetime          | 900 s from `uploads_begin`                                                                             |
+| Pending uploads per user | 3                                                                                                      |
 
 **Formats.** These MIME types may be printed. PDF is always offered; each of the others only when the CUPS queue lists it in `document-format-supported`.
 
@@ -66,14 +66,14 @@ The server identifies the format from the uploaded bytes (magic numbers; strict 
 
 ```ts
 type Hex64 = string; // /^[0-9a-f]{64}$/, lowercase
-type Uuid = string;  // RFC 4122 UUID, chosen by the client
+type Uuid = string; // RFC 4122 UUID, chosen by the client
 
 interface Account {
   pubkey: Hex64;
   admin: 0 | 1;
   owner: 0 | 1;
   enabled: 0 | 1;
-  printers: string;   // comma-separated queue names granted to this account; '' = none
+  printers: string; // comma-separated queue names granted to this account; '' = none
   daily_jobs: number; // jobs allowed per UTC day
 }
 
@@ -82,18 +82,24 @@ interface Job {
   owner: Hex64;
   printer: string;
   status: JobStatus;
-  created: number;    // Unix milliseconds
+  created: number; // Unix milliseconds
   cups_id: number | null;
-  options: string;    // the checked PrintOptions as JSON; '{}' = queue defaults
+  options: string; // the checked PrintOptions as JSON; '{}' = queue defaults
   reason: string | null; // why it was rejected, held, stopped, cancelled or failed, or why it is unknown
 }
 
 type JobStatus =
-  | 'unknown'                // committed, but the CUPS handoff is unconfirmed or CUPS has no record
-  | 'accepted'               // CUPS returned a job id
-  | 'queued' | 'held' | 'printing' | 'stopped'
+  | 'unknown' // committed, but the CUPS handoff is unconfirmed or CUPS has no record
+  | 'accepted' // CUPS returned a job id
+  | 'queued'
+  | 'held'
+  | 'printing'
+  | 'stopped'
   | 'cancellation requested' // a cancel was sent to CUPS
-  | 'completed' | 'cancelled' | 'failed' | 'rejected'; // terminal
+  | 'completed'
+  | 'cancelled'
+  | 'failed'
+  | 'rejected'; // terminal
 ```
 
 `completed`, `cancelled`, `failed` and `rejected` are terminal; the server never changes them again.
@@ -103,30 +109,34 @@ type JobStatus =
 ### 2.1 Print capabilities and options
 
 ```ts
-interface Choice<T> { supported: T[]; default: T | null }
-
-interface PrintCapabilities {
-  copies: number;               // most copies the queue allows (the server caps it at MAX_COPIES)
-  media: Choice<string>;        // IPP media keywords, e.g. "iso_a4_210x297mm", "na_letter_8.5x11in"
-  sides: Choice<string>;        // "one-sided" | "two-sided-long-edge" | "two-sided-short-edge"
-  color: Choice<string>;        // print-color-mode: "color" | "monochrome" | "auto" | …
-  orientation: Choice<number>;  // orientation-requested: 3 portrait, 4 landscape (only these are offered)
-  scaling: Choice<string>;      // print-scaling: "auto" | "auto-fit" | "fit" | "fill" | "none"
-  numberUp: Choice<number>;     // pages per sheet, e.g. 1, 2, 4, 6, 9, 16
-  pageRanges: boolean;          // the queue accepts page-ranges
-  borderless: boolean;          // the queue accepts zero margins on every edge
+interface Choice<T> {
+  supported: T[];
+  default: T | null;
 }
 
-interface PrintOptions {        // every key optional; a missing key leaves the setting to the queue
-  copies?: number;              // integer, 1..min(caps.copies, 10)
-  media?: string;               // ≤ 64 chars; must be in caps.media.supported
-  sides?: string;               // ≤ 64 chars; must be in caps.sides.supported
-  color?: string;               // ≤ 64 chars; must be in caps.color.supported
-  orientation?: number;         // must be in caps.orientation.supported
-  scaling?: string;             // ≤ 64 chars; must be in caps.scaling.supported
-  numberUp?: number;            // must be in caps.numberUp.supported
-  pages?: string;               // ≤ 200 chars, e.g. "1-3, 5, 7-"; needs caps.pageRanges
-  borderless?: boolean;         // needs caps.borderless and a sized media (explicit or the default)
+interface PrintCapabilities {
+  copies: number; // most copies the queue allows (the server caps it at MAX_COPIES)
+  media: Choice<string>; // IPP media keywords, e.g. "iso_a4_210x297mm", "na_letter_8.5x11in"
+  sides: Choice<string>; // "one-sided" | "two-sided-long-edge" | "two-sided-short-edge"
+  color: Choice<string>; // print-color-mode: "color" | "monochrome" | "auto" | …
+  orientation: Choice<number>; // orientation-requested: 3 portrait, 4 landscape (only these are offered)
+  scaling: Choice<string>; // print-scaling: "auto" | "auto-fit" | "fit" | "fill" | "none"
+  numberUp: Choice<number>; // pages per sheet, e.g. 1, 2, 4, 6, 9, 16
+  pageRanges: boolean; // the queue accepts page-ranges
+  borderless: boolean; // the queue accepts zero margins on every edge
+}
+
+interface PrintOptions {
+  // every key optional; a missing key leaves the setting to the queue
+  copies?: number; // integer, 1..min(caps.copies, 10)
+  media?: string; // ≤ 64 chars; must be in caps.media.supported
+  sides?: string; // ≤ 64 chars; must be in caps.sides.supported
+  color?: string; // ≤ 64 chars; must be in caps.color.supported
+  orientation?: number; // must be in caps.orientation.supported
+  scaling?: string; // ≤ 64 chars; must be in caps.scaling.supported
+  numberUp?: number; // must be in caps.numberUp.supported
+  pages?: string; // ≤ 200 chars, e.g. "1-3, 5, 7-"; needs caps.pageRanges
+  borderless?: boolean; // needs caps.borderless and a sized media (explicit or the default)
 }
 ```
 
@@ -158,6 +168,7 @@ Logging in binds a session key to a user key for one hour. Sessions live in serv
    ```
 
    `created_at` must be within 300 s of the server clock. At most 6 tags of at most 2 elements, each element at most 128 characters.
+
 3. Call `login` with that signed event as `proof`, **from the same session key**.
 
 The server verifies the signature itself, so the proof does not have to be published. The reference napplet publishes it with NAP-OUTBOX to the server's relays only (`toOutbox: false`), because the shell signs through publishing. The proof carries no document information.
@@ -344,8 +355,20 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
   ```ts
   {
-    printers: { name: string; active: number; today: number }[];
-    users: { pubkey; admin; owner; enabled; printers }[];
+    printers: {
+      name: string;
+      active: number;
+      today: number;
+    }
+    [];
+    users: {
+      pubkey;
+      admin;
+      owner;
+      enabled;
+      printers;
+    }
+    [];
   }
   ```
 

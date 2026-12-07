@@ -51,7 +51,10 @@ export function parseBlossomUri(uri: string): BlossomUri | null {
     .getAll('xs')
     .map(serverOrigin)
     .filter((s): s is string => !!s);
-  const authors = params.getAll('as').map((a) => a.toLowerCase()).filter((a) => HEX64.test(a));
+  const authors = params
+    .getAll('as')
+    .map((a) => a.toLowerCase())
+    .filter((a) => HEX64.test(a));
   const sz = params.get('sz');
   const size = sz && /^\d{1,15}$/.test(sz) ? Number(sz) : undefined;
   return { sha256: match[1].toLowerCase(), extension: match[2]?.toLowerCase() ?? '', servers, authors, size };

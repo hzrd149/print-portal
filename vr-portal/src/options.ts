@@ -65,7 +65,11 @@ export function optionRows(caps: PrintCapabilities | null | undefined, options: 
       },
     });
   rows.push(choiceRow(options, 'media', 'Paper', caps.media, (m) => short(mediaLabel(m))));
-  rows.push(choiceRow(options, 'sides', 'Sides', caps.sides, (s) => short(SIDES_LABELS[s] ?? s).replace('Two-sided, flip on', 'Duplex,')));
+  rows.push(
+    choiceRow(options, 'sides', 'Sides', caps.sides, (s) =>
+      short(SIDES_LABELS[s] ?? s).replace('Two-sided, flip on', 'Duplex,'),
+    ),
+  );
   rows.push(choiceRow(options, 'color', 'Color', caps.color, (c) => COLOR_LABELS[c] ?? c));
   rows.push(choiceRow(options, 'orientation', 'Orient', caps.orientation, (o) => ORIENTATION_LABELS[o] ?? String(o)));
   rows.push(choiceRow(options, 'scaling', 'Scaling', caps.scaling, (s) => SCALING_LABELS[s] ?? s));

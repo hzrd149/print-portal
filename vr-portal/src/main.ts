@@ -12,7 +12,16 @@ import { parseRecent, remember, type RecentServer } from '../../napplet/src/rece
 import { Audio } from './audio.js';
 import { uploadEncrypted } from './blossom.js';
 import { connectNostr, PrintClient, type LoginStep } from './cvm.js';
-import { ACCEPT, folderPickSupported, makeThumb, MAX_STAGED, mib, printableName, readDocument, type StagedDoc } from './documents.js';
+import {
+  ACCEPT,
+  folderPickSupported,
+  makeThumb,
+  MAX_STAGED,
+  mib,
+  printableName,
+  readDocument,
+  type StagedDoc,
+} from './documents.js';
 import {
   accounts,
   activeSigner,
@@ -78,12 +87,13 @@ void import('./scene/world.js').then(async ({ vrSupported }) => {
 });
 accounts.active$.subscribe((account) => {
   state.profile = null;
-  if (account) void loadProfile(account.pubkey).then((p) => {
-    if (accounts.active?.pubkey === account.pubkey) {
-      state.profile = p;
-      render();
-    }
-  });
+  if (account)
+    void loadProfile(account.pubkey).then((p) => {
+      if (accounts.active?.pubkey === account.pubkey) {
+        state.profile = p;
+        render();
+      }
+    });
   render();
 });
 
@@ -149,7 +159,8 @@ function identityCard(pubkey: string, type: string) {
 }
 
 function loginForms() {
-  const tab = (id: Tab, label: string) => `<button type="button" data-tab="${id}" aria-pressed="${state.tab === id}">${label}</button>`;
+  const tab = (id: Tab, label: string) =>
+    `<button type="button" data-tab="${id}" aria-pressed="${state.tab === id}">${label}</button>`;
   let body = '';
   if (state.tab === 'qr') {
     body = state.qr
@@ -224,7 +235,10 @@ function bind() {
       render();
     }),
   );
-  $<HTMLInputElement>('address')?.addEventListener('input', (e) => (state.address = (e.target as HTMLInputElement).value));
+  $<HTMLInputElement>('address')?.addEventListener(
+    'input',
+    (e) => (state.address = (e.target as HTMLInputElement).value),
+  );
   onEnter('address', () => void connect());
   on('connect', connect);
   on('disconnect', disconnect);
@@ -308,7 +322,8 @@ function startQr() {
       state.identity = { text: 'Signer linked', tone: 'ok' };
     })
     .catch((e) => {
-      if (state.qr === pending) state.identity = { text: /abort/i.test(errorText(e)) ? 'Connection timed out' : errorText(e), tone: 'error' };
+      if (state.qr === pending)
+        state.identity = { text: /abort/i.test(errorText(e)) ? 'Connection timed out' : errorText(e), tone: 'error' };
     })
     .finally(() => {
       clearTimeout(timeout);
@@ -346,12 +361,16 @@ function startScan() {
       render();
     },
   );
-  scan.video.addEventListener('playing', () => {
-    if (state.scan === scan && state.identity.text === 'Starting the camera…') {
-      state.identity = { text: '', tone: 'info' };
-      render();
-    }
-  }, { once: true });
+  scan.video.addEventListener(
+    'playing',
+    () => {
+      if (state.scan === scan && state.identity.text === 'Starting the camera…') {
+        state.identity = { text: '', tone: 'info' };
+        render();
+      }
+    },
+    { once: true },
+  );
 }
 
 const STEP_TEXT: Record<LoginStep | 'load', string> = {
@@ -395,7 +414,10 @@ async function connect() {
       if (!boot.hidden) render();
     });
     keepRecent(remember(state.recent, state.address, Date.now(), s.printer));
-    state.uplink = { text: `Signed in as ${s.account.owner ? 'owner' : s.account.admin ? 'admin' : 'user'}`, tone: 'ok' };
+    state.uplink = {
+      text: `Signed in as ${s.account.owner ? 'owner' : s.account.admin ? 'admin' : 'user'}`,
+      tone: 'ok',
+    };
     audio.start();
     audio.play('success');
     void prepareWorld();
@@ -431,7 +453,9 @@ folderInput.addEventListener('change', () => {
   const all = [...(folderInput.files ?? [])];
   folderInput.value = '';
   // Skip hidden files and anything the printer cannot take, in a stable order.
-  const files = all.filter((f) => printableName(f.name) && !f.webkitRelativePath.split('/').some((part) => part.startsWith('.')));
+  const files = all.filter(
+    (f) => printableName(f.name) && !f.webkitRelativePath.split('/').some((part) => part.startsWith('.')),
+  );
   files.sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
   if (!files.length) {
     state.files = { text: `No printable files in that folder (${all.length} skipped)`, tone: 'error' };
@@ -441,7 +465,10 @@ folderInput.addEventListener('change', () => {
   const extra = files.length - MAX_STAGED;
   void stage(files.slice(0, MAX_STAGED)).then(() => {
     if (extra > 0) {
-      state.files = { text: `Staged the first ${MAX_STAGED}; ${extra} more printable files left in the folder`, tone: 'info' };
+      state.files = {
+        text: `Staged the first ${MAX_STAGED}; ${extra} more printable files left in the folder`,
+        tone: 'info',
+      };
       if (!boot.hidden) render();
     }
   });
@@ -481,9 +508,13 @@ async function stage(files: File[]) {
     if (docs.length) session.say(`${docs.length} document${docs.length === 1 ? '' : 's'} staged`, 'ok');
     if (problems.length) session.say(problems[0], 'error');
   } else {
-    state.pending = [...state.pending, ...docs.filter((d) => !state.pending.some((p) => p.digest === d.digest))].slice(-MAX_STAGED);
+    state.pending = [...state.pending, ...docs.filter((d) => !state.pending.some((p) => p.digest === d.digest))].slice(
+      -MAX_STAGED,
+    );
   }
-  state.files = problems.length ? { text: problems.join(' · '), tone: 'error' } : { text: docs.length ? `${docs.length} staged` : '', tone: 'ok' };
+  state.files = problems.length
+    ? { text: problems.join(' · '), tone: 'error' }
+    : { text: docs.length ? `${docs.length} staged` : '', tone: 'ok' };
   audio.play(problems.length ? 'error' : 'load');
   if (!boot.hidden) render();
 }
@@ -493,8 +524,15 @@ async function stage(files: File[]) {
 let preparing: Promise<void> | null = null;
 function prepareWorld() {
   return (preparing ??= (async () => {
-    await Promise.all([document.fonts.load("700 20px 'Orbitron'"), document.fonts.load("900 20px 'Orbitron'"), document.fonts.load("20px 'Share Tech Mono'")]);
-    const [{ createWorld }, { buildStation }] = await Promise.all([import('./scene/world.js'), import('./scene/station.js')]);
+    await Promise.all([
+      document.fonts.load("700 20px 'Orbitron'"),
+      document.fonts.load("900 20px 'Orbitron'"),
+      document.fonts.load("20px 'Share Tech Mono'"),
+    ]);
+    const [{ createWorld }, { buildStation }] = await Promise.all([
+      import('./scene/world.js'),
+      import('./scene/station.js'),
+    ]);
     const w = createWorld($('world'));
     world = w;
     buildStation(w, session!, {

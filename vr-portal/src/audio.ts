@@ -16,7 +16,8 @@ const CHORDS = [
 
 const freq = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
 
-export type Sfx = 'hover' | 'click' | 'grab' | 'drop' | 'deny' | 'print' | 'success' | 'error' | 'shred' | 'load' | 'boot';
+export type Sfx =
+  'hover' | 'click' | 'grab' | 'drop' | 'deny' | 'print' | 'success' | 'error' | 'shred' | 'load' | 'boot';
 
 export class Audio {
   private ctx?: AudioContext;
@@ -99,7 +100,15 @@ export class Audio {
     if (s === 0) for (const note of chord) this.pad(freq(note), t, STEP * 16);
   }
 
-  private tone(type: OscillatorType, hz: number, t: number, length: number, level: number, cutoff: number, out: AudioNode) {
+  private tone(
+    type: OscillatorType,
+    hz: number,
+    t: number,
+    length: number,
+    level: number,
+    cutoff: number,
+    out: AudioNode,
+  ) {
     const ctx = this.ctx!;
     const osc = ctx.createOscillator();
     osc.type = type;

@@ -19,8 +19,13 @@ test('takes relays from nip46 by pubkey or nip46.relays, else guesses', () => {
   expect(byKey.pubkey).toBe(key);
   expect(byKey.uri.startsWith(`bunker://${key}?`)).toBe(true);
   expect(relays(byKey.uri)).toEqual(['wss://a.example']);
-  expect(relays(bunkerFromNostrJson('bob', { names, nip46: { relays: ['wss://b.example', 'https://x'] } }).uri)).toEqual(['wss://b.example']);
-  const withRelays = bunkerFromNostrJson('bob', { names, relays: { [key]: ['wss://c.example', 'wss://relay.nsec.app'] } });
+  expect(
+    relays(bunkerFromNostrJson('bob', { names, nip46: { relays: ['wss://b.example', 'https://x'] } }).uri),
+  ).toEqual(['wss://b.example']);
+  const withRelays = bunkerFromNostrJson('bob', {
+    names,
+    relays: { [key]: ['wss://c.example', 'wss://relay.nsec.app'] },
+  });
   expect(withRelays.guessed).toBe(true);
   expect(relays(withRelays.uri)).toEqual([...FALLBACK_BUNKER_RELAYS, 'wss://c.example']);
   const guess = bunkerFromNostrJson('bob', { names });

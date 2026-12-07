@@ -10,7 +10,8 @@ export const MAX_STAGED = 12;
 
 /** Extensions a folder scan keeps; everything else in the folder is skipped. */
 export const EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png', '.gif', '.tif', '.tiff', '.ps', '.txt'];
-export const printableName = (name: string) => EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext)) && !name.startsWith('.');
+export const printableName = (name: string) =>
+  EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext)) && !name.startsWith('.');
 
 /**
  * Whether the browser can pick a whole folder. Desktop browsers (including the
@@ -20,7 +21,8 @@ export const printableName = (name: string) => EXTENSIONS.some((ext) => name.toL
 export const folderPickSupported = () =>
   'webkitdirectory' in HTMLInputElement.prototype && !/Android|OculusBrowser|Quest|Mobile/i.test(navigator.userAgent);
 
-export const ACCEPT = '.pdf,.jpg,.jpeg,.png,.gif,.tif,.tiff,.ps,.txt,application/pdf,image/*,application/postscript,text/plain';
+export const ACCEPT =
+  '.pdf,.jpg,.jpeg,.png,.gif,.tif,.tiff,.ps,.txt,application/pdf,image/*,application/postscript,text/plain';
 
 export interface StagedDoc {
   id: string;

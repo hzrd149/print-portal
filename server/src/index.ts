@@ -12,8 +12,15 @@ import { makeDownloader, relayServerList } from './blob.ts';
 import { cups, listQueues } from './cups.ts';
 import { makeServer } from './cvm.ts';
 
-export async function serve(printers: string, owner?: string, options: { cvmKey?: string; keyFile?: string; relays?: string; maxBlobMib?: number } = {}) {
-  const queues = printers.split(',').map((q) => q.trim()).filter(Boolean);
+export async function serve(
+  printers: string,
+  owner?: string,
+  options: { cvmKey?: string; keyFile?: string; relays?: string; maxBlobMib?: number } = {},
+) {
+  const queues = printers
+    .split(',')
+    .map((q) => q.trim())
+    .filter(Boolean);
   if (!queues.length) throw Error('Set --printers or PRINTERS. Run `bun run cli printers` to list local queues.');
   if (queues.some((q) => !/^[\w.-]+$/.test(q))) throw Error('Invalid queue name in --printers or PRINTERS');
   const relays = resolveRelays(options.relays);
@@ -24,7 +31,9 @@ export async function serve(printers: string, owner?: string, options: { cvmKey?
   const blobs: BlobPolicy | null = maxBlobMib
     ? {
         maxBytes: Math.floor(maxBlobMib * 1048576),
-        download: makeDownloader(relayServerList((filters, onEvent, onEose) => pool.subscribe(filters as never, onEvent, onEose))),
+        download: makeDownloader(
+          relayServerList((filters, onEvent, onEose) => pool.subscribe(filters as never, onEvent, onEose)),
+        ),
       }
     : null;
   mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
@@ -38,9 +47,14 @@ export async function serve(printers: string, owner?: string, options: { cvmKey?
     throw Error('Invalid owner: expected an npub, nprofile or 64-character hex public key.');
   }
   portal.setOwner(ownerKey);
-  console.log(`Starting: printers ${queues.join(', ')}; owner ${who(ownerKey)}; data ${DATA_DIR}; relays ${relays.join(', ')}; ${blobs ? `downloads up to ${maxBlobMib} MiB` : 'downloads off'}`);
+  console.log(
+    `Starting: printers ${queues.join(', ')}; owner ${who(ownerKey)}; data ${DATA_DIR}; relays ${relays.join(', ')}; ${blobs ? `downloads up to ${maxBlobMib} MiB` : 'downloads off'}`,
+  );
   const known = await listQueues();
-  if (!known) console.log(`CUPS is not reachable at ${process.env.CUPS_SOCKET ?? '/run/cups/cups.sock'}; jobs will fail until it is`);
+  if (!known)
+    console.log(
+      `CUPS is not reachable at ${process.env.CUPS_SOCKET ?? '/run/cups/cups.sock'}; jobs will fail until it is`,
+    );
   else
     for (const q of queues)
       if (!known.includes(q)) console.log(`CUPS has no queue named ${q} (it has: ${known.join(', ') || 'none'})`);

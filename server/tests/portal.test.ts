@@ -90,16 +90,20 @@ test('two accounts: provision, authenticate, upload, retry, cancel and revoke', 
     expect(portal.db.query('SELECT printers FROM users WHERE pubkey=?').get(user)).toEqual({ printers: '' });
     await call(aliceSession, 'admin_users_update', { pubkey: user, daily_jobs: 2 });
     expect(portal.user(user)).toMatchObject({ daily_jobs: 2, printers: '' });
-    await expect(call(aliceSession, 'admin_users_update', {
-      pubkey: user, printers: ['office'], previous_printers: 'office',
-    })).rejects.toThrow('Printer grants changed');
+    await expect(
+      call(aliceSession, 'admin_users_update', {
+        pubkey: user,
+        printers: ['office'],
+        previous_printers: 'office',
+      }),
+    ).rejects.toThrow('Printer grants changed');
     await call(aliceSession, 'admin_users_update', { pubkey: user, daily_jobs: 1 });
     await grant(bobSession, user, true);
     await grant(bobSession, user, true);
     expect(portal.db.query('SELECT printers FROM users WHERE pubkey=?').get(user)).toEqual({ printers: 'office' });
-    expect(
-      portal.db.query("SELECT action FROM audit WHERE action IN ('grant','revoke') ORDER BY rowid").all(),
-    ).toEqual([{ action: 'revoke' }, { action: 'grant' }]);
+    expect(portal.db.query("SELECT action FROM audit WHERE action IN ('grant','revoke') ORDER BY rowid").all()).toEqual(
+      [{ action: 'revoke' }, { action: 'grant' }],
+    );
     await expect(grant(bobSession, admin, true)).rejects.toThrow('owner');
     await expect(grant(bobSession, user, true, 'nowhere')).rejects.toThrow('Unknown queue');
     await expect(grant(bobSession, serverKey, true)).rejects.toThrow('Unknown account');
@@ -109,9 +113,7 @@ test('two accounts: provision, authenticate, upload, retry, cancel and revoke', 
     await expect(call(bobSession, 'admin_users_set_role', { pubkey: user, admin: true })).rejects.toThrow('owner');
     await expect(call(bobSession, 'admin_users_remove', { pubkey: admin })).rejects.toThrow('owner');
     await expect(call(aliceSession, 'admin_users_remove', { pubkey: admin })).rejects.toThrow('owner');
-    await expect(call(aliceSession, 'admin_users_set_role', { pubkey: admin, admin: false })).rejects.toThrow(
-      'owner',
-    );
+    await expect(call(aliceSession, 'admin_users_set_role', { pubkey: admin, admin: false })).rejects.toThrow('owner');
     async function stage(bytes = Buffer.from('%PDF-1.4\nfixture')) {
       const id = crypto.randomUUID();
       await call(bobSession, 'uploads_begin', {
@@ -141,7 +143,9 @@ test('two accounts: provision, authenticate, upload, retry, cancel and revoke', 
     await expect(call(bobSession, 'jobs_submit', { ...job, options: { media: 'iso_a3_297x420mm' } })).rejects.toThrow(
       'does not support',
     );
-    await expect(call(bobSession, 'jobs_submit', { ...job, options: { copies: 11 } })).rejects.toThrow('between 1 and 10');
+    await expect(call(bobSession, 'jobs_submit', { ...job, options: { copies: 11 } })).rejects.toThrow(
+      'between 1 and 10',
+    );
     await expect(call(bobSession, 'jobs_submit', { ...job, options: { staple: true } })).rejects.toThrow();
     expect(printed).toBe(0);
     const options = { copies: 2, sides: 'two-sided-long-edge', pages: '3, 1-2' };
@@ -154,9 +158,7 @@ test('two accounts: provision, authenticate, upload, retry, cancel and revoke', 
     expect(JSON.parse(portal.job(job.id)!.options)).toEqual(stored);
     await expect(call(bobSession, 'jobs_submit', await stage())).rejects.toThrow('quota');
     await expect(call(aliceSession, 'jobs_get', { id: job.id })).rejects.toThrow('unavailable');
-    expect((await call(aliceSession, 'admin_jobs_cancel', { id: job.id })).status).toBe(
-      'cancellation requested',
-    );
+    expect((await call(aliceSession, 'admin_jobs_cancel', { id: job.id })).status).toBe('cancellation requested');
     expect((await call(aliceSession, 'admin_printers_list')).printers).toEqual([
       { name: 'office', active: 1, today: 1 },
     ]);
@@ -195,9 +197,13 @@ test('a confirmed rejection frees quota; an uncertain handoff remains idempotent
       throw Error('Receipt lost');
     },
     inspect: async () => ({ status: 'unknown', reason: 'CUPS has no record of this job' }),
-    formats: async () => { throw Error('Scheduler unavailable'); },
+    formats: async () => {
+      throw Error('Scheduler unavailable');
+    },
     capabilities: async () => NO_CAPABILITIES,
-    finished: async () => { throw Error('Scheduler unavailable'); },
+    finished: async () => {
+      throw Error('Scheduler unavailable');
+    },
   });
   const user = getPublicKey(generateSecretKey());
   portal.setOwner(user);
@@ -212,7 +218,10 @@ test('a confirmed rejection frees quota; an uncertain handoff remains idempotent
   }
 
   const rejected = stage();
-  expect(await portal.submit(user, rejected, 'office')).toMatchObject({ status: 'rejected', reason: 'Queue rejected the job' });
+  expect(await portal.submit(user, rejected, 'office')).toMatchObject({
+    status: 'rejected',
+    reason: 'Queue rejected the job',
+  });
   expect((await portal.submit(user, rejected, 'office')).status).toBe('rejected');
   expect((await portal.inspect(user, rejected, false, false)).status).toBe('rejected');
   expect(portal.jobsToday(user)).toBe(0);
@@ -242,14 +251,18 @@ test('the configured owner is the owner: a new OWNER takes over, and nothing abo
   db.run('INSERT INTO users(pubkey,admin) VALUES(?,1)', [legacy]);
   db.run('INSERT INTO server_owner VALUES(1,?)', [legacy]);
   const queue = {
-    submit: async () => 1, formats: async () => [], capabilities: async () => NO_CAPABILITIES,
-    inspect: async () => ({ status: 'queued' }), finished: async () => new Map(),
+    submit: async () => 1,
+    formats: async () => [],
+    capabilities: async () => NO_CAPABILITIES,
+    inspect: async () => ({ status: 'queued' }),
+    finished: async () => new Map(),
   };
   const portal = new Portal(db, ['office'], queue);
   expect(db.query("SELECT name FROM sqlite_master WHERE name IN ('server_owner','accounts')").all()).toEqual([]);
   expect(() => portal.edit(legacy, legacy, { daily_jobs: 5 })).toThrow('Server owner required');
 
-  const first = getPublicKey(generateSecretKey()), second = getPublicKey(generateSecretKey());
+  const first = getPublicKey(generateSecretKey()),
+    second = getPublicKey(generateSecretKey());
   portal.setOwner(first);
   expect(portal.user(first)).toMatchObject({ admin: 1, enabled: 1, owner: 1 });
   portal.edit(first, second, { create: true, enabled: false });

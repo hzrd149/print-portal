@@ -52,17 +52,33 @@ function fakeClient() {
   const jobs: Job[] = [];
   const client = {
     account: { pubkey: 'a'.repeat(64), admin: 0, owner: 0, enabled: 1, printers: 'office', daily_jobs: 10 },
-    printers: async () => ({ printers: ['office', 'lab'], formats: { office: ['application/pdf', 'text/plain'], lab: ['application/pdf'] }, options: { office: caps, lab: null }, maxBlobBytes: 0 }),
+    printers: async () => ({
+      printers: ['office', 'lab'],
+      formats: { office: ['application/pdf', 'text/plain'], lab: ['application/pdf'] },
+      options: { office: caps, lab: null },
+      maxBlobBytes: 0,
+    }),
     upload: async (d: { id: string }) => void calls.push(`upload ${d.id}`),
     submit: async (id: string, printer: string, options: object) => {
       calls.push(`submit ${printer} ${JSON.stringify(options)}`);
-      const job: Job = { id, owner: 'a', printer, status: 'queued', created: Date.now(), options: JSON.stringify(options) };
+      const job: Job = {
+        id,
+        owner: 'a',
+        printer,
+        status: 'queued',
+        created: Date.now(),
+        options: JSON.stringify(options),
+      };
       jobs.unshift(job);
       return job;
     },
     jobs: async () => jobs,
     job: async (id: string) => jobs.find((j) => j.id === id)!,
-    cancel: async (id: string) => Object.assign(jobs.find((j) => j.id === id)!, { status: 'cancelled' }),
+    cancel: async (id: string) =>
+      Object.assign(
+        jobs.find((j) => j.id === id)!,
+        { status: 'cancelled' },
+      ),
   };
   return { client: client as unknown as PrintClient, calls, jobs };
 }

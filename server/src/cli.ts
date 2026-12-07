@@ -4,21 +4,27 @@ import { loadServerKey, resolveRelays, serverAddress } from './keys.ts';
 import { NAPPLET_NADDR, PAJA_URL, pajaIntentLink } from '../../napplet/src/intent.ts';
 
 process.umask(0o077);
-const cli = new Command()
-  .name('bun run cli')
-  .description('Run and inspect the private print server.');
+const cli = new Command().name('bun run cli').description('Run and inspect the private print server.');
 
 function cvmCommand() {
   return new Command()
     .option('--key-file <path:string>', 'Read the CVM signing key from a file (overrides PRINT_NSEC_FILE).')
-    .option('--cvm-key <secret:string>', 'Use an nsec or hex signing key directly; prefer --key-file to keep secrets out of argv.')
+    .option(
+      '--cvm-key <secret:string>',
+      'Use an nsec or hex signing key directly; prefer --key-file to keep secrets out of argv.',
+    )
     .option('--relays <urls:string>', 'Comma-separated ws:// or wss:// relay URLs (overrides RELAYS).');
 }
 
-cli.action(() => { cli.showHelp(); })
+cli
+  .action(() => {
+    cli.showHelp();
+  })
   .command('serve', cvmCommand())
   .arguments('[owner:string]')
-  .description('Start the server. Pass the owner\'s public key or set OWNER (formerly FIRST_ADMIN); it is read on every start.')
+  .description(
+    "Start the server. Pass the owner's public key or set OWNER (formerly FIRST_ADMIN); it is read on every start.",
+  )
   .option('--printers <queues:string>', 'Comma-separated CUPS queue names (overrides PRINTERS).')
   .option(
     '--max-blob-mib <mib:number>',
@@ -38,7 +44,7 @@ cli.action(() => { cli.showHelp(); })
   })
   .command('pubkey', cvmCommand())
   .description('Print the server nprofile, creating its identity on first use.')
-  .action(options => {
+  .action((options) => {
     const relays = resolveRelays(options.relays);
     console.log(serverAddress(loadServerKey(options).pubkey, relays));
   })

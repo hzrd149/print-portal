@@ -131,7 +131,12 @@ export function makeServer(portal: Portal, serverKey: string) {
   const blob = z
     .object({
       urls: z
-        .array(z.string().max(2048).regex(/^(https:\/\/|blossom:)/))
+        .array(
+          z
+            .string()
+            .max(2048)
+            .regex(/^(https:\/\/|blossom:)/),
+        )
         .min(1)
         .max(5),
       sha256: key,
@@ -218,15 +223,10 @@ export function makeServer(portal: Portal, serverKey: string) {
         .all(offset),
     };
   });
-  tool(
-    'admin_printers_grant',
-    { printer: z.string().max(128), pubkey: key, granted: z.boolean() },
-    'admin',
-    (a, u) => {
-      portal.grant(u, a.printer, a.pubkey, a.granted);
-      return {};
-    },
-  );
+  tool('admin_printers_grant', { printer: z.string().max(128), pubkey: key, granted: z.boolean() }, 'admin', (a, u) => {
+    portal.grant(u, a.printer, a.pubkey, a.granted);
+    return {};
+  });
   tool('admin_users_list', paging, 'owner', ({ offset }) => ({
     queues: portal.queues,
     users: portal.db.query('SELECT * FROM accounts ORDER BY pubkey LIMIT 50 OFFSET ?').all(offset),
@@ -246,16 +246,21 @@ export function makeServer(portal: Portal, serverKey: string) {
     portal.edit(u, a.pubkey, { ...a, create: true });
     return {};
   });
-  tool('admin_users_update', {
-    pubkey: key,
-    printers: policy.printers.optional(),
-    previous_printers: z.string().optional(),
-    daily_jobs: policy.daily_jobs.optional(),
-    enabled: policy.enabled.optional(),
-  }, 'owner', (a, u) => {
-    portal.edit(u, a.pubkey, a);
-    return {};
-  });
+  tool(
+    'admin_users_update',
+    {
+      pubkey: key,
+      printers: policy.printers.optional(),
+      previous_printers: z.string().optional(),
+      daily_jobs: policy.daily_jobs.optional(),
+      enabled: policy.enabled.optional(),
+    },
+    'owner',
+    (a, u) => {
+      portal.edit(u, a.pubkey, a);
+      return {};
+    },
+  );
   tool('admin_users_set_role', { pubkey: key, admin: z.boolean() }, 'owner', (a, u) => {
     portal.edit(u, a.pubkey, { admin: a.admin });
     return {};

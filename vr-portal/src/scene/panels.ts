@@ -28,7 +28,10 @@ export function optionsPanel(session: Session) {
       return;
     }
     if (!rows.length) {
-      p.paragraph(`${session.printer} offers no adjustable settings; the queue defaults apply.`, 36, 120, 640, { size: 26, color: NEON.dim });
+      p.paragraph(`${session.printer} offers no adjustable settings; the queue defaults apply.`, 36, 120, 640, {
+        size: 26,
+        color: NEON.dim,
+      });
       return;
     }
     const top = 100;
@@ -37,14 +40,27 @@ export function optionsPanel(session: Session) {
       const y = top + i * h;
       p.text(row.label.toUpperCase(), 36, y + h / 2, { size: 22, color: NEON.dim, font: 'display', max: 150 });
       if (row.step) {
-        p.button(`${row.key}-`, 200, y + 10, 72, h - 20, '◀', () => session.setOptions(row.step!(-1)), { color: NEON.violet });
+        p.button(`${row.key}-`, 200, y + 10, 72, h - 20, '◀', () => session.setOptions(row.step!(-1)), {
+          color: NEON.violet,
+        });
         p.text(row.value, 446, y + h / 2, { size: 26, align: 'center', color: NEON.text, max: 300 });
-        p.button(`${row.key}+`, 612, y + 10, 72, h - 20, '▶', () => session.setOptions(row.step!(1)), { color: NEON.violet });
+        p.button(`${row.key}+`, 612, y + 10, 72, h - 20, '▶', () => session.setOptions(row.step!(1)), {
+          color: NEON.violet,
+        });
       } else {
-        p.button(`${row.key}`, 200, y + 10, 484, h - 20, row.value, () => {
-          pages = session.options.pages ?? '';
-          keypad = true;
-        }, { color: NEON.violet, size: 26 });
+        p.button(
+          `${row.key}`,
+          200,
+          y + 10,
+          484,
+          h - 20,
+          row.value,
+          () => {
+            pages = session.options.pages ?? '';
+            keypad = true;
+          },
+          { color: NEON.violet, size: 26 },
+        );
       }
     });
   }
@@ -59,16 +75,31 @@ export function optionsPanel(session: Session) {
       const col = i % cols;
       const row = Math.floor(i / cols);
       const label = key === 'back' ? '⌫' : key === 'clear' ? 'CLR' : key;
-      p.button(`k${key}`, 36 + col * 220, 210 + row * 104, 200, 88, label, () => (pages = typePages(pages, key)), { color: NEON.cyan, size: 36 });
+      p.button(`k${key}`, 36 + col * 220, 210 + row * 104, 200, 88, label, () => (pages = typePages(pages, key)), {
+        color: NEON.cyan,
+        size: 36,
+      });
     });
-    p.button('cancel', 36 + 220 * 2 - 220, 210 + 4 * 104, 200, 88, 'CANCEL', () => (keypad = false), { color: NEON.red, size: 24 });
-    p.button('ok', 36 + 220 * 2, 210 + 4 * 104, 200, 88, 'SET', () => {
-      const options = { ...session.options };
-      if (pages.trim()) options.pages = pages;
-      else delete options.pages;
-      keypad = false;
-      session.setOptions(options);
-    }, { color: NEON.green, size: 28 });
+    p.button('cancel', 36 + 220 * 2 - 220, 210 + 4 * 104, 200, 88, 'CANCEL', () => (keypad = false), {
+      color: NEON.red,
+      size: 24,
+    });
+    p.button(
+      'ok',
+      36 + 220 * 2,
+      210 + 4 * 104,
+      200,
+      88,
+      'SET',
+      () => {
+        const options = { ...session.options };
+        if (pages.trim()) options.pages = pages;
+        else delete options.pages;
+        keypad = false;
+        session.setOptions(options);
+      },
+      { color: NEON.green, size: 28 },
+    );
   }
 
   return panel;
@@ -93,18 +124,25 @@ export function hudPanel(session: Session, profile: { name: string }, actions: H
       const role = session.account.owner ? 'OWNER' : session.account.admin ? 'ADMIN' : 'OPERATOR';
       p.text(profile.name, 40, 62, { size: 34, font: 'display', color: NEON.pink, max: 400 });
       p.text(`${role} · ${session.account.daily_jobs} jobs/day`, 40, 112, { size: 24, color: NEON.dim, max: 400 });
-      p.text(`${session.docs.length} staged · ${session.visibleJobs.filter((j) => !isTerminal(j)).length} active`, 40, 160, {
-        size: 24,
-        color: NEON.dim,
-        max: 400,
-      });
+      p.text(
+        `${session.docs.length} staged · ${session.visibleJobs.filter((j) => !isTerminal(j)).length} active`,
+        40,
+        160,
+        {
+          size: 24,
+          color: NEON.dim,
+          max: 400,
+        },
+      );
       const tone = TONE_COLORS[session.message.tone];
       p.frame(470, 30, 640, 170, tone, 'rgba(255,255,255,0.03)');
       const cursor = Math.floor(time * 2) % 2 ? '_' : ' ';
       p.text('> SYSTEM', 494, 66, { size: 22, color: NEON.dim, font: 'display' });
       p.paragraph(`${session.message.text}${cursor}`, 494, 112, 596, { size: 30, color: tone, lines: 2 });
       const bx = 1140;
-      p.button('audio', bx, 30, 200, 76, actions.audioOn() ? '♪ ON' : '♪ OFF', actions.toggleAudio, { color: NEON.violet });
+      p.button('audio', bx, 30, 200, 76, actions.audioOn() ? '♪ ON' : '♪ OFF', actions.toggleAudio, {
+        color: NEON.violet,
+      });
       p.button('terminal', bx + 220, 30, 200, 76, 'TERMINAL', actions.terminal, { color: NEON.cyan, size: 24 });
       p.button('vr', bx, 124, 420, 76, actions.inVR() ? 'EXIT VR' : 'ENTER VR', actions.toggleVR, {
         color: NEON.pink,
@@ -138,7 +176,10 @@ export function jobPanel(session: Session) {
           690,
           { size: 26, color: NEON.dim, lines: 6 },
         );
-        p.button('refresh', 36, 330, 260, 64, 'REFRESH', () => void session.refreshJobs(), { color: NEON.cyan, size: 24 });
+        p.button('refresh', 36, 330, 260, 64, 'REFRESH', () => void session.refreshJobs(), {
+          color: NEON.cyan,
+          size: 24,
+        });
         return;
       }
       const color = statusColor(job.status);
@@ -149,7 +190,10 @@ export function jobPanel(session: Session) {
       let y = 148;
       if (opts) y = p.paragraph(opts, 36, y, 690, { size: 24, color: NEON.cyan, lines: 2 }) + 8;
       if (job.reason) p.paragraph(job.reason, 36, y, 690, { size: 24, color, lines: 3 });
-      p.button('refresh', 36, 330, 200, 64, 'REFRESH', () => void session.refreshJobs(), { color: NEON.cyan, size: 22 });
+      p.button('refresh', 36, 330, 200, 64, 'REFRESH', () => void session.refreshJobs(), {
+        color: NEON.cyan,
+        size: 22,
+      });
       p.button('close', 256, 330, 200, 64, 'CLOSE', () => session.selectJob(job.id), { color: NEON.violet, size: 22 });
       p.button('cancel', 476, 330, 248, 64, 'CANCEL JOB', () => void session.cancel(job.id), {
         color: NEON.red,

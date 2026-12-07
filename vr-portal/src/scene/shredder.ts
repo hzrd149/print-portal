@@ -43,12 +43,28 @@ export class Shredder {
   constructor(scene: Scene) {
     place(this.group, 68, 0.86, 0);
     const metal = new MeshStandardMaterial({ color: '#1c1236', metalness: 0.7, roughness: 0.4 });
-    const body = new Mesh(new BoxGeometry(0.34, 0.72, 0.28), [metal, metal, metal, metal, new MeshStandardMaterial({ map: hazard(), emissive: '#331100', metalness: 0.3, roughness: 0.6 }), metal]);
+    const body = new Mesh(new BoxGeometry(0.34, 0.72, 0.28), [
+      metal,
+      metal,
+      metal,
+      metal,
+      new MeshStandardMaterial({ map: hazard(), emissive: '#331100', metalness: 0.3, roughness: 0.6 }),
+      metal,
+    ]);
     body.position.y = 0.36;
     this.mouth = new Mesh(new BoxGeometry(0.26, 0.02, 0.08), new MeshBasicMaterial({ color: NEON.red }));
     this.mouth.position.y = 0.725;
     for (const z of [-0.022, 0.022]) {
-      const roller = new Mesh(new CylinderGeometry(0.02, 0.02, 0.24, 8), new MeshStandardMaterial({ color: '#888', emissive: '#300', metalness: 0.9, roughness: 0.3, flatShading: true }));
+      const roller = new Mesh(
+        new CylinderGeometry(0.02, 0.02, 0.24, 8),
+        new MeshStandardMaterial({
+          color: '#888',
+          emissive: '#300',
+          metalness: 0.9,
+          roughness: 0.3,
+          flatShading: true,
+        }),
+      );
       roller.rotation.z = Math.PI / 2;
       roller.position.set(0, 0.715, z);
       this.rollers.push(roller);
@@ -60,7 +76,13 @@ export class Shredder {
 
     this.strips = new InstancedMesh(
       new PlaneGeometry(0.008, 0.05),
-      new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, transparent: true, blending: AdditiveBlending, depthWrite: false }),
+      new MeshBasicMaterial({
+        color: '#ffffff',
+        side: DoubleSide,
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+      }),
       PARTICLES,
     );
     this.strips.count = 0;
@@ -88,8 +110,14 @@ export class Shredder {
     const c = new Color(color);
     const white = new Color('#ffffff');
     for (let i = 0; i < PARTICLES; i++) {
-      this.positions[i] = origin.clone().add(new Vector3((Math.random() - 0.5) * 0.2, -0.02, (Math.random() - 0.5) * 0.05));
-      this.velocity[i] = new Vector3((Math.random() - 0.5) * 0.9, 0.6 + Math.random() * 1.3, (Math.random() - 0.5) * 0.9);
+      this.positions[i] = origin
+        .clone()
+        .add(new Vector3((Math.random() - 0.5) * 0.2, -0.02, (Math.random() - 0.5) * 0.05));
+      this.velocity[i] = new Vector3(
+        (Math.random() - 0.5) * 0.9,
+        0.6 + Math.random() * 1.3,
+        (Math.random() - 0.5) * 0.9,
+      );
       this.ages[i] = Math.random() * 0.2;
       this.strips.setColorAt(i, Math.random() < 0.5 ? c : white);
     }
@@ -175,5 +203,8 @@ function labelPlane() {
   ctx.fillText('drop to cancel / discard', 256, 132);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
-  return new Mesh(new PlaneGeometry(0.3, 0.094), new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
+  return new Mesh(
+    new PlaneGeometry(0.3, 0.094),
+    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+  );
 }

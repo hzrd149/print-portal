@@ -14,19 +14,21 @@ const platform = `${process.platform}-${process.arch}`;
 const checksum = checksums[platform];
 if (!checksum) throw Error(`No napplet CLI ${version} release for ${platform}`);
 
-const name = process.platform === 'win32' ? 'napplet-windows-x86_64.exe'
-  : `napplet-${process.platform}-${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}`;
+const name =
+  process.platform === 'win32'
+    ? 'napplet-windows-x86_64.exe'
+    : `napplet-${process.platform}-${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}`;
 const cache = join(import.meta.dir, '../node_modules/.cache/napplet', version);
 const executable = join(cache, name);
 async function matchesRelease(path: string) {
   const file = Bun.file(path);
-  if (!await file.exists()) return false;
+  if (!(await file.exists())) return false;
   const hash = new Bun.CryptoHasher('sha256');
   for await (const chunk of file.stream()) hash.update(chunk);
   return hash.digest('hex') === checksum;
 }
 
-if (!await matchesRelease(executable)) {
+if (!(await matchesRelease(executable))) {
   await mkdir(cache, { recursive: true });
   const temp = await mkdtemp(join(cache, 'download-'));
   try {
@@ -35,7 +37,7 @@ if (!await matchesRelease(executable)) {
     if (!response.ok) throw Error(`Downloading ${name}: HTTP ${response.status}`);
     const download = join(temp, name);
     await Bun.write(download, response);
-    if (!await matchesRelease(download)) throw Error(`Checksum mismatch for ${name}`);
+    if (!(await matchesRelease(download))) throw Error(`Checksum mismatch for ${name}`);
     await chmod(download, 0o755);
     await rename(download, executable);
   } finally {
@@ -51,6 +53,10 @@ const defaults = [
   ...(args.some((a) => a === '--zapstore' || a === '--no-zapstore') ? [] : ['--no-zapstore']),
 ];
 
-process.exit(await Bun.spawn([executable, 'deploy', ...defaults, ...args], {
-  stdin: 'inherit', stdout: 'inherit', stderr: 'inherit',
-}).exited);
+process.exit(
+  await Bun.spawn([executable, 'deploy', ...defaults, ...args], {
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  }).exited,
+);

@@ -15,7 +15,7 @@ async function collectTextFiles(directory = root) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isDirectory() && skippedDirectories.has(entry.name)) continue;
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await collectTextFiles(path));
+    if (entry.isDirectory()) files.push(...(await collectTextFiles(path)));
     else if (entry.isFile() && textExtensions.has(extname(entry.name))) files.push(path);
   }
   return files;
@@ -71,7 +71,9 @@ test('keeps normal Nostr examples OUTBOX-first', () => {
   const joined = (...parts) => parts.join('');
   const directCallPatterns = [
     new RegExp(`window(?:\\.|\\?\\.)napplet(?:\\.|\\?\\.)[A-Za-z_$][\\w$]*(?:\\.|\\?\\.)[A-Za-z_$][\\w$]*\\s*\\(`),
-    new RegExp(`window\\s*\\[\\s*['\"]napplet['\"]\\s*\\]\\s*\\[\\s*['\"][^'\"]+['\"]\\s*\\]\\s*(?:\\.|\\?\\.)[A-Za-z_$][\\w$]*\\s*\\(`),
+    new RegExp(
+      `window\\s*\\[\\s*['\"]napplet['\"]\\s*\\]\\s*\\[\\s*['\"][^'\"]+['\"]\\s*\\]\\s*(?:\\.|\\?\\.)[A-Za-z_$][\\w$]*\\s*\\(`,
+    ),
   ];
   const directCallExamples = [
     `window?.napplet?.storage.${joined('get', 'Item')}('key')`,
@@ -111,7 +113,10 @@ test('ships no forked skill body, points agents at skills.sh, and keeps manifest
   // without a domain, but it must stay a list of bare domain names.
   const requires = viteConfig.match(/\brequires\s*:\s*\[([^\]]*)\]/);
   if (requires) {
-    const entries = requires[1].split(',').map((entry) => entry.trim()).filter(Boolean);
+    const entries = requires[1]
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
     assert.ok(entries.length > 0, 'requires must not be an empty list; omit it instead');
     for (const entry of entries) {
       assert.match(entry, /^['"][a-z][a-z0-9-]*['"]$/, `requires entry ${entry} must be a bare domain name`);
