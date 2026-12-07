@@ -552,6 +552,12 @@ input[aria-invalid='true'] {
   gap: var(--space-1);
 }
 
+/* Members / Guests switch on the Accounts tab. */
+.kinds button[aria-pressed='true'] {
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--xp-menu-highlight);
+}
+
 .pager button {
   min-width: var(--control-h);
   padding-inline: var(--space-2);

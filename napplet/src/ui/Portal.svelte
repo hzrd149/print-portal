@@ -20,7 +20,7 @@
   import { forget, remember, type RecentServer } from '../recent.js';
   import { npub, shortKey as short } from '../names.js';
   import { label, nameOf } from '../profiles.svelte.js';
-  import { CHUNK_BYTES, MAX_BYTES, MAX_INVITE_DAYS, MAX_INVITE_JOBS, TERMINAL_JOB_STATUSES, type Account, type Job, type PrinterAccess, type PrinterStats } from '../protocol.js';
+  import { CHUNK_BYTES, MAX_BYTES, MAX_INVITE_DAYS, MAX_INVITE_JOBS, TERMINAL_JOB_STATUSES, type Account, type AccountCounts, type AccountKind, type Job, type PrinterAccess, type PrinterStats } from '../protocol.js';
   let { user }: { user: string } = $props();
   providePaperPresets(untrack(() => user));
   const PAGE = 50;
@@ -163,7 +163,9 @@
   let attempted = $state(false);
   let all = $state(false),
     offset = $state(0),
-    userOffset = $state(0);
+    userOffset = $state(0),
+    userKind = $state<AccountKind>('members');
+  let counts = $state.raw<AccountCounts>();
   let jobs = $state.raw<Job[]>([]),
     users = $state.raw<Account[]>([]),
     queues = $state.raw<string[]>([]);
@@ -281,11 +283,14 @@
     await listJobs();
     if (account?.admin) await listPrinters();
     if (account?.owner) {
-      const page = await api.call<{ users: Account[]; queues: string[] }>('admin_users_list', {
+      const page = await api.call<{ users: Account[]; queues: string[]; counts?: AccountCounts }>('admin_users_list', {
         offset: userOffset,
+        kind: userKind,
       });
-      users = page.users;
+      // Servers before 0.3.1 ignore `kind` and send no counts.
+      users = page.users.filter((row) => (userKind === 'guests' ? !!row.invite : !row.invite));
       queues = page.queues;
+      counts = page.counts;
     }
   }
   /** Accept a pasted `nostr:` URI as well as a bare address. */
@@ -352,6 +357,8 @@
     all = false;
     offset = 0;
     userOffset = 0;
+    userKind = 'members';
+    counts = undefined;
     accessOffset = 0;
     jobPrinter = '';
     selectedPrinter = '';
@@ -463,6 +470,8 @@
     inviteUrl = inviteLink({ secret, server: address, by: user }, webApp);
     inviting = false;
     message = 'Invite created';
+    userKind = 'guests';
+    userOffset = 0;
     await refresh();
   }
   async function endInvite(account: Account) {
@@ -850,7 +859,24 @@
                   </fieldset>
                 {/if}
               {:else if tab === 'accounts'}
-                <ul class="list" role="listbox" aria-label="Accounts">
+                <div class="row kinds" role="group" aria-label="Account type">
+                  {#each [['members', 'Members', counts?.members], ['guests', 'Guests', counts?.guests]] as const as [kind, name, count] (kind)}
+                    <button
+                      aria-pressed={userKind === kind}
+                      onclick={() =>
+                        act(async () => {
+                          userKind = kind;
+                          userOffset = 0;
+                          edit();
+                          await refresh();
+                        })}>{name}{count === undefined ? '' : ` (${count})`}</button
+                    >
+                  {/each}
+                  {#if userKind === 'guests' && counts?.guests}
+                    <span class="dim">{counts.active_guests} active</span>
+                  {/if}
+                </div>
+                <ul class="list" role="listbox" aria-label={userKind === 'guests' ? 'Guests' : 'Members'}>
                   {#each users as row (row.pubkey)}
                     <li
                       role="option"
@@ -866,7 +892,7 @@
                       </span>
                     </li>
                   {:else}
-                    <li class="empty">No accounts on this page.</li>
+                    <li class="empty">{userKind === 'guests' ? 'No guests. Invite… creates one.' : 'No members on this page.'}</li>
                   {/each}
                 </ul>
                 <div class="row">

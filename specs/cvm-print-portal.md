@@ -495,8 +495,11 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
 #### `admin_users_list` (owner)
 
-- **Arguments:** `{ offset?: integer ≥ 0 }`
-- **Returns:** `{ queues: string[], users: Account[] }`. `queues` lists every configured queue; `users` is 50 accounts per page, ordered by pubkey.
+- **Arguments:** `{ offset?: integer ≥ 0, kind?: "members" | "guests" }`
+- **Returns:** `{ queues: string[], users: Account[], counts: { members, guests, active_guests } }`.
+  - `queues` lists every configured queue.
+  - `users` is 50 accounts per page. Without `kind` it holds every account, ordered by pubkey. `members` keeps only permanent accounts (`invite` 0), also by pubkey. `guests` keeps only invites (`invite` 1): active ones first, then by soonest expiry (no expiry last), then pubkey.
+  - `counts` covers all accounts, whatever `kind` and `offset` are. A guest is active while it is enabled, not expired and has jobs left. Servers before 0.3.1 omit `counts` and ignore `kind`.
 
 #### `admin_users_get` (owner)
 

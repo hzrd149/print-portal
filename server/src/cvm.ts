@@ -272,10 +272,16 @@ export function makeServer(portal: Portal, serverKey: string) {
     portal.grant(u, a.printer, a.pubkey, a.granted);
     return {};
   });
-  tool('admin_users_list', paging, 'owner', ({ offset }) => ({
-    queues: portal.queues,
-    users: portal.db.query('SELECT * FROM accounts ORDER BY pubkey LIMIT 50 OFFSET ?').all(offset),
-  }));
+  tool(
+    'admin_users_list',
+    { ...paging, kind: z.enum(['members', 'guests']).optional() },
+    'owner',
+    ({ offset, kind }) => ({
+      queues: portal.queues,
+      users: portal.accountPage(offset, kind),
+      counts: portal.accountCounts(),
+    }),
+  );
   tool('admin_users_get', { pubkey: key }, 'owner', ({ pubkey }) => {
     const account = portal.db.query('SELECT * FROM accounts WHERE pubkey=?').get(pubkey);
     if (!account) throw Error('Unknown account');

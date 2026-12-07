@@ -255,7 +255,7 @@ describe('Accounts page', () => {
     const user = userEvent.setup();
     const guest = getPublicKey(generateSecretKey());
     const { server } = setup(
-      '/app/admin/accounts',
+      '/app/admin/accounts?show=guests',
       ownerKey,
       [],
       [
@@ -281,6 +281,44 @@ describe('Accounts page', () => {
     const confirm = await screen.findByRole('dialog', { name: 'End this invite?' });
     await user.click(within(confirm).getByRole('button', { name: 'End invite' }));
     await waitFor(() => expect(server.accounts.find((a) => a.pubkey === guest)?.enabled).toBe(0));
+  });
+
+  it('lists members and guests on separate tabs with their counts', async () => {
+    const user = userEvent.setup();
+    const invite = (pubkey: string, extra: Partial<Account>): Account => ({
+      pubkey,
+      admin: 0,
+      owner: 0,
+      enabled: 1,
+      printers: 'office',
+      daily_jobs: 10,
+      invite: 1,
+      expires: null,
+      max_jobs: 5,
+      jobs_left: 5,
+      ...extra,
+    });
+    const active = getPublicKey(generateSecretKey());
+    setup(
+      '/app/admin/accounts',
+      ownerKey,
+      [profile(bobKey, 'Bob')],
+      [
+        invite(active, {}),
+        invite(getPublicKey(generateSecretKey()), { jobs_left: 0 }),
+        invite(getPublicKey(generateSecretKey()), { enabled: 0 }),
+      ],
+    );
+    await screen.findByRole('button', { name: 'Edit Bob' });
+    const members = screen.getByRole('tab', { name: /Members/ });
+    const guests = screen.getByRole('tab', { name: /Guests/ });
+    expect(members).toHaveTextContent(String(accounts.length));
+    expect(guests).toHaveTextContent('3');
+    expect(screen.queryByText('Guest')).toBeNull();
+    await user.click(guests);
+    expect(await screen.findByText('1 active · 2 expired, ended or used up')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Guests' })).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Edit Bob' })).toBeNull();
   });
 
   it('is only for the owner', async () => {

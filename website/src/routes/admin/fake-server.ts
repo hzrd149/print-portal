@@ -93,9 +93,23 @@ export class FakeServer {
       target.printers = this.queues.filter((q) => held.has(q)).join(',');
       return {};
     },
-    admin_users_list: ({ offset = 0 }) => {
+    admin_users_list: ({ offset = 0, kind }) => {
       this.requireOwner();
-      return { queues: this.queues, users: this.accounts.slice(Number(offset), Number(offset) + 50) };
+      const now = Date.now();
+      const active = (a: Account) =>
+        !!a.enabled && (a.expires == null || a.expires > now) && (a.jobs_left == null || a.jobs_left > 0);
+      const guests = this.accounts.filter((a) => a.invite);
+      const shown =
+        kind === 'guests' ? guests : kind === 'members' ? this.accounts.filter((a) => !a.invite) : this.accounts;
+      return {
+        queues: this.queues,
+        users: shown.slice(Number(offset), Number(offset) + 50),
+        counts: {
+          members: this.accounts.length - guests.length,
+          guests: guests.length,
+          active_guests: guests.filter(active).length,
+        },
+      };
     },
     admin_users_get: ({ pubkey }) => {
       this.requireOwner();

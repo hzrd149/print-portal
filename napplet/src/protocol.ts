@@ -20,6 +20,16 @@ export interface Account {
   jobs_left?: number | null;
 }
 
+/** Which accounts `admin_users_list` returns: permanent members or invite guests. */
+export type AccountKind = 'members' | 'guests';
+
+/** Account totals `admin_users_list` reports. A guest is active while it can still sign in and print. */
+export interface AccountCounts {
+  members: number;
+  guests: number;
+  active_guests: number;
+}
+
 /** The furthest ahead an invite may expire, in days, and the largest job cap it may carry. */
 export const MAX_INVITE_DAYS = 90;
 export const MAX_INVITE_JOBS = 100;

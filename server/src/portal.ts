@@ -8,12 +8,17 @@ import {
   MAX_INVITE_JOBS,
   TERMINAL_JOB_STATUSES,
   type Account,
+  type AccountCounts,
+  type AccountKind,
   type AdminStats,
   type AuditEntry,
   type DayStats,
   type Job,
   type JobStats,
 } from '../../napplet/src/protocol.ts';
+
+/** SQL over the `accounts` view: an invite that can still sign in and print (one `?`: now, Unix ms). */
+const ACTIVE_GUEST = '(enabled=1 AND (expires IS NULL OR expires>?) AND (jobs_left IS NULL OR jobs_left>0))';
 import { FORMATS, PDF, sniffFormat } from '../../napplet/src/formats.ts';
 import { checkOptions, type PrintCapabilities, type PrintOptions } from '../../napplet/src/print-options.ts';
 import { npub, shortKey } from '../../napplet/src/names.ts';
@@ -174,6 +179,34 @@ export class Portal {
     return user;
   }
   /** Jobs that count against a job cap: every job the account ever had, except confirmed rejections. */
+  /**
+   * One page of accounts (50), optionally only members or only guests. Members are
+   * ordered by key; guests that still work come first, the soonest to expire first.
+   */
+  accountPage(offset: number, kind?: AccountKind): Account[] {
+    if (kind === 'guests')
+      return this.db
+        .query<Account, [number, number]>(
+          `SELECT *, ${ACTIVE_GUEST} AS active FROM accounts WHERE invite=1
+           ORDER BY active DESC, expires IS NULL, expires, pubkey LIMIT 50 OFFSET ?`,
+        )
+        .all(Date.now(), offset)
+        .map(({ active: _active, ...account }: Account & { active?: number }) => account);
+    const where = kind === 'members' ? 'WHERE invite=0' : '';
+    return this.db
+      .query<Account, [number]>(`SELECT * FROM accounts ${where} ORDER BY pubkey LIMIT 50 OFFSET ?`)
+      .all(offset);
+  }
+  /** How many members and guests there are, and how many guests can still print. */
+  accountCounts(): AccountCounts {
+    const row = this.db
+      .query<AccountCounts, [number]>(
+        `SELECT COALESCE(SUM(invite=0),0) AS members, COALESCE(SUM(invite=1),0) AS guests,
+           COALESCE(SUM(invite=1 AND ${ACTIVE_GUEST}),0) AS active_guests FROM accounts`,
+      )
+      .get(Date.now());
+    return row ?? { members: 0, guests: 0, active_guests: 0 };
+  }
   jobsUsed(owner: string) {
     return this.db
       .query<{ n: number }, [string]>(`SELECT COUNT(*) n FROM jobs WHERE owner=? AND ${counted}`)

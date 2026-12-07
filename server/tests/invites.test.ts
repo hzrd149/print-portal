@@ -287,3 +287,39 @@ test('an owner key that held an invite becomes a full account and never expires'
   portal.expire();
   expect(portal.user(g.pubkey)).toMatchObject({ enabled: 1 });
 });
+
+test('admin_users_list separates members from guests and counts active guests', async () => {
+  const { call, ownerSession, print, login } = await setup();
+  const soon = guest(),
+    later = guest(),
+    spent = guest(),
+    ended = guest();
+  await call(ownerSession, 'admin_invites_create', {
+    pubkey: later.pubkey,
+    printers: ['office'],
+    expires: Date.now() + 5 * DAY,
+  });
+  await call(ownerSession, 'admin_invites_create', {
+    pubkey: soon.pubkey,
+    printers: ['office'],
+    expires: Date.now() + DAY,
+  });
+  await call(ownerSession, 'admin_invites_create', { pubkey: spent.pubkey, printers: ['office'], max_jobs: 1 });
+  await call(ownerSession, 'admin_invites_create', { pubkey: ended.pubkey, printers: ['office'], max_jobs: 3 });
+  await print((await login(spent.secret)).session);
+  await call(ownerSession, 'admin_users_update', { pubkey: ended.pubkey, enabled: false });
+
+  type List = { users: Account[]; counts: { members: number; guests: number; active_guests: number } };
+  const all = await call<List>(ownerSession, 'admin_users_list');
+  expect(all.users).toHaveLength(6);
+  expect(all.counts).toEqual({ members: 2, guests: 4, active_guests: 2 });
+
+  const members = await call<List>(ownerSession, 'admin_users_list', { kind: 'members' });
+  expect(members.users.every((u) => !u.invite)).toBe(true);
+  expect(members.users).toHaveLength(2);
+
+  const guests = await call<List>(ownerSession, 'admin_users_list', { kind: 'guests' });
+  expect(guests.users.map((u) => u.pubkey).slice(0, 2)).toEqual([soon.pubkey, later.pubkey]);
+  expect(new Set(guests.users.slice(2).map((u) => u.pubkey))).toEqual(new Set([spent.pubkey, ended.pubkey]));
+  expect(guests.counts).toEqual(all.counts);
+});

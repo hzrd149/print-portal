@@ -5,6 +5,8 @@ import type { BlobRef } from '../../napplet/src/blob.js';
 import type { PrintCapabilities, PrintOptions } from '../../napplet/src/print-options.js';
 import type {
   Account,
+  AccountCounts,
+  AccountKind,
   AdminStats,
   AuditEntry,
   Job,
@@ -72,7 +74,11 @@ export interface Tools {
   };
   admin_printers_grant: { args: { printer: string; pubkey: string; granted: boolean }; result: Empty };
   // Account administration (owner)
-  admin_users_list: { args: { offset?: number }; result: { queues: string[]; users: Account[] } };
+  admin_users_list: {
+    args: { offset?: number; kind?: AccountKind };
+    /** `counts` is missing from servers before 0.3.1. */
+    result: { queues: string[]; users: Account[]; counts?: AccountCounts };
+  };
   admin_users_get: { args: { pubkey: string }; result: { account: Account; usage: { jobs_today: number } } };
   admin_users_add: {
     args: { pubkey: string; printers: string[]; daily_jobs: number; enabled: boolean };
