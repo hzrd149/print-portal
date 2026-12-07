@@ -242,7 +242,7 @@ export function makeServer(portal: Portal, serverKey: string) {
     'admin_audit_list',
     { ...paging, actor: filter, target: filter, action: z.string().max(32).optional() },
     'admin',
-    ({ offset, actor, target, action }) => {
+    ({ offset, actor, target, action }, u) => {
       let actorKey: string | undefined;
       if (actor !== undefined)
         try {
@@ -258,7 +258,8 @@ export function makeServer(portal: Portal, serverKey: string) {
         } catch {
           // Not a key: match it as written.
         }
-      return { entries: portal.auditList(offset, { actor: actorKey, target: targetKey, action }) };
+      const owner = Boolean(portal.user(u).owner);
+      return { entries: portal.auditList(offset, { actor: actorKey, target: targetKey, action }, owner) };
     },
   );
   tool('admin_printers_grant', { printer: z.string().max(128), pubkey: key, granted: z.boolean() }, 'admin', (a, u) => {

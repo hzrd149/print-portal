@@ -430,7 +430,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
   Each filter is an exact match; omit it to match everything.
 
-- **Returns:** `{ entries: AuditEntry[] }`, 50 per page, newest first. A page with fewer than 50 entries is the last one.
+- **Returns:** `{ entries: AuditEntry[] }`, 50 per page, newest first. A page with fewer than 50 entries is the last one. Only the owner sees `account` and `remove` entries, which carry quotas and removed keys; a delegated admin gets every other action.
 
   ```ts
   interface AuditEntry {
@@ -445,11 +445,13 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
   | `action`  | Written by                                                      | `detail`                                          |
   | --------- | --------------------------------------------------------------- | ------------------------------------------------- |
-  | `account` | `admin_users_add`, `admin_users_update`, `admin_users_set_role` | JSON `{ before: Account row, change: arguments }` |
+  | `account` | `admin_users_add`, `admin_users_update`, `admin_users_set_role` | JSON `{ before: users row, change: arguments }`¹ |
   | `grant`   | `admin_printers_grant` with `granted: true`                     | the queue name                                    |
   | `revoke`  | `admin_printers_grant` with `granted: false`                    | the queue name                                    |
   | `remove`  | `admin_users_remove`                                            | `''`                                              |
   | `cancel`  | `admin_jobs_cancel`                                             | the job status after the cancel                   |
+
+  ¹ `before` is the raw `users` row: `pubkey`, `admin` and `enabled` as 0/1, `printers` (comma-separated) and `daily_jobs`; it has no `owner` field.
 
   Treat `detail` as untrusted text. A future server may add actions.
 

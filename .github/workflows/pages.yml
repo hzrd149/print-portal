@@ -32,6 +32,7 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      - run: bun run test:client
       - run: bun run test:vr
       - run: bun run --cwd vr-portal type-check
       - run: bun run build:vr

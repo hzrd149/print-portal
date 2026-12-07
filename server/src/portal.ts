@@ -270,12 +270,13 @@ export class Portal {
   }
   /** Counted jobs and copies per UTC day from `start`, zero-filled, oldest first; `owner` null means everyone. */
   private series(start: number, days: number, owner: string | null): DayStats[] {
+    // A separate `owner=?` form (not `? IS NULL OR owner=?`) lets SQLite use jobs_owner_created.
     const rows = this.db
-      .query<DayStats, [number, string | null, string | null]>(
+      .query<DayStats, (string | number)[]>(
         `SELECT strftime('%Y-%m-%d',created/1000,'unixepoch') AS day, COUNT(*) AS jobs, SUM(${copies}) AS copies
-          FROM jobs WHERE created>=? AND ${counted} AND (? IS NULL OR owner=?) GROUP BY day`,
+          FROM jobs WHERE created>=? AND ${counted} ${owner === null ? '' : 'AND owner=?'} GROUP BY day`,
       )
-      .all(start, owner, owner);
+      .all(...(owner === null ? [start] : [start, owner]));
     const byDay = new Map(rows.map((r) => [r.day, r]));
     return Array.from({ length: days }, (_, i) => {
       const day = new Date(start + i * DAY_MS).toISOString().slice(0, 10);
@@ -285,11 +286,11 @@ export class Portal {
   /** Jobs from `start` grouped by `column` (every status, rejected included). */
   private totals(column: 'status' | 'printer', start: number, owner: string | null) {
     const rows = this.db
-      .query<{ key: string; n: number }, [number, string | null, string | null]>(
-        `SELECT ${column} AS key, COUNT(*) AS n FROM jobs WHERE created>=? AND (? IS NULL OR owner=?)
+      .query<{ key: string; n: number }, (string | number)[]>(
+        `SELECT ${column} AS key, COUNT(*) AS n FROM jobs WHERE created>=? ${owner === null ? '' : 'AND owner=?'}
           GROUP BY ${column} ORDER BY ${column}`,
       )
-      .all(start, owner, owner);
+      .all(...(owner === null ? [start] : [start, owner]));
     return Object.fromEntries(rows.map((r) => [r.key, r.n]));
   }
   /** `jobs_stats`: one account's quota and usage over the last `days` UTC days. */
@@ -335,13 +336,22 @@ export class Portal {
         .all(start),
     };
   }
-  /** One page (50 rows) of the audit log, newest first; each filter is an exact match. */
-  auditList(offset: number, filter: { actor?: string; target?: string; action?: string } = {}): AuditEntry[] {
+  /**
+   * One page (50 rows) of the audit log, newest first; each filter is an exact match.
+   * Account rows carry quotas and removed keys, which only the owner manages, so
+   * `accounts: false` (a delegated admin) leaves out `account` and `remove` rows.
+   */
+  auditList(
+    offset: number,
+    filter: { actor?: string; target?: string; action?: string } = {},
+    accounts = true,
+  ): AuditEntry[] {
     const { actor = null, target = null, action = null } = filter;
     return this.db
       .query<AuditEntry, (string | number | null)[]>(
         `SELECT rowid AS id, actor, action, target, detail, created FROM audit
           WHERE (? IS NULL OR actor=?) AND (? IS NULL OR target=?) AND (? IS NULL OR action=?)
+          ${accounts ? '' : "AND action NOT IN ('account','remove')"}
           ORDER BY created DESC, rowid DESC LIMIT 50 OFFSET ?`,
       )
       .all(actor, actor, target, target, action, action, offset);

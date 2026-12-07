@@ -252,4 +252,12 @@ test('admin_audit_list pages newest first and filters by actor, target and actio
   for (let i = 0; i < 60; i++) await grant(i % 2 === 0 ? false : true);
   expect(await list()).toHaveLength(50);
   expect(await list({ offset: 50 })).toHaveLength(14);
+
+  // A delegated admin never sees account rows, which carry quotas and removed keys.
+  await t.call(t.aliceSession, 'admin_users_set_role', { pubkey: t.user, admin: true });
+  const delegated = async (args: Record<string, unknown> = {}) =>
+    (await t.call<{ entries: AuditEntry[] }>(t.bobSession, 'admin_audit_list', args)).entries;
+  expect(await delegated({ action: 'account' })).toEqual([]);
+  expect((await delegated({ offset: 50 })).map((e) => e.action)).not.toContain('account');
+  expect((await list({ action: 'account' })).length).toBe(2);
 });
