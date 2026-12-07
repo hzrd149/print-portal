@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { intent } from '@napplet/sdk';
   import { intentServer, NAPPLET_NADDR, PAJA_URL, pajaIntentLink, PRINT_OPEN, printOpenUri } from '../intent.js';
   import ShareDialog from './ShareDialog.svelte';
@@ -8,10 +8,13 @@
   import { ACCEPT, client, FsPickerUnavailable, loadRecent, mib, pickDocument, readDocumentFile, saveRecent, sizeProblem, uploadBlob, type LoginStep, type PickedFile } from '../api.js';
   import type { BlobRef } from '../blob.js';
   import ProgressDialog from './ProgressDialog.svelte';
+  import { providePaperPresets } from '../paper-presets.svelte.js';
+  import { withPaper, paperError, type Paper } from '../paper.js';
+  import NoteComposer from './NoteComposer.svelte';
   import Preview from './Preview.svelte';
   import { describe, PDF } from '../formats.js';
   import PrintOptions from './PrintOptions.svelte';
-  import { defaultOptions, describeOptions, parsePageRanges, type PrintCapabilities, type PrintOptions as JobOptions } from '../print-options.js';
+  import { NO_CAPABILITIES, defaultOptions, describeOptions, parsePageRanges, type PrintCapabilities, type PrintOptions as JobOptions } from '../print-options.js';
   import { runtimeHasDomain } from '../domain-availability.js';
   import { parsePubkey, parseServerAddress } from '../address.js';
   import { forget, remember, type RecentServer } from '../recent.js';
@@ -19,6 +22,7 @@
   import { label, nameOf } from '../profiles.svelte.js';
   import { CHUNK_BYTES, MAX_BYTES, MAX_INVITE_DAYS, MAX_INVITE_JOBS, TERMINAL_JOB_STATUSES, type Account, type Job, type PrinterAccess, type PrinterStats } from '../protocol.js';
   let { user }: { user: string } = $props();
+  providePaperPresets(untrack(() => user));
   const PAGE = 50;
   const LOGIN_STEPS = [
     { id: 'contact', label: 'Contact print server', detail: 'Contacting the print server over Nostr…' },
@@ -77,6 +81,8 @@
     printer = $state('');
   // MIME types each granted queue accepts; older servers send none, meaning PDF only.
   let formats = $state.raw<Record<string, string[]>>({});
+  let composing = $state(false);
+  let generated: { id: string; paper: Paper } | undefined;
   let file = $state.raw<PickedFile>();
   const accepted = $derived(formats[printer] ?? [PDF]);
   const unsupported = $derived(!!file && !accepted.includes(file.format.mime));
@@ -101,7 +107,8 @@
   $effect(() => {
     if (printer === optionsFor && caps) return;
     optionsFor = printer;
-    jobOptions = caps ? defaultOptions(caps) : {};
+    const defaults = caps ? defaultOptions(caps) : {};
+    jobOptions = generated && generated.id === file?.id ? noteOptions(defaults, generated.paper) : defaults;
   });
   /** A job's non-default settings as one line; rows from before settings have none. */
   function settingsOf(job: Job) {
@@ -111,6 +118,19 @@
       return '';
     }
   }
+  function noteOptions(base: JobOptions, paper: Paper) {
+    const options = withPaper(base, paper);
+    if (caps?.scaling.supported.includes('none')) options.scaling = 'none';
+    return options;
+  }
+  function stageNote(doc: PickedFile, paper: Paper) {
+    generated = { id: doc.id, paper };
+    file = doc;
+    jobOptions = noteOptions(jobOptions, paper);
+    attempted = false;
+    composing = false;
+  }
+  const invalidPaper = $derived(paperError(jobOptions, caps ?? NO_CAPABILITIES));
   const pagesInvalid = $derived.by(() => {
     try {
       if (jobOptions.pages?.trim()) parsePageRanges(jobOptions.pages);
@@ -313,6 +333,8 @@
   function resetConnection() {
     me = undefined;
     printers = [];
+    composing = false;
+    generated = undefined;
     printer = '';
     formats = {};
     capabilities = {};
@@ -340,7 +362,7 @@
     edit();
   }
   async function print() {
-    if (!file || !printer || unsupported || tooLarge) return;
+    if (!file || !printer || unsupported || tooLarge || invalidPaper) return;
     const { id, digest, bytes } = file;
     // After a lost submit response retry the identical operation, not a new upload/job.
     if (!attempted && bytes.length > MAX_BYTES) {
@@ -501,6 +523,7 @@
       </div>
       <div class="row">
         <button onclick={browse}>Browse…</button>
+        <button disabled={attempted} onclick={() => (composing = !composing)}>{composing ? 'Close editor' : 'Quick note'}</button>
         {#if !fsPicker}
           <input
             bind:this={fileInput}
@@ -523,6 +546,12 @@
           {file ? `${file.name} (${file.bytes.length > 1048576 ? mib(file.bytes.length) : `${Math.ceil(file.bytes.length / 1024)} KB`})` : 'No file selected'}
         </span>
       </div>
+      {#if composing}
+        {#key printer}
+          <NoteComposer caps={caps ?? NO_CAPABILITIES} current={jobOptions} onstage={stageNote} />
+        {/key}
+      {/if}
+      {#if !caps && invalidPaper}<p role="alert" class="warn">{invalidPaper}</p>{/if}
       {#if file}
         <Preview {file} />
         {#if unsupported}
@@ -537,7 +566,7 @@
       {#if caps}<PrintOptions {caps} bind:options={jobOptions} disabled={attempted} />{/if}
       {#if progress !== undefined}<progress max="1" value={progress}></progress>{/if}
       <div class="row">
-        <button disabled={!file || !printer || unsupported || !!tooLarge || pagesInvalid} onclick={() => act(print)}>
+        <button disabled={composing || !file || !printer || unsupported || !!tooLarge || pagesInvalid || !!invalidPaper} onclick={() => act(print)}>
           {attempted ? 'Retry same job' : 'Print'}
         </button>
       </div>

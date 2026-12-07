@@ -1,4 +1,4 @@
-name: Docker image
+name: Docker images
 
 on:
   push:
@@ -27,6 +27,17 @@ jobs:
 
   image:
     needs: verify
+    name: Build ${{ matrix.component }} image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: server
+            image: napplet-print-portal
+            file: Dockerfile
+          - component: gateway
+            image: napplet-print-portal-gateway
+            file: gateway/Dockerfile
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -44,18 +55,46 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository_owner }}/napplet-print-portal
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha
+      - name: Load gateway for smoke test
+        if: matrix.component == 'gateway'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          load: true
+          tags: print-portal-gateway:ci
+          cache-from: type=gha,scope=${{ matrix.component }}
+      - name: Check container startup, data volume and operator assets
+        if: matrix.component == 'gateway'
+        run: |
+          docker run -d --name gateway-smoke --network none print-portal-gateway:ci
+          trap 'docker rm -fv gateway-smoke' EXIT
+          docker exec gateway-smoke bun -e '
+            const base = "http://127.0.0.1:8632";
+            for (let i = 0; i < 30; i++) {
+              if (await fetch(base).then(r => r.ok).catch(() => false)) break;
+              await Bun.sleep(250);
+            }
+            for (const path of ["/", "/styles", "/fonts/inter", "/fonts/fredoka"]) {
+              const r = await fetch(base + path);
+              if (!r.ok || !(await r.arrayBuffer()).byteLength) throw Error(path);
+            }
+            if (process.getuid() === 0 || !await Bun.file("/data/gateway.sqlite").exists()) process.exit(1);
+          '
       - uses: docker/build-push-action@v7
         with:
           context: .
+          file: ${{ matrix.file }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,scope=${{ matrix.component }},mode=max

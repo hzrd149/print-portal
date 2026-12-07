@@ -17,9 +17,11 @@
   },
   "dependencies": {
     "@napplet/sdk": "^0.39.0",
+    "@pdf-lib/fontkit": "1.1.1",
+    "nostr-tools": "^2.26.1",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "^6.5.438",
-    "svelte": "^5.60.2",
-    "nostr-tools": "^2.26.1"
+    "svelte": "^5.60.2"
   },
   "devDependencies": {
     "@contextvm/mcp-sdk": "^1.30.0",
