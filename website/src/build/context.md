@@ -4,7 +4,7 @@ You are building a web app that prints documents on a **Print Portal** server. F
 
 Server address: {{SERVER_NPROFILE}}
 
-Full protocol spec: https://github.com/hzrd149/napplet-print-portal/blob/master/specs/cvm-print-portal.md
+Full protocol spec: https://github.com/hzrd149/print-portal/blob/master/specs/cvm-print-portal.md
 
 ## 1. What the server is
 

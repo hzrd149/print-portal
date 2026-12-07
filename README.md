@@ -44,7 +44,7 @@ The image bundles a CUPS scheduler reachable only through a Unix socket inside t
 The [gateway](gateway/README.md#docker-on-linux) has a separate image, `ghcr.io/hzrd149/napplet-print-portal-gateway`. The Docker workflow builds both images on pull requests without pushing. On the default branch it publishes `latest`; version tags such as `v1.2.3` publish `1.2.3` and `1.2`. Both images also receive a `sha-…` tag on published builds.
 
 ```sh
-curl -O https://raw.githubusercontent.com/hzrd149/napplet-print-portal/master/compose.yaml
+curl -O https://raw.githubusercontent.com/hzrd149/print-portal/master/compose.yaml
 OWNER=npub1... CUPS_PRINTERS=office=ipp://192.168.1.50/ipp/print docker compose up -d
 docker compose run --rm print-portal pubkey   # the server's nprofile, to share with users
 docker compose run --rm print-portal link     # a Kehto Paja link that opens the napplet on it

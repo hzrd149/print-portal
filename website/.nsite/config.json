@@ -5,6 +5,6 @@
   "id": "print-portal",
   "title": "Print Portal",
   "description": "Print from anywhere to your own printer, privately: a web app for the Nostr print portal, end-to-end encrypted over ContextVM",
-  "source": "https://github.com/hzrd149/napplet-print-portal",
+  "source": "https://github.com/hzrd149/print-portal",
   "fallback": "/index.html"
 }

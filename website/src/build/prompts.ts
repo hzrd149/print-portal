@@ -28,7 +28,7 @@ export const REPLIT_MAX_PROMPT = 50_000;
 export const REPLIT_URL = 'https://replit.com/';
 export const SHAKESPEARE_URL = 'https://shakespeare.diy/';
 /** The public protocol spec (also linked from the guide itself and from components/landing/links.ts). */
-export const SPEC_URL = 'https://github.com/hzrd149/napplet-print-portal/blob/master/specs/cvm-print-portal.md';
+export const SPEC_URL = 'https://github.com/hzrd149/print-portal/blob/master/specs/cvm-print-portal.md';
 
 /** Puts the server address (an nprofile, in backticks) into the text, or the generic instruction when there is none. */
 export function fillServer(text: string, nprofile?: string | null): string {
