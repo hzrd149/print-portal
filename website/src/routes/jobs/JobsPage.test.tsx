@@ -78,7 +78,7 @@ describe('JobsPage', () => {
   it('lists jobs from every server, newest first, and filters through the URL', async () => {
     const user = userEvent.setup();
     const { router } = setup('/app/jobs');
-    const list = await screen.findByRole('list', { name: 'Jobs' }, { timeout: 5000 });
+    const list = await screen.findByRole('list', { name: 'Jobs' });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
     const names = within(list)
       .getAllByRole('button')

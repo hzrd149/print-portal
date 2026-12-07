@@ -134,7 +134,7 @@ describe('PrintPage', () => {
     expect(await within(tray).findByText(/Sent to/)).toBeInTheDocument();
     expect(within(tray).getByRole('link', { name: 'View job' })).toHaveAttribute(
       'href',
-      expect.stringMatching(new RegExp(`^/app/jobs\\?server=${SERVER}&job=`)),
+      expect.stringMatching(new RegExp(`^/app/jobs\\?job=${SERVER}%3A`)),
     );
     expect(submitted).toHaveLength(1);
     expect(submitted[0]).toMatchObject({ printer: 'office', options: { copies: 2 } });

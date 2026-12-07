@@ -21,5 +21,5 @@ export function fitNote(formats: string[] | undefined, items: TrayItem[]) {
   return `Takes ${ok} of ${items.length}`;
 }
 
-/** Where a sent job is shown: the Jobs page, opened on that job. */
-export const jobLink = (server: string, job: string) => `/app/jobs?server=${server}&job=${job}`;
+/** Opens the job sheet on the Jobs page (`?job=<server>:<id>`, see `jobRef` in components/jobs/job-model.ts). */
+export const jobLink = (server: string, job: string) => `/app/jobs?job=${encodeURIComponent(`${server}:${job}`)}`;
