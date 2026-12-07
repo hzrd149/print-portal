@@ -47,6 +47,10 @@ The landing page's `#build` section and the "Build your own client" dialog (also
 
 The guide's one source is `src/build/context.md`. Every build (and the dev server) publishes it as `build/context.md` and `llms.txt` with a generic line instead of a server address; the app imports the same file with `?raw` and fills the address in. Prompts always link `https://print-portal.ink/build/context.md`, since the builders fetch it from outside. Keep the guide in step with `specs/cvm-print-portal.md`: `tests/guidance.test.mjs` fails when its tool names, constants, package ranges or error strings drift.
 
+## Print from your computer (the gateway)
+
+The landing page's `#gateway` section explains the [gateway](../gateway/README.md), which gives a Linux computer local CUPS printers that forward to a Print Portal server, with a path diagram, the setup steps with copyable commands, and its trust model. In the app, **Print from your computer** on each server card in `/app/servers` (and **From a computer** in the admin Share dialog) opens the same steps with that server's nprofile in the add-server step. Both render `src/components/gateway/steps.ts`; `tests/guidance.test.mjs` checks its commands, ports and labels against the gateway's code.
+
 ## Layout
 
 - `src/routes.tsx`: the route table. `/` (landing) and `/connect#server=<nprofile>` use `layouts/SiteLayout.tsx`; `/app/*` uses `layouts/AppLayout.tsx`; `/vr` is full screen.

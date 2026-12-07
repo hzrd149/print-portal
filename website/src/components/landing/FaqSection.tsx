@@ -12,11 +12,15 @@ const FAQ = [
   },
   {
     q: 'Can the relays read my documents?',
-    a: 'No. Requests are NIP-44 encrypted and gift wrapped to the server, and they come from a throwaway session key. Relays see sealed events, their size and their timing, but not the document, the settings or the filename. In this app and its VR station the login proof is sealed too; the napplet publishes it to the server\'s relays, which reveals that your npub uses that server.',
+    a: "No. Requests are NIP-44 encrypted and gift wrapped to the server, and they come from a throwaway session key. Relays see sealed events, their size and their timing, but not the document, the settings or the filename. In this app and its VR station the login proof is sealed too; the napplet publishes it to the server's relays, which reveals that your npub uses that server.",
   },
   {
     q: 'What can I print?',
     a: 'PDF always, plus JPEG, PNG, GIF, TIFF, PostScript and plain text on printers whose CUPS queue accepts them. Files up to 2 MiB go straight to the server; bigger ones (up to 50 MiB by default) are encrypted and passed through a Blossom file host.',
+  },
+  {
+    q: 'Can I print from my word processor or browser?',
+    a: 'On Linux, yes: run the gateway. It adds your Print Portal printers to the computer’s CUPS, so any app can print to them from its usual print dialog. The gateway signs in with its own account, which the server’s owner adds like any other. It does not run on macOS or Windows yet; there, print from this web app.',
   },
   {
     q: 'What do I need to sign in?',

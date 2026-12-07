@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useSignIn } from '@/hooks/useSignIn';
 
-const NAV_LINKS = SECTIONS.filter((s) => s.id !== 'features');
+const NAV_LINKS = SECTIONS.filter((s) => s.id !== 'features' && s.id !== 'gateway');
 
 /** The public site: a sticky nav (sections, theme, sign in / open app, a menu on phones), the page and a footer. */
 export function SiteLayout() {

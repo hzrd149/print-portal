@@ -272,3 +272,41 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
     }
   }
 });
+
+test('keeps the website gateway setup in step with the gateway code', async () => {
+  const steps = await import('../website/src/components/gateway/steps.ts');
+  const config = sources.get('gateway/src/config.ts');
+  const portal = ['gateway/src/admin.ts', 'gateway/src/cli.ts'].map((path) => sources.get(path)).join('\n');
+
+  // `bun gateway` is the root script that starts the CLI.
+  assert.equal(JSON.parse(sources.get('package.json')).scripts.gateway, 'bun gateway/src/cli.ts');
+  assert.match(steps.GATEWAY_RUN, /^bun install --frozen-lockfile$/m);
+  assert.match(steps.GATEWAY_RUN, /^bun gateway$/m);
+
+  // The ports are the CLI defaults, and every flag the steps name exists.
+  for (const [flag, port] of [
+    ['ipp-port', steps.GATEWAY_IPP_PORT],
+    ['admin-port', steps.GATEWAY_ADMIN_PORT],
+  ]) {
+    assert.ok(config.includes(`'${flag}': { type: 'string', default: '${port}' }`), `--${flag} defaults to ${port}`);
+  }
+  const text = steps.GATEWAY_STEPS.map((step) => step.body).join('\n');
+  for (const [, flag] of text.matchAll(/bun gateway --([a-z-]+)/g)) {
+    assert.ok(config.includes(`${flag}: {`) || config.includes(`'${flag}': {`), `--${flag} in gateway/src/config.ts`);
+  }
+
+  // The operator portal labels the steps quote exist, and the steps quote only those.
+  for (const label of steps.GATEWAY_UI_LABELS) assert.ok(portal.includes(label), `${label} in the operator portal`);
+  for (const [, label] of text.matchAll(/\*\*([^*]+)\*\*/g)) {
+    assert.ok(steps.GATEWAY_UI_LABELS.includes(label), `${label} is listed in GATEWAY_UI_LABELS`);
+  }
+
+  // The CUPS commands are the ones the gateway README documents (with its queue name).
+  const readme = sources.get('gateway/README.md');
+  const commands = steps.GATEWAY_ADD_PRINTER.split('\n').filter((line) => /^lp(admin)? /.test(line));
+  assert.ok(commands.length >= 2, 'the printer snippet runs lpadmin and lp');
+  for (const line of commands) {
+    const command = line.replace(/\s+#.*$/, '').replace(steps.LOCAL_QUEUE, 'portal-smoke');
+    assert.ok(readme.includes(command), `gateway/README.md documents: ${command}`);
+  }
+});
