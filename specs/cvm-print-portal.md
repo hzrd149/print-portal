@@ -118,6 +118,7 @@ interface Choice<T> {
 interface PrintCapabilities {
   copies: number; // most copies the queue allows (the server caps it at MAX_COPIES)
   media: Choice<string>; // IPP media keywords, e.g. "iso_a4_210x297mm", "na_letter_8.5x11in"
+  mediaSizes?: { x: [number, number]; y: [number, number] }[]; // inclusive [min, max] per axis
   sides: Choice<string>; // "one-sided" | "two-sided-long-edge" | "two-sided-short-edge"
   color: Choice<string>; // print-color-mode: "color" | "monochrome" | "auto" | …
   orientation: Choice<number>; // orientation-requested: 3 portrait, 4 landscape (only these are offered)
@@ -131,6 +132,7 @@ interface PrintOptions {
   // every key optional; a missing key leaves the setting to the queue
   copies?: number; // integer, 1..min(caps.copies, 10)
   media?: string; // ≤ 64 chars; must be in caps.media.supported
+  mediaSize?: { x: number; y: number }; // width and height in hundredths of a millimetre
   sides?: string; // ≤ 64 chars; must be in caps.sides.supported
   color?: string; // ≤ 64 chars; must be in caps.color.supported
   orientation?: number; // must be in caps.orientation.supported
@@ -141,6 +143,8 @@ interface PrintOptions {
 }
 ```
 
+**Custom paper.** `mediaSize` and the named `media` option are mutually exclusive. Both dimensions must be positive IPP integers (at most 2147483647) within the same `mediaSizes` entry. Equal endpoints mean a fixed dimension. For example, 3 × 8.5 inches is `{ x: 7620, y: 21590 }`. An empty or missing list means the queue does not offer explicit dimensions. The server uses IPP `media-size-supported` collections; when absent, a complete pair of CUPS `custom_min_…` and `custom_max_…` keywords can supply one range. It sends explicit dimensions as `media-col.media-size`, adding zero margins only for borderless printing.
+
 **Page ranges.**
 
 - A comma-separated list of at most 32 entries.
@@ -148,7 +152,7 @@ interface PrintOptions {
 - Pages are 1–9999, and ranges must not overlap.
 - The server stores them normalized and sorted, without spaces: `"5, 1-3"` becomes `"1-3,5"`.
 
-**Normalization.** The server stores and sends only what passed the check, in a fixed key order. It drops `copies: 1`, an empty `pages` string, and `borderless: false`. With `borderless: true`, it fills in `media` from the queue default.
+**Normalization.** The server stores and sends only what passed the check, in a fixed key order. It drops `copies: 1`, an empty `pages` string, and `borderless: false`. With `borderless: true` and no explicit paper selection, it fills in `media` from the queue default.
 
 An unknown key in `options` is a validation error.
 
@@ -309,6 +313,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
      - `Copies must be between 1 and N`
      - `This printer does not support that paper size`, or `… duplex setting`, `… color mode`, `… orientation`, `… scaling`, `… pages per sheet`
      - `This printer does not support page ranges`, plus page-range parse errors
+     - `Choose either named paper or paper dimensions`
      - `This printer cannot print borderless`
      - `Choose a paper size to print borderless`
   4. **Upload.** It must be complete and match the digest (`Upload unavailable`, `Incomplete upload`). A blob upload is downloaded and decrypted here (§4.1): `Could not download the document (<host>: <reason>)`, `Could not download the document: no usable https or blossom: location`, `Could not decrypt the document`.

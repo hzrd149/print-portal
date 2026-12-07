@@ -12,6 +12,7 @@ import { NO_CAPABILITIES, type PrintCapabilities, type PrintOptions } from '../.
 const office: PrintCapabilities = {
   ...NO_CAPABILITIES,
   copies: 9999,
+  mediaSizes: [{ x: [7620, 7620], y: [21590, 21590] }],
   media: { supported: ['iso_a4_210x297mm', 'na_letter_8.5x11in'], default: 'na_letter_8.5x11in' },
   sides: { supported: ['one-sided', 'two-sided-long-edge'], default: 'one-sided' },
   pageRanges: true,
@@ -149,12 +150,13 @@ test('two accounts: provision, authenticate, upload, retry, cancel and revoke', 
     );
     await expect(call(bobSession, 'jobs_submit', { ...job, options: { staple: true } })).rejects.toThrow();
     expect(printed).toBe(0);
-    const options = { copies: 2, sides: 'two-sided-long-edge', pages: '3, 1-2' };
+    const mediaSize = { x: 7620, y: 21590 };
+    const options = { mediaSize, copies: 2, sides: 'two-sided-long-edge', pages: '3, 1-2' };
     await call(bobSession, 'jobs_submit', { ...job, options });
     await call(bobSession, 'jobs_submit', { ...job, options });
     expect(printed).toBe(1);
     expect(handed).toEqual(['text/plain']);
-    const stored = { copies: 2, sides: 'two-sided-long-edge', pages: '1-2,3' };
+    const stored = { mediaSize, copies: 2, sides: 'two-sided-long-edge', pages: '1-2,3' };
     expect(sent).toEqual(stored);
     expect(JSON.parse(portal.job(job.id)!.options)).toEqual(stored);
     await expect(call(bobSession, 'jobs_submit', await stage())).rejects.toThrow('quota');

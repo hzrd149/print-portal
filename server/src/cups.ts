@@ -12,11 +12,13 @@ import {
   type IppResponse,
 } from '@pnosolutions/ipp-core';
 import {
+  isDimension,
   LANDSCAPE,
   mediaSize,
   parsePageRanges,
   PORTRAIT,
   type Choice,
+  type MediaSizeRange,
   type PrintCapabilities,
   type PrintOptions,
 } from '../../napplet/src/print-options.ts';
@@ -166,6 +168,7 @@ function queueRequest(
 const capabilityAttributes = [
   'copies-supported',
   'media-supported',
+  'media-size-supported',
   'media-default',
   'sides-supported',
   'sides-default',
@@ -194,6 +197,39 @@ function rangeMax(value: unknown) {
   return 1;
 }
 
+function dimensionRange(value: unknown): [number, number] | undefined {
+  if (isDimension(value)) return [value, value];
+  if (!(value instanceof Uint8Array) || value.length !== 8) return;
+  const view = new DataView(value.buffer, value.byteOffset, 8);
+  const min = view.getInt32(0),
+    max = view.getInt32(4);
+  if (min > 0 && min <= max) return [min, max];
+}
+
+function supportedSizes(attributes: Record<string, unknown>): MediaSizeRange[] {
+  const sizes: MediaSizeRange[] = [];
+  if (attributes['media-size-supported'] !== undefined) {
+    for (const size of list(attributes['media-size-supported'])) {
+      const x = dimensionRange(size?.['x-dimension']);
+      const y = dimensionRange(size?.['y-dimension']);
+      if (x && y) sizes.push({ x, y });
+    }
+    return sizes;
+  }
+  // Older CUPS queues may describe one rectangle with PWG custom_min/max keywords.
+  const media = list(attributes['media-supported']);
+  function bound(prefix: string) {
+    const matches = media.filter((v) => typeof v === 'string' && v.startsWith(prefix));
+    if (matches.length === 1 && /^custom_(min|max)_\d+(?:\.\d+)?x\d+(?:\.\d+)?(?:mm|in)$/.test(matches[0]))
+      return mediaSize(matches[0]);
+  }
+  const min = bound('custom_min_'),
+    max = bound('custom_max_');
+  if (min && max && [min.x, min.y, max.x, max.y].every(isDimension) && min.x <= max.x && min.y <= max.y)
+    sizes.push({ x: [min.x, max.x], y: [min.y, max.y] });
+  return sizes;
+}
+
 /** The queue's printer attributes as the settings the portal offers. Exported for tests. */
 export function capabilitiesFrom(a: Record<string, unknown>): PrintCapabilities {
   function choice<T>(name: string, keep: (v: unknown) => v is T): Choice<T> {
@@ -209,6 +245,7 @@ export function capabilitiesFrom(a: Record<string, unknown>): PrintCapabilities 
     copies: Math.max(1, rangeMax(a['copies-supported'])),
     // `custom_min_…`/`custom_max_…` bound custom sizes; they are not sizes to print on.
     media: choice('media', (v): v is string => keyword(v) && !v.startsWith('custom_')),
+    mediaSizes: supportedSizes(a),
     sides: choice('sides', keyword),
     color: choice('print-color-mode', keyword),
     orientation: choice('orientation-requested', (v): v is number => v === PORTRAIT || v === LANDSCAPE),
@@ -231,15 +268,19 @@ function range(from: number, to: number) {
 export function jobTemplate(options: PrintOptions): IppAttribute[] {
   const out: IppAttribute[] = [];
   if (options.copies) out.push(attr(IppTag.Integer, 'copies', options.copies));
-  const size = options.borderless && options.media ? mediaSize(options.media) : null;
+  const size = options.mediaSize ?? (options.borderless && options.media ? mediaSize(options.media) : null);
   if (size)
     out.push(
       attr(IppTag.BegCollection, 'media-col', {
         'media-size': { 'x-dimension': size.x, 'y-dimension': size.y },
-        'media-bottom-margin': 0,
-        'media-left-margin': 0,
-        'media-right-margin': 0,
-        'media-top-margin': 0,
+        ...(options.borderless
+          ? {
+              'media-bottom-margin': 0,
+              'media-left-margin': 0,
+              'media-right-margin': 0,
+              'media-top-margin': 0,
+            }
+          : {}),
       }),
     );
   else if (options.media) out.push(attr(IppTag.Keyword, 'media', options.media));
