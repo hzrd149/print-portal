@@ -65,6 +65,31 @@ function fixture() {
   return { core, post, get, login, handle };
 }
 
+test('login serves the local theme and fonts before authentication without enabling scripts', async () => {
+  const { get, handle, core } = fixture();
+  const login = await get();
+  expect(await login.text()).toContain('rel="stylesheet" href="/styles"');
+  expect(login.headers.get('content-security-policy')).toContain(
+    "default-src 'none'; style-src 'self'; font-src 'self'",
+  );
+  const asset = (path: string) => handle(new Request(origin + path, { headers: { host } }));
+  const css = await asset('/styles');
+  expect(css.headers.get('content-type')).toContain('text/css');
+  const sheet = await css.text();
+  expect(sheet).toContain('--paper:');
+  expect(sheet).toContain('prefers-color-scheme: dark');
+  expect(sheet).not.toContain('@apply');
+  for (const name of ['inter', 'fredoka']) {
+    const path = `/fonts/${name}`;
+    expect(sheet).toContain(path);
+    const font = await asset(path);
+    expect(font.headers.get('content-type')).toBe('font/woff2');
+    expect(new TextDecoder().decode((await font.bytes()).subarray(0, 4))).toBe('wOF2');
+  }
+  expect((await asset('/fonts/unknown')).status).toBe(404);
+  expect(core.snapshot).not.toHaveBeenCalled();
+});
+
 test('only the terminal code opens a session; concurrent redemption succeeds once', async () => {
   const { get, core, post } = fixture();
   expect(await (await get()).text()).toContain('Terminal setup code');
