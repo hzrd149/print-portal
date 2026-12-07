@@ -6,6 +6,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import CrownIcon from '@lucide/svelte/icons/crown';
   import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
+  import ListChecksIcon from '@lucide/svelte/icons/list-checks';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
   import PrinterIcon from '@lucide/svelte/icons/printer';
@@ -18,6 +19,7 @@
   import Trash2Icon from '@lucide/svelte/icons/trash-2';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import UsersIcon from '@lucide/svelte/icons/users';
+  import WrenchIcon from '@lucide/svelte/icons/wrench';
   import XIcon from '@lucide/svelte/icons/x';
   import { Badge } from '$lib/components/ui/badge/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
@@ -27,7 +29,6 @@
   import { NativeSelect } from '$lib/components/ui/native-select/index.js';
   import { Progress } from '$lib/components/ui/progress/index.js';
   import { Switch } from '$lib/components/ui/switch/index.js';
-  import * as Tabs from '$lib/components/ui/tabs/index.js';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { statusInfo } from './job-status.js';
   import StatusLine from './StatusLine.svelte';
@@ -229,11 +230,11 @@
   const queue = $derived(stats.find((row) => row.name === selectedPrinter));
   const tabs = $derived(
     [
-      ['print', 'Print'] as const,
-      ['jobs', all ? 'All jobs' : 'My jobs'] as const,
-      ...(me?.admin ? [['printers', 'Printers'] as const] : []),
-      ...(me?.owner ? [['accounts', 'Accounts'] as const] : []),
-    ] satisfies (readonly [typeof tab, string])[],
+      ['print', 'Print', PrinterIcon] as const,
+      ['jobs', all ? 'All jobs' : 'My jobs', ListChecksIcon] as const,
+      ...(me?.admin ? [['printers', 'Printers', WrenchIcon] as const] : []),
+      ...(me?.owner ? [['accounts', 'Accounts', UsersIcon] as const] : []),
+    ] satisfies (readonly [typeof tab, string, typeof PrinterIcon])[],
   );
   const when = (time: number) =>
     new Date(time).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
@@ -665,8 +666,59 @@
 
 <Tooltip.Provider delayDuration={400}>
   <div class="flex h-full flex-col">
-    <div class="@container min-h-0 flex-1 overflow-auto p-2 max-[239px]:p-1">
-      <fieldset class="grid grid-cols-1 gap-2 disabled:cursor-progress" disabled={busy}>
+    <!-- Sections: a sidebar like the web app's once the frame is wide enough, else a tab strip on top. -->
+    <div class="@container/frame flex min-h-0 flex-1 flex-col">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col @3xl/frame:flex-row" class:cursor-progress={busy}>
+      {#if me}
+        <nav
+          aria-label="Sections"
+          class="flex min-w-0 shrink-0 items-center gap-1 px-2 pt-2 max-[239px]:px-1 max-[239px]:pt-1 @3xl/frame:w-52 @3xl/frame:flex-col @3xl/frame:items-stretch @3xl/frame:gap-2 @3xl/frame:border-r @3xl/frame:border-sidebar-border @3xl/frame:bg-sidebar @3xl/frame:p-2"
+        >
+          <ul
+            class="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-[3px] @3xl/frame:flex-col @3xl/frame:items-stretch @3xl/frame:overflow-visible @3xl/frame:bg-transparent @3xl/frame:p-0"
+          >
+            {#each tabs as [id, name, Icon] (id)}
+              <li class="flex-none">
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-current={tab === id ? 'page' : undefined}
+                  class="flex h-[26px] w-full cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-foreground/60 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-sm max-[239px]:px-1.5 @3xl/frame:h-8 @3xl/frame:px-2 @3xl/frame:text-sidebar-foreground/80 @3xl/frame:hover:bg-sidebar-accent/60 @3xl/frame:hover:text-sidebar-accent-foreground @3xl/frame:aria-[current=page]:bg-sidebar-accent @3xl/frame:aria-[current=page]:text-sidebar-accent-foreground @3xl/frame:aria-[current=page]:shadow-none"
+                  onclick={() => openTab(id)}
+                >
+                  <Icon class="hidden size-4 shrink-0 @3xl/frame:block" aria-hidden="true" />{name}
+                </button>
+              </li>
+            {/each}
+          </ul>
+          <div class="ml-auto flex shrink-0 gap-0.5 @3xl/frame:mt-auto @3xl/frame:ml-0 @3xl/frame:flex-col @3xl/frame:items-stretch">
+            <TipButton
+              variant="ghost"
+              size="sm"
+              class="@3xl/frame:justify-start"
+              tip="Refresh lists"
+              disabled={busy}
+              onclick={() => act(refresh)}
+            >
+              <RotateCwIcon class={busy ? 'animate-spin' : undefined} aria-hidden="true" /><span
+                class="max-[479px]:sr-only">Refresh</span
+              >
+            </TipButton>
+            <TipButton
+              variant="ghost"
+              size="sm"
+              class="@3xl/frame:justify-start"
+              tip="Disconnect"
+              disabled={busy}
+              onclick={() => act(disconnect)}
+            >
+              <LogOutIcon aria-hidden="true" /><span class="max-[479px]:sr-only">Disconnect</span>
+            </TipButton>
+          </div>
+        </nav>
+      {/if}
+      <div class="@container min-h-0 min-w-0 flex-1 overflow-auto p-2 max-[239px]:p-1">
+        <fieldset class="grid min-w-0 grid-cols-1 gap-2" disabled={busy}>
         {#if !me}
           <div class="grid grid-cols-1 items-start gap-2 @2xl:grid-cols-2">
             {#if recent.length}
@@ -746,25 +798,6 @@
             </Card.Root>
           </div>
         {:else}
-          <Tabs.Root value={tab} onValueChange={(id) => openTab(id as typeof tab)} class="gap-2">
-            <div class="flex min-w-0 items-center gap-1">
-              <Tabs.List class="no-scrollbar w-auto min-w-0 justify-start overflow-x-auto">
-                {#each tabs as [id, name] (id)}
-                  <Tabs.Trigger value={id} class="flex-none px-2.5 max-[239px]:px-1.5">{name}</Tabs.Trigger>
-                {/each}
-              </Tabs.List>
-              <div class="ml-auto flex shrink-0 gap-0.5">
-                <TipButton variant="ghost" size="sm" tip="Refresh lists" onclick={() => act(refresh)}>
-                  <RotateCwIcon class={busy ? 'animate-spin' : undefined} aria-hidden="true" /><span
-                    class="max-[479px]:sr-only">Refresh</span
-                  >
-                </TipButton>
-                <TipButton variant="ghost" size="sm" tip="Disconnect" onclick={() => act(disconnect)}>
-                  <LogOutIcon aria-hidden="true" /><span class="max-[479px]:sr-only">Disconnect</span>
-                </TipButton>
-              </div>
-            </div>
-            <Tabs.Content value={tab} class="grid min-w-0 grid-cols-1 gap-2">
               {#if tab === 'print'}
                 {@render printPane()}
               {:else if tab === 'jobs'}
@@ -1127,10 +1160,10 @@
                   </Card.Root>
                 {/if}
               {/if}
-            </Tabs.Content>
-          </Tabs.Root>
         {/if}
-      </fieldset>
+        </fieldset>
+      </div>
+    </div>
     </div>
     {#if sharing && me}
       <ShareDialog fields={shareFields} onclose={() => (sharing = false)} />
