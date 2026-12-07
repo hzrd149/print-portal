@@ -7,7 +7,7 @@ import type { Transport } from '@contextvm/mcp-sdk/shared/transport.js';
 import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account } from '../../napplet/src/protocol.js';
 import type { ServerRef } from '../../napplet/src/address.js';
 import type { BlobRef } from '../../napplet/src/blob.js';
-import type { PrintCapabilities, PrintOptions } from '../../napplet/src/print-options.js';
+import type { PrintOptions } from '../../napplet/src/print-options.js';
 import type { ToolArgs, ToolName, ToolResult } from './tools.js';
 
 export interface EventTemplate {
@@ -39,13 +39,6 @@ export interface Link {
   close(): Promise<void>;
 }
 
-export interface PrinterList {
-  printers: string[];
-  formats: Record<string, string[]>;
-  options: Record<string, PrintCapabilities | null>;
-  maxBlobBytes: number;
-}
-
 export type LoginStep = 'contact' | 'sign' | 'verify';
 
 /** The upload a document still needs before `jobs_submit`. */
@@ -54,7 +47,7 @@ export type Upload = { kind: 'chunks'; bytes: Uint8Array } | { kind: 'blob'; blo
 export const SESSION_EXPIRED = 'Sign in again';
 
 export interface ConnectOptions {
-  /** The MCP client name the server sees, e.g. 'print-portal-vr'. */
+  /** The MCP client name the server sees, e.g. 'print-portal-web'. */
   clientName?: string;
   /** The MCP client version. */
   clientVersion?: string;
@@ -149,16 +142,6 @@ export class PrintClient {
     return this.account;
   }
 
-  async printers(): Promise<PrinterList> {
-    const list = await this.call('printers_list');
-    return {
-      printers: list.printers,
-      formats: list.formats ?? {},
-      options: list.options ?? {},
-      maxBlobBytes: list.max_blob_bytes ?? 0,
-    };
-  }
-
   /**
    * Stage a document on the server. Idempotent: chunks the server already
    * holds are skipped, so a retry after a dropped connection resumes.
@@ -193,16 +176,8 @@ export class PrintClient {
     return this.call('jobs_submit', { id, printer, options }, large ? 200_000 : 20_000);
   }
 
-  async jobs(offset = 0) {
-    return (await this.call('jobs_list', { offset })).jobs;
-  }
-
   job(id: string) {
     return this.call('jobs_get', { id });
-  }
-
-  cancel(id: string) {
-    return this.call('jobs_cancel', { id });
   }
 
   async logout() {

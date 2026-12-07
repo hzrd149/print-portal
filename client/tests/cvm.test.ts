@@ -55,7 +55,7 @@ test('signs in, uploads in chunks, resumes, submits, lists and cancels', async (
   const { portal, serverKey, signer, submitted, user } = setup();
   const { server, link: l } = await link(serverKey, portal);
   const print = new PrintClient({ pubkey: serverKey }, l, signer);
-  await expect(print.printers()).rejects.toThrow('Sign in again');
+  await expect(print.call('printers_list')).rejects.toThrow('Sign in again');
 
   const steps: string[] = [];
   const account = await print.login((s) => steps.push(s));
@@ -63,7 +63,7 @@ test('signs in, uploads in chunks, resumes, submits, lists and cancels', async (
   expect(account.pubkey).toBe(user);
   expect(signer.signed).toBe(1);
 
-  const list = await print.printers();
+  const list = await print.call('printers_list');
   expect(list.printers).toEqual(['office']);
   expect(list.formats.office).toEqual(['application/pdf', 'text/plain']);
 
@@ -83,8 +83,8 @@ test('signs in, uploads in chunks, resumes, submits, lists and cancels', async (
   expect((await print.submit(doc.id, 'office', { copies: 2 }, false)).id).toBe(job.id);
   expect(submitted.length).toBe(1);
 
-  expect((await print.jobs()).map((j) => j.id)).toEqual([job.id]);
-  expect((await print.cancel(job.id)).status).toBe('cancelled');
+  expect((await print.call('jobs_list', {})).jobs.map((j) => j.id)).toEqual([job.id]);
+  expect((await print.call('jobs_cancel', { id: job.id })).status).toBe('cancelled');
 
   await print.logout();
   await server.close();
@@ -103,7 +103,7 @@ test('signs in again by itself when the server forgets the session', async () =>
   const client = new Client({ name: 'test', version: '1' });
   await client.connect(b);
   Object.assign(first.link, { client });
-  expect((await print.printers()).printers).toEqual(['office']);
+  expect((await print.call('printers_list')).printers).toEqual(['office']);
   expect(signer.signed).toBe(2);
   await second.close();
 });

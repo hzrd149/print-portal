@@ -1,5 +1,5 @@
-// @print-portal/client: the print portal's browser client code, shared by the
-// VR portal and the website. Free of three.js, Svelte and @napplet/sdk.
+// @print-portal/client: the print portal's browser client code, used by the
+// website (and open to other clients). Free of three.js, Svelte and @napplet/sdk.
 export * from './cvm.js';
 export * from './blossom.js';
 export * from './nip05.js';

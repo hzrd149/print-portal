@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { createNostr } from '@print-portal/client/nostr';
 import type { Connector } from '@/lib/connections';
@@ -9,13 +9,14 @@ import { LANDING_TITLE } from './LandingPage';
 
 const offline: Connector = () => Promise.reject(Error('offline'));
 
-function renderLanding() {
-  const router = createMemoryRouter(routes, { initialEntries: ['/'] });
+function renderLanding(path = '/') {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <AppProviders nostr={createNostr()} connector={offline}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
+  return router;
 }
 
 describe('LandingPage', () => {
@@ -64,5 +65,11 @@ describe('LandingPage', () => {
     expect(within(hero).getByRole('link', { name: /Enter VR/ })).toHaveAttribute('href', '/vr');
     const clients = screen.getByRole('region', { name: /many ways in/ });
     expect(within(clients).getByRole('link', { name: /Enter VR/ })).toHaveAttribute('href', '/vr');
+  });
+
+  it('opens old /web/ links at the root', async () => {
+    const router = renderLanding('/web/connect?x=1#server=abc');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/connect'));
+    expect(router.state.location.search).toBe('?x=1');
   });
 });
