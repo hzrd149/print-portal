@@ -1,35 +1,26 @@
-# React + TypeScript + Vite
+# Print Portal website
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The public landing site and the full Print Portal web app: print, follow your jobs and, for admins and the owner, run the server. It talks to the same ContextVM print server as the napplet and the VR portal, through `@print-portal/client`. See [`PLAN.md`](./PLAN.md) for the roadmap.
 
-Currently, two official plugins are available:
+## Run it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+bun install                  # at the repository root
+bun run website:dev              # http://localhost:5190
+bun run website:build            # website/dist/
+bun run website:test             # Vitest (jsdom) and Testing Library
+bun run --cwd website lint   # oxlint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+`WEB_BASE` sets the public path for hosting under a subfolder, for example `WEB_BASE=/napplet-print-portal/ bun run website:build` for GitHub Pages. `VITE_PORT` changes the dev port.
+
+## Layout
+
+- `src/routes.tsx`: the route table. `/` (landing) and `/connect#server=<nprofile>` use `layouts/SiteLayout.tsx`; `/app/*` uses `layouts/AppLayout.tsx`.
+- `src/routes/<feature>/`: one folder per feature: `print`, `jobs` (jobs and usage), `admin` (dashboard, all jobs, printers, audit log, owner-only accounts), `servers`, `settings`, `landing`, `connect`.
+- `src/providers/`: `AppProviders` (TanStack Query, applesauce `EventStore` and accounts, theme, servers, sign-in dialog).
+- `src/lib/`: `nostr.ts` (the one applesauce context, accounts saved under `print-portal-web:*`), `servers.ts` (saved servers), `connections.ts` (one signed-in `PrintClient` per server), `errors.ts` (kind error messages), `theme.ts`.
+- `src/hooks/`: `useServers` (`useServer`, `useServerList`, `useServerClients`), `useTool` (TanStack Query over CVM tools), `useProfile`, `useTheme`, `useSignIn`, `useObservableValue`.
+- `src/components/`: `ui/` (shadcn, style `base-vega`), `app/` (shell, nav, page header, empty states), `auth/` (sign-in), `nostr/` (avatars and names), `servers/`, `brand/`, `theme/`.
+
+Add shadcn components with `bunx --bun shadcn@latest add <name>`. With the React Compiler on, never call applesauce's `use$` directly; use `useObservableValue`.
