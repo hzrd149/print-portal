@@ -24,7 +24,7 @@ Every push to `master` that touches the VR portal or the shared modules also pub
 
 1. **Identity.** Sign in with any signer, through applesauce accounts. The account is remembered in `localStorage`.
    - **Signer app**: a `nostrconnect://` QR through `wss://bucket.coracle.social`. Scan it with Amber or another phone signer; this suits a headset best.
-   - **Bunker**: paste a `bunker://` URL. On a headset whose browser exposes the cameras, you can also scan one. A NIP-05 address (`name@domain`) works too, for signers that answer as the user's own key (Amber, nsecbunker). The portal reads the key from the domain's `nostr.json`, along with any signer relays under `nip46`. A domain that names none gets `wss://relay.nsec.app`, `wss://bucket.coracle.social` and its NIP-05 `relays` instead (`src/nip05.ts`).
+   - **Bunker**: paste a `bunker://` URL. On a headset whose browser exposes the cameras, you can also scan one. A NIP-05 address (`name@domain`) works too, for signers that answer as the user's own key (Amber, nsecbunker). The portal reads the key from the domain's `nostr.json`, along with any signer relays under `nip46`. A domain that names none gets `wss://relay.nsec.app`, `wss://bucket.coracle.social` and its NIP-05 `relays` instead (`client/src/nip05.ts`).
    - **Extension**: a NIP-07 extension.
    - **Private key**: an nsec stored in the browser, or a newly generated identity.
 2. **Uplink.** Paste the server nprofile. The portal opens a CVM connection with a throwaway session key. The user's signer signs exactly one event, the kind-21316 login proof. When the server forgets the session (after an hour, or a restart), the portal signs in again on its own.
@@ -47,9 +47,9 @@ Clicking a shard loads it into the printer, or takes it back out. Clicking a job
 ## Layout
 
 - `src/main.ts`: the 2D boot terminal (sign-in, connection, staging) and the launch into 3D or VR.
-- `src/cvm.ts`: `PrintClient` covers the print portal tools, the login proof, the resumable chunked upload, and signing in again.
-- `src/session.ts`: state and actions after sign-in (printers, staged documents, the loaded document, settings, jobs, polling), with no three.js. `src/options.ts` turns queue capabilities into setting rows.
-- `src/nostr.ts`: the applesauce relay pool, event store, loaders, account manager, profile and Blossom server lookups. `src/blossom.ts` handles the encrypted upload. `src/scanner.ts` is the bunker QR camera scanner.
+- `src/session.ts`: state and actions after sign-in (printers, staged documents, the loaded document, settings, jobs, polling), with no three.js.
+- `src/nostr.ts`: the portal's one Nostr context (relay pool, event store, account manager saved to `localStorage`) from `@print-portal/client`, with the login and lookup helpers bound to it. `src/scanner.ts` is the bunker QR camera scanner.
+- `src/documents.ts`: the shared document staging plus a canvas thumbnail for each document's hologram.
 - `src/audio.ts`: a WebAudio synthwave loop and effects, all synthesized, with a remembered mute.
 - `src/scene/`:
   - `world.ts`: renderer, XR session, bloom (outside XR only) and camera rig.
@@ -59,15 +59,18 @@ Clicking a shard loads it into the printer, or takes it back out. Clicking a job
   - The station's objects are in `printer.ts`, `tray.ts`, `conveyor.ts`, `shredder.ts` and `panels.ts`.
   - `station.ts` wires them to the session.
 
+The non-3D client code lives in the shared [`client/`](../client) workspace package, `@print-portal/client`: `cvm.ts` (`PrintClient`: the print portal tools, the login proof, the resumable chunked upload, and signing in again), `nostr.ts` (sign-in flows, profile and Blossom server lookups), `nip05.ts`, `blossom.ts` (the encrypted upload), `documents.ts`, `options.ts` (queue capabilities as setting rows) and `jobs.ts`.
+
 Shared protocol code comes from `../napplet/src/` (`protocol.ts`, `address.ts`, `blob.ts`, `formats.ts`, `print-options.ts`, `recent.ts`, `pdf.ts`), as it does for the server.
 
 ## Tests
 
 `bun run test:vr` runs:
 
-- `PrintClient` against the real server tools over an in-memory MCP link with a fake CUPS. It covers sign-in, chunked upload with resume, retry without reprinting, cancel and automatic re-login.
 - The session state machine.
 - The settings rows.
-- The bunker scan parser and the NIP-05 bunker lookup.
+- The bunker scan parser.
+
+`bun run test:client` covers the shared package: `PrintClient` against the real server tools over an in-memory MCP link with a fake CUPS (sign-in, chunked upload with resume, retry without reprinting, cancel and automatic re-login) and the NIP-05 bunker lookup.
 
 The scene has no automated tests. Dev builds expose `window.portal.session()` and `window.portal.world()` for browser automation.
