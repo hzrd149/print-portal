@@ -14,7 +14,7 @@ import {
   type PrintCapabilities,
   type PrintOptions,
 } from '../../napplet/src/print-options';
-import { Identity, privateDir, writePrivate } from './identity';
+import { Identity, privateDir, startPairing, writePrivate } from './identity';
 
 type Remote = Pick<PrintClient, 'printers' | 'upload' | 'submit' | 'job' | 'cancel'> & { close(): Promise<void> };
 type Connect = (server: ServerRef, signer: ProofSigner) => Promise<Remote>;
@@ -84,6 +84,12 @@ export class GatewayCore {
   private readonly spool: string;
   private readonly keyPath: string;
   private identity: Identity;
+  private pairing?: {
+    id: string;
+    credential?: string;
+    controller: AbortController;
+    timer: ReturnType<typeof setTimeout>;
+  };
   private readonly refreshes = new Map<string, Promise<void>>();
   private readonly connections = new Map<string, Connection>();
   private readonly timers: ReturnType<typeof setInterval>[] = [];
@@ -206,11 +212,32 @@ export class GatewayCore {
     await Promise.all([this.refresh(pubkey), retired]);
   }
 
+  async removeServer(server: string): Promise<boolean> {
+    this.checkOpen();
+    const removed = this.db.transaction(() => {
+      const queues = 'SELECT id FROM printers WHERE server=?';
+      if (this.db.query(`SELECT 1 FROM jobs WHERE ${active} AND printerId IN (${queues}) LIMIT 1`).get(server))
+        return false;
+      this.db.run('DELETE FROM printers WHERE server=?', [server]);
+      this.db.run('DELETE FROM servers WHERE pubkey=?', [server]);
+      return true;
+    })();
+    if (removed) {
+      // An outstanding discovery must not restore removed queues, even after re-pairing.
+      this.refreshes.delete(server);
+      await this.retire(server);
+    }
+    return removed;
+  }
+
   refresh(server: string) {
     this.checkOpen();
     const pending = this.refreshes.get(server);
     if (pending) return pending;
-    const task = this.discover(server).finally(() => this.refreshes.delete(server));
+    const current = (): boolean => this.refreshes.get(server) === task;
+    const task = this.discover(server, current).finally(() => {
+      if (current()) this.refreshes.delete(server);
+    });
     this.refreshes.set(server, task);
     return task;
   }
@@ -246,9 +273,10 @@ export class GatewayCore {
     }
   }
 
-  private async discover(server: string) {
+  private async discover(server: string, current: () => boolean) {
     try {
       const list = await this.withRemote(server, (remote) => remote.printers());
+      if (!current()) return;
       this.db.transaction(() => {
         this.db.run('UPDATE printers SET ready=0 WHERE server=?', [server]);
         for (const queue of list.printers) {
@@ -272,6 +300,7 @@ export class GatewayCore {
         this.db.run('UPDATE servers SET error=NULL WHERE pubkey=?', [server]);
       })();
     } catch (error) {
+      if (!current()) return;
       this.db.run('UPDATE printers SET ready=0 WHERE server=?', [server]);
       this.db.run('UPDATE servers SET error=? WHERE pubkey=?', [reason(error), server]);
       throw error;
@@ -285,14 +314,47 @@ export class GatewayCore {
       throw Error('Unknown printer');
   }
 
-  async replaceIdentity(secret: string) {
+  startIdentityPairing() {
+    this.checkOpen();
+    this.cancelIdentityPairing();
+    const controller = new AbortController();
+    const { uri, credential } = startPairing(controller.signal);
+    const id = crypto.randomUUID();
+    this.pairing = { id, controller, timer: setTimeout(() => this.cancelIdentityPairing(), 300_000) };
+    void credential.then(
+      (key) => {
+        if (this.pairing?.id === id) this.pairing.credential = key;
+      },
+      () => {
+        if (this.pairing?.id === id) this.cancelIdentityPairing();
+      },
+    );
+    return { uri, id };
+  }
+
+  cancelIdentityPairing() {
+    if (!this.pairing) return;
+    clearTimeout(this.pairing.timer);
+    this.pairing.controller.abort();
+    this.pairing = undefined;
+  }
+
+  async finishIdentityPairing(id: string) {
+    if (!this.pairing || this.pairing.id !== id) throw Error('Pairing expired or cancelled');
+    if (!this.pairing.credential) return false;
+    await this.replaceIdentity(this.pairing.credential, this.pairing.controller.signal);
+    return true;
+  }
+
+  async replaceIdentity(secret?: string, pairingSignal?: AbortSignal) {
     this.checkOpen();
     if (this.refreshes.size || this.workers.size || this.db.query(`SELECT 1 FROM jobs WHERE ${active} LIMIT 1`).get())
       throw Error('Wait for all jobs and gateway operations to finish before replacing the identity');
     this.rotating = true;
     try {
-      const next = await Identity.imported(secret.trim());
+      const next = secret === undefined ? Identity.local() : await Identity.imported(secret.trim());
       try {
+        pairingSignal?.throwIfAborted();
         this.db.run('UPDATE printers SET ready=0,enabled=0');
         next.save(this.keyPath);
       } catch (error) {
@@ -301,6 +363,7 @@ export class GatewayCore {
       }
       const previous = this.identity;
       this.identity = next;
+      this.cancelIdentityPairing();
       await Promise.all([...this.connections.keys()].map((server) => this.retire(server)));
       await previous.close();
     } finally {
@@ -547,6 +610,7 @@ export class GatewayCore {
   async close() {
     if (this.rotating) throw Error('Identity replacement in progress');
     this.closing = true;
+    this.cancelIdentityPairing();
     for (const timer of this.timers) clearInterval(timer);
     await Promise.allSettled([...this.refreshes.values(), ...this.workers.values()]);
     await Promise.all([...this.connections.keys()].map((server) => this.retire(server)));

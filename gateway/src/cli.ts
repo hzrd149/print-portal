@@ -3,6 +3,7 @@ import { createAdminHandler, type AdminCore } from './admin.ts';
 import { readConfig } from './config.ts';
 import { GatewayCore } from './core.ts';
 import { createIppHandler } from './ipp.ts';
+import { PrinterSharing } from './sharing.ts';
 
 const help = `Usage: bun gateway [options]
   --data-dir PATH   Store the identity, configuration and spool here
@@ -20,6 +21,7 @@ async function main() {
   const adminOrigin = new URL(`http://${hostname}:${config.adminPort}`).origin;
   const setupCode = randomBytes(24).toString('base64url');
   const core = new GatewayCore(config.dataDir);
+  const sharing = new PrinterSharing(config.dataDir, config.ippPort, core);
   const adminCore: AdminCore = {
     snapshot() {
       const { npub, dataDir, servers, printers, jobs } = core.snapshot();
@@ -27,6 +29,7 @@ async function main() {
       return {
         npub,
         dataDir,
+        sharing: sharing.snapshot(),
         servers,
         printers: printers.map((p) => ({ ...p, uri: `${ippOrigin}/printers/${encodeURIComponent(p.id)}` })),
         jobs: jobs.map((j) => ({
@@ -40,9 +43,15 @@ async function main() {
       };
     },
     addServer: (address, name) => core.addServer(address, name),
+    removeServer: (server) => core.removeServer(server),
+    setSharing: (address) => sharing.set(address),
+    publicCertificate: () => sharing.publicCertificate(),
     refresh: (server) => core.refresh(server),
     configurePrinter: (id, enabled, name) => core.configurePrinter(id, enabled, name),
     replaceIdentity: (secret) => core.replaceIdentity(secret),
+    startIdentityPairing: () => core.startIdentityPairing(),
+    finishIdentityPairing: (id) => core.finishIdentityPairing(id),
+    cancelIdentityPairing: () => core.cancelIdentityPairing(),
     cancelJob: (id) => core.cancelJob(id),
   };
   const listeners: Bun.Server<undefined>[] = [];
@@ -75,6 +84,7 @@ async function main() {
       );
     });
   } finally {
+    sharing.close();
     await Promise.all(listeners.map((server) => server.stop()));
     await core.close();
   }

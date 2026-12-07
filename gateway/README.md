@@ -1,4 +1,4 @@
-# Loopback IPP gateway
+# IPP gateway
 
 Run the gateway on the Linux workstation that submits the PDFs. Each enabled local printer maps to one specific queue on one remote Print Portal server. All programs with access to the workstation's loopback interface can submit, inspect, and cancel jobs through IPP, sharing the gateway's account and daily quota on that server.
 
@@ -30,16 +30,34 @@ lpadmin -x portal-smoke          # remove the local test queue when done
 
 Documents up to 2 MiB travel in encrypted ContextVM chunks. Larger PDFs require blob downloads to be enabled on the remote service: the gateway uploads an encrypted copy to Blossom and passes its download information to the server. The gateway caps each job at 50 MiB and outstanding work at 128 active jobs and 128 MiB of unconfirmed documents. Remote limits can be lower.
 
+## Share exposed printers on the LAN
+
+The default is **This computer only**. In Settings → Printer sharing, select a private IPv4 interface and choose **Enable LAN printing**. This adds an IPPS listener on that address and the existing IPP port. Local printer URIs still work; the operator portal stays on loopback. Only queues marked **Expose printer** are available.
+
+Copy the generated printing password (shown once), download the public LAN certificate, and trust that certificate on the client computers. Add each printer using its **LAN printer URI** and the username `print` with the password. All clients given this password share access to those queues, including job inspection and cancellation. Use **Switch to this computer only** to disconnect LAN clients immediately. Enabling it again issues a new password.
+
+The gateway uses `openssl` on first enable to generate a certificate for the selected IP, valid for one year. Use a stable IP. The certificate and private key are in `tls-<address>/` inside the private data directory. To renew, disable sharing, move that directory aside, enable again, and distribute the new certificate. The interface selection and password verifier survive restart; if the saved address is unavailable, the gateway remains local and reports the issue in Settings.
+
+## Remove a server
+
+Under Servers, choose **Remove server…** and confirm. Removal withdraws that server’s queues from the gateway. Finish or cancel its active jobs first. Other servers and terminal job history are preserved.
+
 ## Data and identity
 
 Default Linux desktop storage is `$XDG_DATA_HOME/print-portal-gateway` or `~/.local/share/print-portal-gateway`. `--service` selects `/var/lib/print-portal-gateway` (pre-create an owner-only directory writable by the service account). `--data-dir /absolute/path` overrides either default. Settings displays the resolved path.
 
 Run one instance per private data directory, owned by the account running the gateway. It contains signing credentials, durable configuration and job records, and spooled document bytes. Stop the process before backing up the entire directory; protect the backup as you would a signing key and the original documents. Reuse the directory on restart to keep the same identity and printer mappings. Do not remove credentials to recover from a read error.
 
-To change identity, drain active jobs and use Settings to enter the new nsec or a preauthorized `bunker://` URI. The gateway does not open interactive signer approval URLs. Authorize the replacement npub on each server, refresh its queues and expose the desired printers again.
+To replace the gateway’s single identity, drain active jobs, then choose an option in **Settings**:
+
+- **Generate new nsec** creates a fresh local key. The key stays in the private credential file; Settings shows its npub.
+- **Replace identity** accepts a pasted nsec, an existing `nbunksec` signer session, or a preauthorized `bunker://` URI. The gateway does not open interactive signer approval URLs.
+- **Pair with a remote signer** gives you a `nostrconnect://` link to copy into your signer. Approve it, then choose **Finish pairing and replace identity** within five minutes. The gateway saves the authorized session as an `nbunksec` in its private credential file. Cancelling or letting the link expire keeps the old identity.
+
+After replacement, authorize the new npub on each print server, refresh its queues and expose the desired printers again.
 
 ## Milestone scope
 
 Run `bun gateway/scripts/cups-smoke.ts` from the repository root as an unprivileged Linux user to test native CUPS without changing system queues or printing on paper. It starts a private scheduler, installs a driverless queue with `lpadmin -m everywhere`, and checks PDF content and options received from `ipptool` and `lp`. It requires CUPS, its client and IPP tools, the CUPS sample PDF and `pdftotext`; missing prerequisites are reported as a skip.
 
-This milestone targets explicit IPP URIs and PDF documents on Linux. A passing Linux CUPS smoke test does not certify IPP Everywhere conformance or establish macOS/Windows compatibility. LAN listeners, TLS, DNS-SD discovery, raster conversion and OS service installers are outside this milestone.
+This milestone targets explicit IPP/IPPS URIs and PDF documents on Linux. A passing Linux CUPS smoke test does not certify IPP Everywhere conformance or establish macOS/Windows compatibility. DNS-SD discovery, raster conversion and OS service installers are outside this milestone.

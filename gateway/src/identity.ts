@@ -12,8 +12,12 @@ import {
 import { dirname } from 'node:path';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { decode, nsecEncode } from 'nostr-tools/nip19';
-import { BunkerSigner, parseBunkerInput, type BunkerPointer } from 'nostr-tools/nip46';
+import { BunkerSigner, createNostrConnectURI, parseBunkerInput, type BunkerPointer } from 'nostr-tools/nip46';
+import { SimplePool } from 'nostr-tools/pool';
+import { bytesToHex, hexToBytes, isHex32 } from 'nostr-tools/utils';
+import { decodeNbunksec, encodeNbunksec } from 'applesauce-signers/helpers/nbunksec';
 import type { ProofSigner } from '@print-portal/client/cvm';
+import { PROOF_KIND } from '../../napplet/src/protocol';
 
 export function privateDir(path: string) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -46,8 +50,55 @@ export function writePrivate(path: string, bytes: Uint8Array | string) {
 
 interface Credential {
   key: string;
+  // Older gateway releases stored the client nsec and bunker pointer separately.
   bunker?: BunkerPointer;
   pubkey: string;
+}
+
+function remoteSession(value: string) {
+  try {
+    const { pubkey, local_key, relays, secret } = decodeNbunksec(value);
+    if (
+      !isHex32(pubkey) ||
+      !isHex32(local_key) ||
+      !relays.length ||
+      !relays.every((relay) => ['ws:', 'wss:'].includes(new URL(relay).protocol))
+    )
+      throw Error();
+    return { bytes: hexToBytes(local_key), pointer: { pubkey, relays, secret: secret ?? null } };
+  } catch {
+    throw Error('Invalid gateway remote signing credential');
+  }
+}
+
+function encodeSession(bytes: Uint8Array, pointer: BunkerPointer) {
+  if (pointer.relays.some((relay) => Buffer.byteLength(relay) > 255))
+    throw Error('Remote signer relay URL is too long');
+  return encodeNbunksec({ pubkey: pointer.pubkey, local_key: bytesToHex(bytes), relays: pointer.relays });
+}
+
+/** The URI is shown only to the operator. The reusable client credential stays in memory until confirmed. */
+export function startPairing(signal: AbortSignal) {
+  const key = generateSecretKey();
+  const pool = new SimplePool();
+  const uri = createNostrConnectURI({
+    clientPubkey: getPublicKey(key),
+    relays: ['wss://bucket.coracle.social'],
+    name: 'Print Portal Gateway',
+    // Login proof and Blossom authorization for large documents.
+    perms: ['get_public_key', `sign_event:${PROOF_KIND}`, 'sign_event:24242'],
+    secret: crypto.randomUUID(),
+  });
+  const credential = BunkerSigner.fromURI(key, uri, { pool, skipSwitchRelays: true }, signal)
+    .then(async (signer) => {
+      try {
+        return encodeSession(key, signer.bp);
+      } finally {
+        await signer.close();
+      }
+    })
+    .finally(() => pool.destroy());
+  return { uri, credential };
 }
 
 function secretBytes(value: string) {
@@ -63,21 +114,30 @@ function secretBytes(value: string) {
 export class Identity {
   readonly signer: ProofSigner;
   private readonly bunker?: BunkerSigner;
+  private readonly pool?: SimplePool;
   readonly pubkey: string;
 
   private constructor(private readonly credential: Credential) {
     if (!/^[0-9a-f]{64}$/.test(credential.pubkey)) throw Error('Invalid gateway public key');
-    const bytes = secretBytes(credential.key);
-    if (credential.bunker) {
-      const bunker = BunkerSigner.fromBunker(bytes, credential.bunker);
+    const remote = credential.key.startsWith('nbunksec1') ? remoteSession(credential.key) : undefined;
+    const bytes = remote?.bytes ?? secretBytes(credential.key);
+    const pointer = remote?.pointer ?? credential.bunker;
+    if (pointer) {
+      this.pool = new SimplePool();
+      const bunker = BunkerSigner.fromBunker(bytes, pointer, { pool: this.pool });
       this.bunker = bunker;
       this.signer = {
         getPublicKey: async () => {
-          if ((await bunker.getPublicKey()) !== this.pubkey) throw Error('Remote signer identity changed');
+          const pubkey = await bunker.getPublicKey().catch(() => {
+            throw Error('Remote signer unavailable');
+          });
+          if (pubkey !== this.pubkey) throw Error('Remote signer identity changed');
           return this.pubkey;
         },
         signEvent: async (draft) => {
-          const event = await bunker.signEvent(draft);
+          const event = await bunker.signEvent(draft).catch(() => {
+            throw Error('Remote signature failed');
+          });
           if (event.pubkey !== this.pubkey) throw Error('Remote signer identity changed');
           return event;
         },
@@ -105,19 +165,22 @@ export class Identity {
   }
 
   static async imported(value: string) {
-    if (!value.startsWith('bunker://')) return Identity.local(value);
-    const pointer = await parseBunkerInput(value);
+    const remote = value.startsWith('nbunksec1') ? remoteSession(value) : undefined;
+    if (!remote && !value.startsWith('bunker://')) return Identity.local(value);
+    const pointer = remote?.pointer ?? (await parseBunkerInput(value));
     if (!pointer || !pointer.relays.length) throw Error('Invalid bunker address');
-    const key = generateSecretKey();
-    const signer = BunkerSigner.fromBunker(key, pointer);
+    const key = remote?.bytes ?? generateSecretKey();
+    const pool = new SimplePool();
+    const signer = BunkerSigner.fromBunker(key, pointer, { pool });
     try {
-      await signer.connect({ name: 'Print Portal Gateway' });
+      if (!remote || pointer.secret) await signer.connect({ name: 'Print Portal Gateway' });
       const pubkey = await signer.getPublicKey();
-      return new Identity({ key: nsecEncode(key), pubkey, bunker: { ...pointer, secret: null } });
+      return new Identity({ key: encodeSession(key, pointer), pubkey });
     } catch {
       throw Error('Could not authorize the remote signer');
     } finally {
       await signer.close();
+      pool.destroy();
     }
   }
 
@@ -126,5 +189,6 @@ export class Identity {
   }
   async close() {
     await this.bunker?.close();
+    this.pool?.destroy();
   }
 }

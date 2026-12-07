@@ -207,13 +207,13 @@ function optionsFor(attrs: Map<string, IppAttribute>, caps: PrintCapabilities, f
   return { options, ignored };
 }
 
-function printerAttributes(p: Printer, uri: string, queued: number, uptime: number) {
+function printerAttributes(p: Printer, uri: string, queued: number, uptime: number, authentication: string) {
   const caps = p.capabilities ?? NO_CAPABILITIES;
   const accepting = p.enabled && p.ready && p.formats.includes(PDF) && p.maxBytes > 0;
   const supported = ['copies'];
   const result = [
     attr(T.Uri, 'printer-uri-supported', uri),
-    attr(T.Keyword, 'uri-authentication-supported', 'none'),
+    attr(T.Keyword, 'uri-authentication-supported', authentication),
     attr(T.Keyword, 'uri-security-supported', uri.startsWith('ipps:') ? 'tls' : 'none'),
     attr(T.NameWithoutLanguage, 'printer-name', p.name),
     attr(T.TextWithoutLanguage, 'printer-info', p.name),
@@ -288,12 +288,16 @@ function jobAttributes(job: Job, printerUri: string) {
   ];
 }
 
-export function createIppHandler(core: IppCore, origin: string) {
+export function createIppHandler(core: IppCore, origin: string, authorizeLan?: (request: Request) => boolean) {
   const base = new URL(origin);
   // Anonymous printing is a single-user workstation feature. Every local
   // process can inspect/cancel that workstation's jobs. The listener must
   // bind this literal loopback address; do not put it behind a reverse proxy.
-  if (!['127.0.0.1', '[::1]'].includes(base.hostname) || !['http:', 'https:', 'ipp:', 'ipps:'].includes(base.protocol))
+  if (
+    authorizeLan
+      ? base.protocol !== 'ipps:'
+      : !['127.0.0.1', '[::1]'].includes(base.hostname) || !['http:', 'https:', 'ipp:', 'ipps:'].includes(base.protocol)
+  )
     throw Error('Anonymous IPP requires a literal loopback origin');
   const secure = ['https:', 'ipps:'].includes(base.protocol);
   const ippOrigin = `${secure ? 'ipps' : 'ipp'}://${base.host}`;
@@ -305,8 +309,13 @@ export function createIppHandler(core: IppCore, origin: string) {
   let reading = 0;
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if ((url.host !== httpBase.host && url.host !== localhost) || request.headers.has('origin'))
+    if ((url.host !== httpBase.host && (authorizeLan || url.host !== localhost)) || request.headers.has('origin'))
       return new Response(null, { status: 403 });
+    if (authorizeLan && !authorizeLan(request))
+      return new Response(null, {
+        status: 401,
+        headers: { 'WWW-Authenticate': 'Basic realm="Print Portal", charset="UTF-8"' },
+      });
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
     if (request.headers.get('content-type')?.toLowerCase().split(';')[0].trim() !== 'application/ipp')
       return new Response(null, { status: 415 });
@@ -315,6 +324,7 @@ export function createIppHandler(core: IppCore, origin: string) {
     const snapshot = core.snapshot();
     const printer = snapshot.printers.find((p) => p.id === path[1]);
     if (!printer) return new Response(null, { status: 404 });
+    if (authorizeLan && !printer.enabled) return new Response(null, { status: 404 });
     const limit = printer.maxBytes + metadataLimit;
     if (Number(request.headers.get('content-length')) > limit) return new Response(null, { status: 413 });
     if (reading >= 4) return new Response(null, { status: 503, headers: { 'Retry-After': '1' } });
@@ -412,7 +422,13 @@ export function createIppHandler(core: IppCore, origin: string) {
         return reply(0, [
           group(
             T.PrinterAttributes,
-            printerAttributes(printer, uri, queued, Math.floor((performance.now() - started) / 1000)),
+            printerAttributes(
+              printer,
+              uri,
+              queued,
+              Math.floor((performance.now() - started) / 1000),
+              authorizeLan ? 'basic' : 'none',
+            ),
           ),
         ]);
       }
