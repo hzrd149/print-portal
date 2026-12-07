@@ -49,6 +49,7 @@ function harness({ failUpload = false } = {}) {
   const cues: Cue['type'][] = [];
   const extra: Partial<StateInput> = {};
   const client: SendTarget['client'] = {
+    pubkey: async () => account.pubkey,
     upload: async (doc) => {
       if (failUpload) throw Error('relay timeout');
       calls.push(`upload ${doc.id}`);
@@ -94,7 +95,6 @@ function harness({ failUpload = false } = {}) {
           formats: list.formats[printerOf() as 'office'],
           maxBlobBytes: 0,
           maxPending: 3,
-          uploadBlob: () => Promise.reject(Error('no blobs')),
         },
         [id],
       ),

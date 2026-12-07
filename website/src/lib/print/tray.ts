@@ -3,22 +3,27 @@
 // sending while the user looks at another page. Each document keeps its id
 // from staging to submit, so a retry resumes its upload (the server returns
 // the chunks it already holds) and never prints twice.
-import type { PrintClient } from '@print-portal/client/cvm';
+import {
+  print,
+  printErrorKind,
+  type BlobUploader,
+  type PrintProgress,
+  type PrintState,
+  type PrintTarget,
+} from '@print-portal/client';
 import { docProblem, isLarge, type StagedDoc } from '@print-portal/client/documents';
-import type { BlobRef } from '@print-portal/client/blob';
 import {
   checkOptions,
   NO_CAPABILITIES,
   type PrintCapabilities,
   type PrintOptions,
 } from '@print-portal/client/print-options';
-import { CHUNK_BYTES, type Job } from '@print-portal/client/protocol';
+import type { Job } from '@print-portal/client/protocol';
 import type { Problem } from '@/lib/errors';
 import type { Library } from '@/lib/library';
 import { mergeOptions } from './options';
-import { errorText } from '@print-portal/client/jobs';
 import { jobOptions } from '@/components/jobs/job-text';
-import { describeSendProblem, uploadLimit, uploadLost } from './problems';
+import { describeSendProblem } from './problems';
 import { TaskQueue } from './queue';
 
 /** The most documents the tray holds; staging more drops the oldest finished ones first. */
@@ -72,7 +77,7 @@ export interface SendTarget {
   server: string;
   /** The signed-in user (hex). */
   user: string;
-  client: Pick<PrintClient, 'upload' | 'submit' | 'job'>;
+  client: PrintTarget;
   printer: string;
   caps: PrintCapabilities | null;
   /** Formats the printer takes (`printers_list().formats[printer]`). */
@@ -80,8 +85,8 @@ export interface SendTarget {
   maxBlobBytes: number;
   /** Uploads the server lets one user hold at once. */
   maxPending: number;
-  /** Encrypt and upload a large document to a file host. */
-  uploadBlob(doc: StagedDoc, onProgress: (share: number, note: string) => void): Promise<BlobRef>;
+  /** Puts the encrypted copy of a large document on a file host. */
+  uploader?: BlobUploader;
   onDone?(item: TrayItem, job: Job): void;
   onFailed?(item: TrayItem, problem: Problem): void;
 }
@@ -103,16 +108,6 @@ export interface TrayOptions {
   release?(id: string): void;
   /** How long to wait after `Upload limit reached`, in milliseconds. */
   limitWait?: number;
-}
-
-function sameOptions(a: PrintOptions, b: PrintOptions) {
-  const norm = (o: PrintOptions) =>
-    JSON.stringify(
-      Object.entries(o)
-        .filter(([, v]) => v !== undefined)
-        .sort(([x], [y]) => x.localeCompare(y)),
-    );
-  return norm(a) === norm(b);
 }
 
 /** Why `item` cannot go to `target` with the `batch` settings, or ''. */
@@ -345,64 +340,29 @@ export class Tray {
     if (!start) return;
     let { id } = task;
     let doc = start.doc;
-    const progress = (p: Progress) => this.patch(id, { progress: p });
     this.patch(id, { status: 'sending', progress: { label: 'Starting', share: 0 } });
     const large = isLarge(doc);
+    // `print()` keeps the upload and submit state; the tray mirrors it on the item.
+    const onState = (state: PrintState) => {
+      doc = { ...doc, id: state.id, uploaded: state.uploaded, blob: state.blob };
+      this.patch(id, { doc, attempt: state.attempt });
+      id = state.id;
+    };
     try {
-      if (start.attempt) {
-        // The last submit may have landed even though no answer came back.
-        progress({ label: 'Checking the last attempt', share: null });
-        const landed = await this.existing(target, id);
-        if (landed) return await this.finish(id, target, doc, landed);
-        if (start.attempt.printer !== target.printer || !sameOptions(start.attempt.options, options)) {
-          // A late commit of the old attempt would answer `Job conflict` or
-          // keep the old settings: send the new settings under a new id.
-          const fresh = crypto.randomUUID();
-          doc = { ...doc, id: fresh, uploaded: false };
-          this.patch(id, { doc, attempt: undefined });
-          id = fresh;
-        }
-      }
-      if (!doc.uploaded) {
-        const meta = { id: doc.id, digest: doc.digest, size: doc.bytes.length };
-        if (large) {
-          const blob = doc.blob ?? (await target.uploadBlob(doc, (share, note) => progress({ label: note, share })));
-          doc = { ...doc, blob };
-          this.patch(id, { doc });
-          progress({ label: 'Registering the upload', share: null });
-          await target.client.upload(meta, { kind: 'blob', blob });
-        } else {
-          const chunks = Math.ceil(doc.bytes.length / CHUNK_BYTES);
-          progress({ label: 'Uploading', share: 0, detail: `0 of ${chunks} chunks` });
-          await target.client.upload(meta, { kind: 'chunks', bytes: doc.bytes }, (share) =>
-            progress({
-              label: 'Uploading',
-              share,
-              detail: `${Math.min(chunks, Math.round(share * chunks))} of ${chunks} chunks`,
-            }),
-          );
-        }
-        doc = { ...doc, uploaded: true };
-        this.patch(id, { doc });
-      }
-      progress({ label: large ? 'The server is fetching the file' : 'Sending to the printer', share: null });
-      this.patch(id, { attempt: { printer: target.printer, options } });
-      let job: Job;
-      try {
-        job = await target.client.submit(doc.id, target.printer, options, large);
-      } catch (e) {
-        // A plain error from the server means nothing was committed.
-        if (answered(e)) this.patch(id, { attempt: undefined });
-        throw e;
-      }
+      const job = await print(target.client, doc, {
+        printer: target.printer,
+        options,
+        uploader: target.uploader,
+        onProgress: (p) => this.patch(id, { progress: progressOf(p, large) }),
+        onState,
+        state: { id: doc.id, uploaded: !!doc.uploaded, blob: doc.blob, attempt: start.attempt },
+      });
       await this.finish(id, target, doc, job);
     } catch (e) {
       const problem = describeSendProblem(e);
-      if (uploadLost(problem)) doc = { ...doc, uploaded: false };
-      if (uploadLimit(problem) && this.item(id)) {
+      if (printErrorKind(e) === 'upload-limit' && this.item(id)) {
         // Other uploads hold the server's slots; wait for one to free up.
         this.patch(id, {
-          doc,
           status: 'queued',
           progress: { label: 'Waiting for the server to free an upload slot', share: null },
         });
@@ -415,19 +375,9 @@ export class Tray {
         );
         return;
       }
-      this.patch(id, { doc, status: 'failed', problem, progress: undefined });
+      this.patch(id, { status: 'failed', problem, progress: undefined });
       const current = this.item(id);
       if (current) target.onFailed?.(current, problem);
-    }
-  }
-
-  /** The job the server holds under `id`, or undefined when it has none. */
-  private async existing(target: SendTarget, id: string) {
-    try {
-      return await target.client.job(id);
-    } catch (e) {
-      if (/Job unavailable/i.test(errorText(e))) return undefined;
-      throw e;
     }
   }
 
@@ -462,7 +412,19 @@ export class Tray {
   }
 }
 
-/** Whether a failed call got a definite answer from the server (not a timeout or a lost connection). */
-function answered(e: unknown) {
-  return !/timed? ?out|timeout|connect|relay|network|closed|abort/i.test(errorText(e));
+/** The tray's words for a step of `print()`. */
+function progressOf({ stage, share, detail }: PrintProgress, large: boolean): Progress {
+  switch (stage) {
+    case 'checking':
+      return { label: 'Checking the last attempt', share: null };
+    case 'encrypting':
+      return { label: 'Encrypting', share: null };
+    case 'uploading':
+      // For a blob, the file host's note (which server) is the step.
+      return large ? { label: detail ?? 'Uploading', share } : { label: 'Uploading', share, detail };
+    case 'registering':
+      return { label: 'Registering the upload', share: null };
+    case 'submitting':
+      return { label: large ? 'The server is fetching the file' : 'Sending to the printer', share: null };
+  }
 }

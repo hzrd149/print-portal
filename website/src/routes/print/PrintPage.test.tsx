@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { PrivateKeyAccount } from 'applesauce-accounts/accounts';
 import { createNostr } from '@/lib/nostr/accounts';
-import type { Link } from '@print-portal/client/cvm';
 import { NO_CAPABILITIES } from '@print-portal/client/print-options';
 import type { Job } from '@print-portal/client/protocol';
 import type { Connector } from '@/lib/connections';
@@ -80,16 +79,13 @@ function fakeServer(user: string) {
     }
     throw Error(`unexpected ${name}`);
   };
-  const connector: Connector = async () => {
-    const client = {
-      callTool: async ({ name, arguments: args }: { name: string; arguments: Record<string, unknown> }) => {
-        const result = answer(name, args ?? {});
-        return { structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] };
-      },
-      close: async () => {},
-    } as unknown as Link['client'];
-    return { client, session: SESSION, close: async () => {} };
-  };
+  const connector: Connector = async () => ({
+    session: SESSION,
+    call: async (name, args) => {
+      const result = answer(name, args);
+      return { structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] };
+    },
+  });
   return { connector, submitted };
 }
 

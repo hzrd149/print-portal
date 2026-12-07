@@ -1,6 +1,6 @@
 // Saved servers and their signed-in clients. See src/lib/connections.ts.
 import { useContext, useEffect, useSyncExternalStore } from 'react';
-import type { PrintClient } from '@print-portal/client/cvm';
+import type { PrintClient } from '@print-portal/client';
 import type { Account } from '@print-portal/client/protocol';
 import type { Connection, ConnectionStatus, PoolSnapshot } from '@/lib/connections';
 import type { Problem } from '@/lib/errors';

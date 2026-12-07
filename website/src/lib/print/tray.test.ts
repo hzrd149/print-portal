@@ -1,9 +1,9 @@
-// The tray's submit flow through the real PrintClient against a fake server
-// link that enforces the pending-upload cap the way the print server does.
+// The tray's submit flow through the real PrintClient and `print()` against a
+// fake server transport that enforces the pending-upload cap the way the print server does.
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
-import { linkTransport, PrintClient, type Link, type ProofSigner, type SignedEvent } from '@print-portal/client/cvm';
-import type { StagedDoc } from '@print-portal/client/documents';
+import { PrintClient, type ProofSigner, type SignedEvent, type Transport } from '@print-portal/client';
+import type { BlobUploader } from '@print-portal/client';
 import { NO_CAPABILITIES, type PrintCapabilities } from '@print-portal/client/print-options';
 import { CHUNK_BYTES, MAX_BYTES, type Job } from '@print-portal/client/protocol';
 import { Library } from '@/lib/library';
@@ -89,8 +89,9 @@ function fakeServer(opts: FakeOptions) {
     }
     throw Error(`unexpected ${name}`);
   };
-  const client = {
-    callTool: async ({ name, arguments: args }: { name: string; arguments: Record<string, unknown> }) => {
+  const transport: Transport = {
+    session: 'c'.repeat(64),
+    call: async (name, args) => {
       try {
         const result = await answer(name, args);
         return { structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] };
@@ -98,11 +99,9 @@ function fakeServer(opts: FakeOptions) {
         return { isError: true, content: [{ type: 'text', text: (e as Error).message }] };
       }
     },
-    close: async () => {},
-  } as unknown as Link['client'];
-  const link: Link = { client, session: 'c'.repeat(64), close: async () => {} };
+  };
   return {
-    print: new PrintClient({ pubkey: SERVER }, linkTransport(link), signer),
+    print: new PrintClient({ pubkey: SERVER }, transport, signer),
     calls,
     jobs,
     pending,
@@ -130,9 +129,6 @@ function target(fake: ReturnType<typeof fakeServer>, extra: Partial<SendTarget> 
     formats: ['application/pdf', 'text/plain'],
     maxBlobBytes: 0,
     maxPending: 2,
-    uploadBlob: async () => {
-      throw Error('no blobs here');
-    },
     ...extra,
   };
 }
@@ -241,22 +237,32 @@ describe('Tray', () => {
     tray.send(target(fake, { maxBlobBytes: 0 }));
     expect(tray.item(doc.id)?.problem?.detail).toMatch(/limit/);
 
-    const blob = {
-      urls: ['https://files.example/abc'],
-      sha256: 'd'.repeat(64),
-      key: 'e'.repeat(64),
-      iv: 'f'.repeat(24),
-    };
-    const uploadBlob = vi.fn(async (_doc: StagedDoc, progress: (s: number, n: string) => void) => {
-      progress(1, 'Uploaded');
-      return blob;
+    const labels: string[] = [];
+    tray.subscribe(() => {
+      const label = tray.item(doc.id)?.progress?.label;
+      if (label && labels.at(-1) !== label) labels.push(label);
     });
-    tray.send(target(fake, { maxBlobBytes: 50 * 1024 * 1024, uploadBlob }));
+    const upload = vi.fn<BlobUploader['upload']>(async (ciphertext, _sha256, progress) => {
+      expect(ciphertext).toHaveLength(doc.bytes.length + 16);
+      progress?.(1, 'Uploaded');
+      return { urls: ['https://files.example/abc'] };
+    });
+    tray.send(target(fake, { maxBlobBytes: 50 * 1024 * 1024, uploader: { upload } }));
     await tray.queue.idle();
-    expect(tray.item(doc.id)?.status).toBe('done');
-    expect(uploadBlob).toHaveBeenCalledOnce();
-    expect(fake.calls.find((c) => c.name === 'uploads_begin')?.args.blob).toEqual(blob);
+    const item = tray.item(doc.id)!;
+    expect(item.status).toBe('done');
+    expect(upload).toHaveBeenCalledOnce();
+    expect(fake.calls.find((c) => c.name === 'uploads_begin')?.args.blob).toEqual(item.doc.blob);
+    expect(item.doc.blob?.urls).toEqual(['https://files.example/abc']);
     expect(fake.calls.some((c) => c.name === 'uploads_put')).toBe(false);
+    expect(labels).toEqual([
+      'Waiting for a free slot',
+      'Starting',
+      'Encrypting',
+      'Uploaded',
+      'Registering the upload',
+      'The server is fetching the file',
+    ]);
   });
 
   it('keeps the bytes in the library when the user opted in', async () => {

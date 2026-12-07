@@ -13,7 +13,7 @@ import {
   type UseQueryOptions,
 } from '@tanstack/react-query';
 import { INVALIDATES, type ToolArgs, type ToolName, type ToolResult } from '@print-portal/client/tools';
-import type { PrintClient } from '@print-portal/client/cvm';
+import type { PrintClient } from '@print-portal/client';
 import { DEFAULT_MAX_PENDING_UPLOADS } from '@print-portal/client/protocol';
 import { useServer, useServerConnection } from './useServers';
 

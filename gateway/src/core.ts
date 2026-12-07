@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { npubEncode } from 'nostr-tools/nip19';
-import { PrintClient, type ProofSigner } from '@print-portal/client';
+import { PrintClient, print, type PrintState, type ProofSigner } from '@print-portal/client';
 import { nostrTransport } from '@print-portal/client/nostr';
-import { uploadEncrypted } from '@print-portal/client/blossom';
+import { blossomUploader } from '@print-portal/client/blossom';
 import { parseServerAddress, type ServerRef } from '@print-portal/client/address';
 import { sniffFormat } from '@print-portal/client/formats';
 import { MAX_BYTES, TERMINAL_JOB_STATUSES, type Job } from '@print-portal/client/protocol';
@@ -17,7 +17,9 @@ import {
 } from '@print-portal/client/print-options';
 import { Identity, privateDir, startPairing, writePrivate } from './identity';
 
-type Remote = Pick<PrintClient, 'printers' | 'upload' | 'submit' | 'job' | 'cancel'> & { close(): Promise<void> };
+type Remote = Pick<PrintClient, 'pubkey' | 'printers' | 'upload' | 'submit' | 'job' | 'cancel'> & {
+  close(): Promise<void>;
+};
 type Connect = (server: ServerRef, signer: ProofSigner) => Promise<Remote>;
 interface Connection {
   client: Promise<Remote>;
@@ -77,6 +79,8 @@ const active = `status NOT IN ('${TERMINAL_JOB_STATUSES.join("','")}')`;
 const jobFields = 'id,uuid,printerId,status,reason,created';
 const spoolLimit = 128 * 1024 * 1024;
 const jobLimit = 50 * 1024 * 1024;
+/** Thrown from `print()`'s state hook to stop before the next step (a cancel, a disabled printer, shutdown). */
+class Halt extends Error {}
 const reason = (error: unknown) => (error instanceof Error ? error.message.slice(0, 400) : 'Gateway operation failed');
 
 export class GatewayCore {
@@ -543,31 +547,40 @@ export class GatewayCore {
       const bytes = readFileSync(path);
       if (createHash('sha256').update(bytes).digest('hex') !== job.digest)
         throw Error('Spool document checksum mismatch');
-      const document = { id: job.uuid, digest: job.digest, size: bytes.length };
-      const large = bytes.length > MAX_BYTES;
-      if (large) {
-        const blobPath = path + '.blob';
-        if (!existsSync(blobPath)) {
-          const blob = await uploadEncrypted(
-            new Uint8Array(bytes),
-            this.identity.pubkey,
-            ['https://blossom.primal.net'],
-            this.identity.signer,
-            () => {},
-          );
-          if (!maySend()) return;
-          writePrivate(blobPath, JSON.stringify(blob));
-        }
-        await remote.upload(document, { kind: 'blob', blob: JSON.parse(readFileSync(blobPath, 'utf8')) });
-      } else await remote.upload(document, { kind: 'chunks', bytes });
-      if (!maySend()) return;
-      // Persist the ambiguous handoff before the RPC. Every subsequent attempt
-      // checks this UUID first; a confirmed job is only ever polled/cancelled.
-      this.db.run("UPDATE jobs SET attempted=1,status='unknown' WHERE id=?", [id]);
+      // The encrypted copy of a large document, kept so a retry does not upload it again.
+      const blobPath = path + '.blob';
+      let last: PrintState = {
+        id: job.uuid,
+        uploaded: false,
+        blob: existsSync(blobPath) ? JSON.parse(readFileSync(blobPath, 'utf8')) : undefined,
+      };
       try {
-        const result = await remote.submit(job.uuid, printer.queue, JSON.parse(job.options), large);
+        const result = await print(
+          remote,
+          { id: job.uuid, bytes: new Uint8Array(bytes), digest: job.digest },
+          {
+            printer: printer.queue,
+            options: JSON.parse(job.options),
+            uploader: blossomUploader({ servers: ['https://blossom.primal.net'], signer: this.identity.signer }),
+            onState: (state) => {
+              const prev = last;
+              last = state;
+              if (state.blob && !prev.blob) {
+                if (!maySend()) throw new Halt();
+                writePrivate(blobPath, JSON.stringify(state.blob));
+              }
+              if (state.attempt && !prev.attempt) {
+                if (!maySend()) throw new Halt();
+                // Persist the ambiguous handoff before the RPC. Every subsequent attempt
+                // checks this UUID first; a confirmed job is only ever polled/cancelled.
+                this.db.run("UPDATE jobs SET attempted=1,status='unknown' WHERE id=?", [id]);
+              }
+            },
+          },
+        );
         this.confirm(job, printer.queue, result);
       } catch (error) {
+        if (error instanceof Error && error.cause instanceof Halt) return;
         // These are explicit pre-handoff refusals from the protocol. Transport
         // failures (including timeouts) never establish rejection.
         const message = reason(error);

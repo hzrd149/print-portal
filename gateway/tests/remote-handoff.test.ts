@@ -46,6 +46,7 @@ test.skipIf(process.platform !== 'linux')(
       const remote = new PrintClient(ref, mcpTransport(client, session, { clientPubkey: session }), signer);
       await remote.login();
       return {
+        pubkey: remote.pubkey.bind(remote),
         printers: remote.printers.bind(remote),
         upload: remote.upload.bind(remote),
         cancel: remote.cancel.bind(remote),

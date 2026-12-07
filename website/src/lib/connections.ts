@@ -1,14 +1,8 @@
 // One signed-in PrintClient per saved server for the active account. Built
 // lazily: a server is contacted only when a screen asks for it. Switching the
 // account closes every connection; the next screen builds fresh ones.
-import {
-  connectNostr,
-  linkTransport,
-  PrintClient,
-  type Link,
-  type LoginStep,
-  type ProofSigner,
-} from '@print-portal/client/cvm';
+import { PrintClient, type LoginStep, type ProofSigner, type Transport } from '@print-portal/client';
+import { nostrTransport } from '@print-portal/client/nostr';
 import type { Account } from '@print-portal/client/protocol';
 import type { ServerRef } from '@print-portal/client/address';
 import { describeProblem, type Problem } from './errors';
@@ -53,7 +47,8 @@ export interface PoolSnapshot {
   connections: ReadonlyMap<string, Connection>;
 }
 
-export type Connector = (server: ServerRef) => Promise<Link>;
+/** Opens a transport to a print server; tests pass an in-memory one. */
+export type Connector = (server: ServerRef) => Promise<Transport>;
 
 const STEP_STATUS: Record<LoginStep, ConnectionStatus> = {
   contact: 'connecting',
@@ -70,7 +65,7 @@ export type AfterLogin = (client: PrintClient, server: string, user: string) => 
 
 const defaultAfterLogin: AfterLogin = (client) => client.call('printers_list');
 
-const defaultConnector: Connector = (server) => connectNostr(server, { clientName: CLIENT_NAME });
+const defaultConnector: Connector = (server) => nostrTransport(server, { clientName: CLIENT_NAME });
 
 export class ConnectionPool {
   private connections = new Map<string, Connection>();
@@ -149,12 +144,12 @@ export class ConnectionPool {
     const current = () => generation === this.generation && this.attempts.get(pubkey) === attempt;
     this.connections.set(pubkey, { pubkey, status: 'connecting' });
     this.emit();
-    let link: Link | undefined;
+    let transport: Transport | undefined;
     let client: PrintClient | undefined;
     try {
-      link = await this.connector(server);
+      transport = await this.connector(server);
       if (!current()) throw new Stale();
-      client = new PrintClient(server, linkTransport(link), user.signer);
+      client = new PrintClient(server, transport, user.signer);
       const account = await client.login((step) => {
         if (current()) this.update(pubkey, { status: STEP_STATUS[step] });
       });
@@ -164,7 +159,7 @@ export class ConnectionPool {
       this.update(pubkey, { status: 'ready', client, account });
     } catch (e) {
       if (client) void client.logout().catch(() => {});
-      else void link?.close().catch(() => {});
+      else void (async () => transport?.close?.())().catch(() => {});
       if (e instanceof Stale || !current()) return;
       this.update(pubkey, { status: 'error', problem: describeProblem(e) });
     }

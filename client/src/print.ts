@@ -68,6 +68,9 @@ export interface PrintOpts {
   onState?: (state: PrintState) => void;
 }
 
+/** The `PrintClient` methods `print()` uses; a `PrintClient` fits, and so does a test fake. */
+export type PrintTarget = Pick<PrintClient, 'pubkey' | 'upload' | 'submit' | 'job'>;
+
 /**
  * Upload and submit `doc` to `opts.printer`.
  *
@@ -79,7 +82,7 @@ export interface PrintOpts {
  *
  * Throws a `PrintError`; its `kind` says what to do next. Pass the last `onState` value back to retry.
  */
-export async function print(client: PrintClient, doc: PrintDoc, opts: PrintOpts): Promise<Job> {
+export async function print(client: PrintTarget, doc: PrintDoc, opts: PrintOpts): Promise<Job> {
   const { printer, options = {}, onProgress } = opts;
   let state: PrintState = { ...(opts.state ?? { id: doc.id, uploaded: false }) };
   const set = (change: Partial<PrintState>) => {
@@ -145,7 +148,7 @@ export async function print(client: PrintClient, doc: PrintDoc, opts: PrintOpts)
 }
 
 /** The job the server holds under `id`, or undefined when it has none. */
-async function existing(client: PrintClient, id: string): Promise<Job | undefined> {
+async function existing(client: PrintTarget, id: string): Promise<Job | undefined> {
   try {
     return await client.job(id);
   } catch (e) {

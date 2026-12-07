@@ -1,9 +1,7 @@
 // Getting documents into the tray: picked, dropped or pasted files, shared
 // files and kept files from the local library for a reprint.
-import { mib, type StagedDoc } from '@print-portal/client/documents';
-import { READ_LIMIT, readDocument } from '@/lib/print/documents';
-import { sha256Hex } from '@print-portal/client/blob';
-import { formatOf, sniffFormat } from '@print-portal/client/formats';
+import type { StagedDoc } from '@print-portal/client/documents';
+import { readDocument, stageDocument } from '@/lib/print/documents';
 import type { PrintOptions } from '@print-portal/client/print-options';
 import type { JobRecord, Library } from '@/lib/library';
 
@@ -28,13 +26,12 @@ export async function stageFiles(files: Iterable<File>): Promise<Staged> {
 }
 
 /** Stage bytes or text under `name` (a shared file, a note or a kept file). */
-export async function stageBytes(name: string, content: Uint8Array | ArrayBuffer | string): Promise<StagedDoc> {
-  const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : new Uint8Array(content).slice();
-  if (!bytes.length) throw Error(`${name} is empty`);
-  if (bytes.length > READ_LIMIT) throw Error(`${name} is larger than ${mib(READ_LIMIT)}`);
-  const format = formatOf(sniffFormat(bytes) ?? '');
-  if (!format) throw Error(`${name}: choose a PDF, image, PostScript or plain text file`);
-  return { id: crypto.randomUUID(), name, bytes, digest: await sha256Hex(bytes), format };
+export function stageBytes(name: string, content: Uint8Array | ArrayBuffer | string): Promise<StagedDoc> {
+  // A copy, so the caller's buffer may change afterwards.
+  return stageDocument(
+    name,
+    typeof content === 'string' ? new TextEncoder().encode(content) : new Uint8Array(content).slice(),
+  );
 }
 
 /** A pasted image has no useful name; give it one from its type and the time. */

@@ -12,7 +12,7 @@ export interface ServerProviderProps {
   children: ReactNode;
   /** Defaults to localStorage. */
   storage?: ServerStorage;
-  /** Defaults to `connectNostr`; tests pass an in-memory link. */
+  /** Defaults to `nostrTransport`; tests pass an in-memory transport. */
   connector?: Connector;
 }
 

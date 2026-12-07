@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { jobMessage } from '@/components/jobs/job-text';
 import { INVALIDATES, toolKey } from '@/hooks/useTool';
-import { uploadLarge } from '@/lib/print/blossom';
+import { largeUploader } from '@/lib/print/blossom';
 import { jobLink } from '@/lib/print/format';
 import { tray } from '@/lib/print/store';
 import type { PrintSetup } from './hooks';
@@ -31,7 +31,7 @@ export function useSend({ handle, printer, caps, formats, maxBlobBytes, maxPendi
         formats,
         maxBlobBytes,
         maxPending,
-        uploadBlob: (doc, onProgress) => uploadLarge(doc, user, onProgress),
+        uploader: largeUploader(user),
         onDone: (item, job) => {
           for (const tool of INVALIDATES.jobs_submit ?? [])
             void queryClient.invalidateQueries({ queryKey: toolKey(pubkey, user, tool) });
