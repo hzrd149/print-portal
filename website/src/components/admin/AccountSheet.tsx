@@ -116,11 +116,7 @@ function GrantList({
 export function AccountSheet({ account, queues, onClose, onSaveQuota, onGrant, onRemove }: AccountSheetProps) {
   const [removing, setRemoving] = useState(false);
   const profile = useProfile(account?.pubkey ?? '');
-  const usage = useTool<{ usage: { jobs_today: number } }>(
-    'admin_users_get',
-    { pubkey: account?.pubkey },
-    { enabled: !!account },
-  );
+  const usage = useTool('admin_users_get', { pubkey: account?.pubkey ?? '' }, { enabled: !!account });
   const guard = account ? accountProtections(account) : undefined;
   return (
     <Sheet open={!!account} onOpenChange={(open) => !open && onClose()}>

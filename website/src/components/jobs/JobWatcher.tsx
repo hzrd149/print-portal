@@ -6,11 +6,9 @@ import { useActiveAccount } from 'applesauce-react/hooks';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { useLibraryVersion } from '@/hooks/useLibrary';
 import { useServerStatuses } from '@/hooks/useServers';
 import { toolQueryOptions } from '@/hooks/useTool';
 import { library } from '@/lib/library';
-import type { Job } from '../../../../napplet/src/protocol';
 import { fallbackName, finishedMessage, jobRef, type JobFinished } from './job-model';
 import { shouldNotify } from './notify';
 import { pollInterval, useDocumentVisible } from './useDocumentVisible';
@@ -44,19 +42,21 @@ export function JobWatcher() {
   // The newest page of each connected server, so jobs sent from anywhere are seen.
   useQueries({
     queries: handles.map((h) => ({
-      ...toolQueryOptions<{ jobs: Job[] }>(h, 'jobs_list', { offset: 0 }),
+      ...toolQueryOptions(h, 'jobs_list', { offset: 0 }),
       refetchInterval: visible ? LIST_INTERVAL : false,
     })),
   });
 
   // A new local record means a job was just sent: look at the lists again.
-  const libraryVersion = useLibraryVersion();
   useEffect(() => {
-    if (!user || libraryVersion === 0) return;
-    void qc.invalidateQueries({
-      predicate: (q) => q.queryKey[0] === 'tool' && q.queryKey[2] === user && q.queryKey[3] === 'jobs_list',
-    });
-  }, [qc, user, libraryVersion]);
+    if (!user) return;
+    return library.subscribe(
+      () =>
+        void qc.invalidateQueries({
+          predicate: (q) => q.queryKey[0] === 'tool' && q.queryKey[2] === user && q.queryKey[3] === 'jobs_list',
+        }),
+    );
+  }, [qc, user]);
 
   useQueries({
     queries: active.flatMap((a) => {
@@ -64,7 +64,7 @@ export function JobWatcher() {
       return h
         ? [
             {
-              ...toolQueryOptions<Job>(h, 'jobs_get', { id: a.job.id }),
+              ...toolQueryOptions(h, 'jobs_get', { id: a.job.id }),
               refetchInterval: pollInterval(visible),
               refetchIntervalInBackground: true,
             },

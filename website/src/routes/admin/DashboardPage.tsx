@@ -42,7 +42,7 @@ const dayLabel = (day: string) =>
 export function DashboardPage() {
   const { isOwner } = useServer();
   const [days, setDays] = useState<number>(30);
-  const stats = useTool<AdminStats>('admin_stats', { days }, { placeholderData: (previous) => previous });
+  const stats = useTool('admin_stats', { days }, { placeholderData: (previous) => previous });
   const data = stats.data;
 
   return (

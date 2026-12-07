@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useActiveAccount } from 'applesauce-react/hooks';
+import { toolQueryOptions } from '@/hooks/useTool';
 import { ConnectionPool, type Connector } from '@/lib/connections';
 import { tray } from '@/lib/print/store';
 import { ServerStore, type ServerStorage } from '@/lib/servers';
@@ -20,9 +21,15 @@ export interface ServerProviderProps {
  */
 export function ServerProvider({ children, storage, connector }: ServerProviderProps) {
   const [store] = useState(() => new ServerStore(storage ?? localStorage));
-  const [pool] = useState(() => new ConnectionPool(connector));
-  const account = useActiveAccount();
   const queryClient = useQueryClient();
+  // Loading printers_list into the query cache doubles as the login check.
+  const [pool] = useState(
+    () =>
+      new ConnectionPool(connector, (client, server, user) =>
+        queryClient.fetchQuery(toolQueryOptions({ server: { pubkey: server }, user, client }, 'printers_list', {})),
+      ),
+  );
+  const account = useActiveAccount();
 
   useEffect(() => {
     const before = pool.userPubkey;

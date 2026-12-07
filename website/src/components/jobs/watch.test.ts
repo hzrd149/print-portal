@@ -60,6 +60,20 @@ describe('watchJobCache', () => {
     stop();
   });
 
+  it('after patching a list, refetches only the stats', () => {
+    const qc = new QueryClient();
+    const listKey = toolKey(server, user, 'jobs_list', { offset: 0 });
+    const statsKey = toolKey(server, user, 'jobs_stats', { days: 30 });
+    qc.setQueryData(listKey, { jobs: [job('queued')] });
+    qc.setQueryData(statsKey, { today: 1 });
+    const stop = watchJobCache(qc, user, { onFinish: () => {} });
+    qc.setQueryData(toolKey(server, user, 'jobs_get', { id: 'j1' }), job('printing'));
+    expect(qc.getQueryState(statsKey)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(listKey)?.isInvalidated).toBe(false);
+    expect(qc.getQueryData<{ jobs: Job[] }>(listKey)?.jobs[0].status).toBe('printing');
+    stop();
+  });
+
   it('notices transitions seen through list refreshes too', () => {
     const qc = new QueryClient();
     const onFinish = vi.fn();

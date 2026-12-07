@@ -63,19 +63,19 @@ function JobDetail({ server, id, initial, onClose }: { server: string; id: strin
   const records = useJobRecords(handle.user);
   const record = records.data?.find((r) => r.server === server && r.job === id);
   const [cancelling, setCancelling] = useState(false);
-  const query = useTool<Job>(
+  const query = useTool(
     'jobs_get',
     { id },
     {
       server,
+      placeholderData: initial,
       refetchInterval: (q) =>
         q.state.status === 'error' || (q.state.data && isTerminal(q.state.data)) ? false : pollInterval(visible),
     },
   );
-  const job = query.data ?? initial;
-  const cancel = useToolMutation<Job, { id: string }>('jobs_cancel', {
+  const job = query.data;
+  const cancel = useToolMutation('jobs_cancel', {
     server,
-    invalidates: ['jobs_list', 'jobs_stats'],
     onSuccess: (updated) => qc.setQueryData(toolKey(server, handle.user, 'jobs_get', { id }), updated),
   });
 

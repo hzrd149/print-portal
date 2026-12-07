@@ -8,6 +8,7 @@ import type { Connector } from '@/lib/connections';
 import { getNostr } from '@/lib/nostr';
 import { createQueryClient } from '@/lib/query';
 import type { ServerStorage } from '@/lib/servers';
+import { useLibrarySync } from '@/hooks/useLibrary';
 import { ServerProvider } from './ServerProvider';
 import { SignInProvider } from './SignInProvider';
 import { ThemeProvider } from './ThemeProvider';
@@ -33,6 +34,7 @@ export function AppProviders({ children, nostr, storage, connector, queryClient 
         <AccountsProvider manager={context.accounts}>
           <ThemeProvider>
             <ServerProvider storage={storage} connector={connector}>
+              <LibrarySync />
               <TooltipProvider>
                 <SignInProvider>
                   {children}
@@ -45,4 +47,9 @@ export function AppProviders({ children, nostr, storage, connector, queryClient 
       </EventStoreProvider>
     </QueryClientProvider>
   );
+}
+
+function LibrarySync() {
+  useLibrarySync();
+  return null;
 }

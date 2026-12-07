@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Library } from '@/lib/library';
+import { useLibrarySync } from '@/hooks/useLibrary';
 import { LocalDataCard } from './LocalDataCard';
 
 const storage = () => {
@@ -38,10 +39,16 @@ beforeEach(async () => {
   await lib.record(rec('b', 10, 2));
 });
 
+function Synced() {
+  useLibrarySync(lib);
+  return null;
+}
+
 function renderCard() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
+      <Synced />
       <LocalDataCard library={lib} />
     </QueryClientProvider>,
   );

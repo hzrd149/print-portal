@@ -69,7 +69,6 @@ function done(tx: IDBTransaction): Promise<void> {
 export class Library {
   private db?: Promise<IDBDatabase>;
   private listeners = new Set<() => void>();
-  private version = 0;
 
   constructor(
     private readonly factory: IDBFactory = globalThis.indexedDB,
@@ -95,17 +94,13 @@ export class Library {
     return (await this.open()).transaction(stores, mode);
   }
 
-  /** Subscribe to changes (for `useSyncExternalStore`); returns the unsubscribe function. */
+  /** Call `listener` after every write; returns the unsubscribe function. */
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => void this.listeners.delete(listener);
   };
 
-  /** A number that changes on every write, for `useSyncExternalStore` snapshots. */
-  getVersion = () => this.version;
-
   private changed() {
-    this.version++;
     for (const l of this.listeners) l();
   }
 

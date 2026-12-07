@@ -31,7 +31,7 @@ export function useAccountKeys() {
   const query = useQuery({
     queryKey: toolKey(server.server?.pubkey ?? '', server.user ?? '', 'admin_printers_list', { all: true }),
     enabled: !!client,
-    queryFn: () => allAccountKeys((offset) => client!.call<Page>('admin_printers_list', { offset })),
+    queryFn: () => allAccountKeys((offset) => client!.call('admin_printers_list', { offset })),
   });
   return { keys: query.data?.keys ?? [], complete: query.data?.complete ?? true };
 }

@@ -47,7 +47,7 @@ async function settle(pool: ConnectionPool, pubkey: string) {
 }
 
 describe('ConnectionPool', () => {
-  it('waits for a user, then signs in and loads printers', async () => {
+  it('waits for a user, then signs in and checks printers_list', async () => {
     const { connector, calls } = fakeConnector(ok);
     const pool = new ConnectionPool(connector);
     pool.ensure(server);
@@ -58,11 +58,29 @@ describe('ConnectionPool', () => {
     const conn = await settle(pool, server.pubkey);
     expect(conn.status).toBe('ready');
     expect(conn.account).toEqual(account);
-    expect(conn.printers).toMatchObject({ printers: ['office'], max_blob_bytes: 0, max_pending_uploads: 3 });
     expect(calls).toEqual(['auth_challenge', 'login', 'printers_list']);
 
     pool.ensure(server);
     expect(calls).toHaveLength(3);
+  });
+
+  it('hands the client to afterLogin and is ready only once it succeeds', async () => {
+    const { connector } = fakeConnector(ok);
+    const afterLogin = vi.fn(async (client: { call(name: string): Promise<unknown> }) => client.call('printers_list'));
+    const pool = new ConnectionPool(connector, afterLogin);
+    pool.setUser({ pubkey: user, signer });
+    pool.ensure(server);
+    expect((await settle(pool, server.pubkey)).status).toBe('ready');
+    expect(afterLogin).toHaveBeenCalledWith(expect.anything(), server.pubkey, user);
+
+    const failing = new ConnectionPool(
+      fakeConnector({ ...ok, printers_list: Error('Printer list unavailable') }).connector,
+    );
+    failing.setUser({ pubkey: user, signer });
+    failing.ensure(server);
+    const conn = await settle(failing, server.pubkey);
+    expect(conn.status).toBe('error');
+    expect(conn.client).toBeUndefined();
   });
 
   it('explains an allowlist refusal kindly', async () => {

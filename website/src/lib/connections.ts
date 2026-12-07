@@ -2,8 +2,7 @@
 // lazily: a server is contacted only when a screen asks for it. Switching the
 // account closes every connection; the next screen builds fresh ones.
 import { connectNostr, PrintClient, type Link, type LoginStep, type ProofSigner } from '@print-portal/client/cvm';
-import type { PrintCapabilities } from '../../../napplet/src/print-options';
-import { DEFAULT_MAX_PENDING_UPLOADS, type Account } from '../../../napplet/src/protocol';
+import type { Account } from '../../../napplet/src/protocol';
 import type { ServerRef } from '../../../napplet/src/address';
 import { describeProblem, type Problem } from './errors';
 import { CLIENT_NAME } from './nostr';
@@ -24,17 +23,6 @@ export function statusLabel(status: ConnectionStatus) {
   return STATUS_LABELS[status];
 }
 
-/** `printers_list`, as the server returns it, with defaults for older servers. */
-export interface ServerPrinters {
-  printers: string[];
-  formats: Record<string, string[]>;
-  options: Record<string, PrintCapabilities | null>;
-  /** Largest blob document the server downloads; 0 = no downloads. */
-  max_blob_bytes: number;
-  /** Unfinished uploads the user may hold at once. */
-  max_pending_uploads: number;
-}
-
 export interface Connection {
   /** The server's hex pubkey. */
   pubkey: string;
@@ -43,10 +31,7 @@ export interface Connection {
   client?: PrintClient;
   /** The user's account on this server. */
   account?: Account;
-  printers?: ServerPrinters;
   problem?: Problem;
-  /** When `printers` last loaded, Unix milliseconds. */
-  updated?: number;
 }
 
 /** The signed-in Nostr account the pool logs in as. */
@@ -69,16 +54,14 @@ const STEP_STATUS: Record<LoginStep, ConnectionStatus> = {
   verify: 'verifying',
 };
 
-export async function fetchPrinters(client: PrintClient): Promise<ServerPrinters> {
-  const list = await client.call<Partial<ServerPrinters> & { printers: string[] }>('printers_list');
-  return {
-    printers: list.printers,
-    formats: list.formats ?? {},
-    options: list.options ?? {},
-    max_blob_bytes: list.max_blob_bytes ?? 0,
-    max_pending_uploads: list.max_pending_uploads ?? DEFAULT_MAX_PENDING_UPLOADS,
-  };
-}
+/**
+ * Runs once a login succeeds, before the connection counts as ready, so
+ * `ready` means a tool call went through. The website loads `printers_list`
+ * into the query cache here.
+ */
+export type AfterLogin = (client: PrintClient, server: string, user: string) => Promise<unknown>;
+
+const defaultAfterLogin: AfterLogin = (client) => client.call('printers_list');
 
 const defaultConnector: Connector = (server) => connectNostr(server, { clientName: CLIENT_NAME });
 
@@ -92,7 +75,10 @@ export class ConnectionPool {
   /** Bumped on every account switch so late logins from the old account are dropped. */
   private generation = 0;
 
-  constructor(private readonly connector: Connector = defaultConnector) {}
+  constructor(
+    private readonly connector: Connector = defaultConnector,
+    private readonly afterLogin: AfterLogin = defaultAfterLogin,
+  ) {}
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -127,15 +113,6 @@ export class ConnectionPool {
   reconnect(server: ServerRef) {
     this.drop(server.pubkey);
     if (this.user) void this.start(server);
-  }
-
-  /** Reload `printers_list` (queues, formats, options and limits). */
-  async refresh(pubkey: string) {
-    const conn = this.connections.get(pubkey);
-    if (!conn?.client) return;
-    const printers = await fetchPrinters(conn.client);
-    if (this.connections.get(pubkey)?.client !== conn.client) return;
-    this.update(pubkey, { printers, account: conn.client.account ?? conn.account, updated: Date.now() });
   }
 
   /** Close the connection to `pubkey`, if any. */
@@ -175,9 +152,9 @@ export class ConnectionPool {
         if (current()) this.update(pubkey, { status: STEP_STATUS[step] });
       });
       if (!current()) throw new Stale();
-      const printers = await fetchPrinters(client);
+      await this.afterLogin(client, pubkey, user.pubkey);
       if (!current()) throw new Stale();
-      this.update(pubkey, { status: 'ready', client, account, printers, updated: Date.now() });
+      this.update(pubkey, { status: 'ready', client, account });
     } catch (e) {
       if (client) void client.logout().catch(() => {});
       else void link?.close().catch(() => {});

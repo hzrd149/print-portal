@@ -13,14 +13,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useTool, useToolMutation } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
 import { QueryProblem } from './common';
-import type { AdminJob as Job } from './jobs';
 
 export function JobDetailSheet({ id, onClose }: { id: string | undefined; onClose(): void }) {
   const open = !!id;
-  const job = useTool<Job>('admin_jobs_get', { id }, { enabled: open, staleTime: 0 });
-  const cancel = useToolMutation<Job, { id: string }>('admin_jobs_cancel', {
-    invalidates: ['admin_jobs_list', 'admin_jobs_get', 'admin_stats', 'admin_audit_list'],
-  });
+  const job = useTool('admin_jobs_get', { id: id ?? '' }, { enabled: open, staleTime: 0 });
+  const cancel = useToolMutation('admin_jobs_cancel');
   const [confirming, setConfirming] = useState(false);
   const data = job.data;
 

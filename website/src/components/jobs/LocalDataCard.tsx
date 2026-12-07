@@ -1,10 +1,10 @@
 // Settings → Local data: the opt-in file keeping for reprints, its size cap,
 // what this browser remembers, the forget buttons and job notifications.
-import { useQuery } from '@tanstack/react-query';
 import { BellIcon, DatabaseIcon } from 'lucide-react';
-import { useId, useState, useSyncExternalStore } from 'react';
+import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/app/ConfirmDialog';
+import { useLibraryUsage } from '@/hooks/useLibrary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -21,19 +21,10 @@ const SIZE_CAPS = [50 * MB, 100 * MB, 200 * MB, 500 * MB, 1024 * MB];
 
 type Confirm = 'files' | 'all' | 'stop' | null;
 
-function useUsage(lib: Library) {
-  const version = useSyncExternalStore(lib.subscribe, lib.getVersion);
-  return useQuery({
-    queryKey: ['library', 'usage', version],
-    queryFn: async () => ({ settings: lib.settings(), ...(await lib.usage()) }),
-    staleTime: Infinity,
-  });
-}
-
 export function LocalDataCard({ library = appLibrary }: { library?: Library }) {
   const keepId = useId();
   const capId = useId();
-  const usage = useUsage(library);
+  const usage = useLibraryUsage(library);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
   const data = usage.data;

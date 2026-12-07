@@ -8,7 +8,6 @@ import { useServerClients, type ServerHandle } from '@/hooks/useServers';
 import { toolQueryOptions } from '@/hooks/useTool';
 import { describeProblem, type Problem } from '@/lib/errors';
 import { serverLabel } from '@/lib/servers';
-import type { Job } from '../../../../napplet/src/protocol';
 
 /** `jobs_list` returns this many jobs per page; a shorter page is the last. */
 export const PAGE_SIZE = 50;
@@ -34,7 +33,7 @@ export function useAllJobs() {
     Array.from({ length: pages[h.server!.pubkey] ?? 1 }, (_, i) => ({ h, offset: i * PAGE_SIZE })),
   );
   const results = useQueries({
-    queries: specs.map(({ h, offset }) => toolQueryOptions<{ jobs: Job[] }>(h, 'jobs_list', { offset })),
+    queries: specs.map(({ h, offset }) => toolQueryOptions(h, 'jobs_list', { offset })),
   });
   const records = useJobRecords(user);
 

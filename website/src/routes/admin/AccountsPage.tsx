@@ -5,50 +5,33 @@ import { EmptyState } from '@/components/app/EmptyState';
 import { Page, PageHeader } from '@/components/app/PageHeader';
 import { AccountRow } from '@/components/admin/AccountRow';
 import { AccountSheet } from '@/components/admin/AccountSheet';
-import { AddAccountDialog, type NewAccount } from '@/components/admin/AddAccountDialog';
+import { AddAccountDialog } from '@/components/admin/AddAccountDialog';
 import { Pager, QueryProblem } from '@/components/admin/common';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useServer } from '@/hooks/useServers';
 import { useTool, useToolMutation } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
-import type { Account } from '../../../../napplet/src/protocol';
-
-/** Every cached view an account change can affect. */
-const ACCOUNT_VIEWS = ['admin_users_list', 'admin_users_get', 'admin_printers_list', 'admin_stats', 'admin_audit_list'];
 
 export function AccountsPage() {
   const server = useServer();
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string>();
-  const list = useTool<{ queues: string[]; users: Account[] }>(
-    'admin_users_list',
-    { offset },
-    { placeholderData: (previous) => previous },
-  );
-  const opts = { invalidates: ACCOUNT_VIEWS };
-  const add = useToolMutation<object, NewAccount>('admin_users_add', opts);
-  const update = useToolMutation<object, { pubkey: string; enabled?: boolean; daily_jobs?: number }>(
-    'admin_users_update',
-    opts,
-  );
-  const setRole = useToolMutation<object, { pubkey: string; admin: boolean }>('admin_users_set_role', opts);
-  const grant = useToolMutation<object, { pubkey: string; printer: string; granted: boolean }>(
-    'admin_printers_grant',
-    opts,
-  );
-  const remove = useToolMutation<object, { pubkey: string }>('admin_users_remove', opts);
+  const list = useTool('admin_users_list', { offset }, { placeholderData: (previous) => previous });
+  const add = useToolMutation('admin_users_add');
+  const update = useToolMutation('admin_users_update');
+  const setRole = useToolMutation('admin_users_set_role');
+  const grant = useToolMutation('admin_printers_grant');
+  const remove = useToolMutation('admin_users_remove');
 
   const data = list.data;
   const queues = data?.queues ?? [];
   const editingAccount = data?.users.find((u) => u.pubkey === editing);
 
-  /** Your own role or grants changed: sign in again (role) or reload your printers (grants). */
-  const afterOwnChange = (pubkey: string, kind: 'role' | 'grants') => {
-    if (pubkey !== server.user) return;
-    if (kind === 'role') server.reconnect();
-    else void server.refresh();
+  /** Your own role changed: sign in again. (Grant changes refetch printers_list on their own.) */
+  const afterOwnChange = (pubkey: string) => {
+    if (pubkey === server.user) server.reconnect();
   };
 
   return (
@@ -113,11 +96,11 @@ export function AccountsPage() {
                 onEdit={() => setEditing(account.pubkey)}
                 onSetEnabled={async (enabled) => {
                   await update.mutateAsync({ pubkey: account.pubkey, enabled });
-                  afterOwnChange(account.pubkey, 'role');
+                  afterOwnChange(account.pubkey);
                 }}
                 onSetAdmin={async (admin) => {
                   await setRole.mutateAsync({ pubkey: account.pubkey, admin });
-                  afterOwnChange(account.pubkey, 'role');
+                  afterOwnChange(account.pubkey);
                 }}
               />
             </li>
@@ -158,7 +141,6 @@ export function AccountsPage() {
         onGrant={async (printer, granted) => {
           if (!editingAccount) return;
           await grant.mutateAsync({ pubkey: editingAccount.pubkey, printer, granted });
-          afterOwnChange(editingAccount.pubkey, 'grants');
         }}
         onRemove={async () => {
           if (!editingAccount) return;

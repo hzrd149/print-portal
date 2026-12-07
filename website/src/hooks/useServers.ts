@@ -2,7 +2,7 @@
 import { useContext, useEffect, useSyncExternalStore } from 'react';
 import type { PrintClient } from '@print-portal/client/cvm';
 import type { Account } from '../../../napplet/src/protocol';
-import type { Connection, ConnectionStatus, PoolSnapshot, ServerPrinters } from '@/lib/connections';
+import type { Connection, ConnectionStatus, PoolSnapshot } from '@/lib/connections';
 import type { Problem } from '@/lib/errors';
 import type { SavedServer } from '@/lib/servers';
 import type { ServerRef } from '../../../napplet/src/address';
@@ -41,8 +41,6 @@ export interface ServerHandle {
   client?: PrintClient;
   /** The user's account on this server (role flags, printer grants, quota). */
   account?: Account;
-  /** `printers_list`, including `max_blob_bytes` and `max_pending_uploads`. */
-  printers?: ServerPrinters;
   /** Why the connection failed, in kind words. */
   problem?: Problem;
   isAdmin: boolean;
@@ -51,8 +49,6 @@ export interface ServerHandle {
   user?: string;
   /** Start connecting now (pages using `useServer` connect on their own). */
   connect(): void;
-  /** Reload `printers_list`. */
-  refresh(): Promise<void>;
   /** Close and sign in again (after an error, or to pick up role changes). */
   reconnect(): void;
 }
@@ -73,7 +69,6 @@ function handle(
     status: conn?.status ?? 'idle',
     client: conn?.status === 'ready' ? conn.client : undefined,
     account: conn?.account,
-    printers: conn?.printers,
     problem: conn?.problem,
     isAdmin: !!conn?.account?.admin,
     isOwner: !!conn?.account?.owner,
@@ -81,7 +76,6 @@ function handle(
     connect: () => {
       if (server) ctx.pool.ensure(server);
     },
-    refresh: () => (server ? ctx.pool.refresh(server.pubkey) : Promise.resolve()),
     reconnect: () => {
       if (server) ctx.pool.reconnect(server);
     },

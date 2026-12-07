@@ -1,7 +1,7 @@
 // Watches the query cache for the signed-in user's job results (`jobs_list`,
 // `jobs_get`), wherever they were fetched, and reports each job once when it
 // finishes. A fresher `jobs_get` result is copied into the cached lists so
-// every view agrees, and the lists and stats are refetched.
+// every view agrees, and the stats are refetched.
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { toolKey } from '@/hooks/useTool';
 import type { Job } from '../../../../napplet/src/protocol';
@@ -69,8 +69,8 @@ export function watchJobCache(qc: QueryClient, user: string, handlers: WatchHand
       if (isTerminal(job)) active.delete(key);
       else active.set(key, { key, server: found.server, job });
       if (found.name !== 'jobs_list' && patchLists(qc, found.server, user, job)) {
+        // The lists already hold the fresher copy; only the counts can be off.
         void qc.invalidateQueries({ queryKey: toolKey(found.server, user, 'jobs_stats') });
-        void qc.invalidateQueries({ queryKey: toolKey(found.server, user, 'jobs_list') });
       }
       if (finished) handlers.onFinish(finished);
     }

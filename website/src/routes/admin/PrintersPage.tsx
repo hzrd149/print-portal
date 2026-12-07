@@ -11,30 +11,23 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useServer } from '@/hooks/useServers';
-import { useTool, useToolMutation } from '@/hooks/useTool';
+import { usePrinters, useTool, useToolMutation } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
 import type { PrinterAccess, PrinterStats } from '../../../../napplet/src/protocol';
-
-type PrintersList = { printers: PrinterStats[]; users: PrinterAccess[] };
 
 export function PrintersPage() {
   const server = useServer();
   const [offset, setOffset] = useState(0);
   const [sharing, setSharing] = useState(false);
-  const list = useTool<PrintersList>('admin_printers_list', { offset }, { placeholderData: (previous) => previous });
-  const grant = useToolMutation<object, { printer: string; pubkey: string; granted: boolean }>('admin_printers_grant', {
-    invalidates: ['admin_printers_list', 'admin_users_list', 'admin_audit_list'],
-  });
+  const list = useTool('admin_printers_list', { offset }, { placeholderData: (previous) => previous });
+  // Settling refetches printers_list too, as your own grants change it.
+  const grant = useToolMutation('admin_printers_grant');
 
   const data = list.data;
   const queues = data?.printers.map((p) => p.name) ?? [];
 
   const toggle = async (pubkey: string, printer: string, granted: boolean) => {
     await grant.mutateAsync({ printer, pubkey, granted });
-    // Your own grants change what you can print to. The grant is saved by now,
-    // so a failed reload must not report it as failed.
-    if (pubkey === server.user)
-      void server.refresh().catch((e: unknown) => console.warn('Could not reload the printer list', e));
   };
 
   return (
@@ -124,7 +117,7 @@ export function PrintersPage() {
 }
 
 function QueueCard({ queue, users }: { queue: PrinterStats; users: PrinterAccess[] }) {
-  const { printers } = useServer();
+  const { data: printers } = usePrinters();
   const mine = printers?.printers.includes(queue.name);
   const granted = users.filter((u) => grantsOf(u.printers).includes(queue.name)).length;
   return (

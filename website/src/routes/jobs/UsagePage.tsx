@@ -37,7 +37,7 @@ export function UsagePage() {
   const days = readWindow(params.get('days'));
   const { server, status, problem, user } = useServer();
   // Keep the previous window's numbers while a new window loads, but never another server's or account's.
-  const stats = useTool<JobStats>(
+  const stats = useTool(
     'jobs_stats',
     { days },
     {

@@ -12,7 +12,7 @@ import { PrinterPicker } from './PrinterPicker';
 
 /** The batch's printer and settings, with presets. */
 export function BatchPanel({ setup }: { setup: PrintSetup }) {
-  const { handle, state, printers, printer, caps } = setup;
+  const { handle, state, printers, printer, caps, allFormats } = setup;
 
   let body;
   if (handle.status !== 'ready')
@@ -46,7 +46,7 @@ export function BatchPanel({ setup }: { setup: PrintSetup }) {
         <PrinterPicker
           printers={printers}
           printer={printer}
-          formats={handle.printers?.formats ?? {}}
+          formats={allFormats}
           items={state.items}
           onChange={(p) => tray.setPrinter(p)}
         />

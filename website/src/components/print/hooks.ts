@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { StagedDoc } from '@print-portal/client/documents';
 import { useServer } from '@/hooks/useServers';
+import { usePrinters } from '@/hooks/useTool';
 import { openPdf, type PdfDocument } from '@/lib/print/pdf';
 import { tray } from '@/lib/print/store';
 import { itemProblem, type TrayItem } from '@/lib/print/tray';
@@ -15,7 +16,7 @@ export function useTray() {
 export function usePrintSetup() {
   const handle = useServer();
   const state = useTray();
-  const list = handle.printers;
+  const list = usePrinters().data;
   const printers = list?.printers ?? [];
   const printer = state.printer && printers.includes(state.printer) ? state.printer : printers[0];
   return {
@@ -25,6 +26,8 @@ export function usePrintSetup() {
     printer,
     caps: printer ? (list?.options[printer] ?? null) : null,
     formats: printer ? list?.formats[printer] : undefined,
+    /** Accepted formats per queue. */
+    allFormats: list?.formats ?? {},
     maxBlobBytes: list?.max_blob_bytes ?? 0,
     maxPending: list?.max_pending_uploads ?? 3,
   };

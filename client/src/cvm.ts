@@ -4,10 +4,11 @@
 // in: the kind-21316 login proof that binds that session to the user.
 import { Client } from '@contextvm/mcp-sdk/client/index.js';
 import type { Transport } from '@contextvm/mcp-sdk/shared/transport.js';
-import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account, type Job } from '../../napplet/src/protocol.js';
+import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account } from '../../napplet/src/protocol.js';
 import type { ServerRef } from '../../napplet/src/address.js';
 import type { BlobRef } from '../../napplet/src/blob.js';
 import type { PrintCapabilities, PrintOptions } from '../../napplet/src/print-options.js';
+import type { ToolArgs, ToolName, ToolResult } from './tools.js';
 
 export interface EventTemplate {
   kind: number;
@@ -100,7 +101,10 @@ export class PrintClient {
     private readonly signer: ProofSigner,
   ) {}
 
-  async call<T>(name: string, args: Record<string, unknown> = {}, timeoutMs = 20_000, retry = true): Promise<T> {
+  /** Call a tool; a name from `Tools` types its arguments and result. */
+  call<N extends ToolName>(name: N, args?: ToolArgs<N>, timeoutMs?: number, retry?: boolean): Promise<ToolResult<N>>;
+  call<T>(name: string, args?: Record<string, unknown>, timeoutMs?: number, retry?: boolean): Promise<T>;
+  async call(name: string, args: Record<string, unknown> = {}, timeoutMs = 20_000, retry = true): Promise<unknown> {
     const result = await this.link.client.callTool(
       { name, arguments: args, ...(this.link.meta ? { _meta: this.link.meta } : {}) },
       undefined,
@@ -113,23 +117,18 @@ export class PrintClient {
       // Sessions live in the server's memory: an hour passes, or it restarts.
       if (retry && text === SESSION_EXPIRED && this.account) {
         await this.login();
-        return this.call<T>(name, args, timeoutMs, false);
+        return this.call<unknown>(name, args, timeoutMs, false);
       }
       throw Error(text ?? 'Print server rejected the request');
     }
-    return (result.structuredContent ?? JSON.parse(text ?? 'null')) as T;
+    return result.structuredContent ?? JSON.parse(text ?? 'null');
   }
 
   /** Sign in; `onStep` hears each phase as it starts. */
   async login(onStep?: (step: LoginStep) => void): Promise<Account> {
     onStep?.('contact');
     const user = (this.user ??= await this.signer.getPublicKey());
-    const c = await this.call<{ session: string; challenge: string; server: string }>(
-      'auth_challenge',
-      {},
-      30_000,
-      false,
-    );
+    const c = await this.call('auth_challenge', {}, 30_000, false);
     if (c.server !== this.server.pubkey) throw Error('Unexpected server identity');
     if (c.session !== this.link.session) throw Error('The server reported another session');
     onStep?.('sign');
@@ -146,17 +145,12 @@ export class PrintClient {
     });
     if (proof.pubkey !== user) throw Error('The signer signed with a different key');
     onStep?.('verify');
-    this.account = await this.call<Account>('login', { proof }, 20_000, false);
+    this.account = await this.call('login', { proof }, 20_000, false);
     return this.account;
   }
 
   async printers(): Promise<PrinterList> {
-    const list = await this.call<{
-      printers: string[];
-      formats?: Record<string, string[]>;
-      options?: Record<string, PrintCapabilities | null>;
-      max_blob_bytes?: number;
-    }>('printers_list');
+    const list = await this.call('printers_list');
     return {
       printers: list.printers,
       formats: list.formats ?? {},
@@ -181,7 +175,7 @@ export class PrintClient {
     }
     const { bytes } = upload;
     if (bytes.length > MAX_BYTES) throw Error('Documents over 2 MiB must go through a file host');
-    const { positions } = await this.call<{ positions: number[] }>('uploads_begin', {
+    const { positions } = await this.call('uploads_begin', {
       id: doc.id,
       digest: doc.digest,
       size: bytes.length,
@@ -196,19 +190,19 @@ export class PrintClient {
 
   /** Queue an uploaded document. A blob is downloaded by the server first, which may take it two minutes. */
   submit(id: string, printer: string, options: PrintOptions, large: boolean) {
-    return this.call<Job>('jobs_submit', { id, printer, options }, large ? 200_000 : 20_000);
+    return this.call('jobs_submit', { id, printer, options }, large ? 200_000 : 20_000);
   }
 
   async jobs(offset = 0) {
-    return (await this.call<{ jobs: Job[] }>('jobs_list', { offset })).jobs;
+    return (await this.call('jobs_list', { offset })).jobs;
   }
 
   job(id: string) {
-    return this.call<Job>('jobs_get', { id });
+    return this.call('jobs_get', { id });
   }
 
   cancel(id: string) {
-    return this.call<Job>('jobs_cancel', { id });
+    return this.call('jobs_cancel', { id });
   }
 
   async logout() {

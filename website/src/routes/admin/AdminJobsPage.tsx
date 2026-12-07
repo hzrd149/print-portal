@@ -19,11 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProfile } from '@/hooks/useProfile';
 import { useServer } from '@/hooks/useServers';
-import { toolKey, useTool } from '@/hooks/useTool';
+import { toolKey, usePrinters, useTool } from '@/hooks/useTool';
 import { cn } from '@/lib/utils';
-import type { PrinterAccess, PrinterStats } from '../../../../napplet/src/protocol';
-
-type PrintersPage = { printers: PrinterStats[]; users: PrinterAccess[] };
 
 export function AdminJobsPage() {
   const [params, setParams] = useSearchParams();
@@ -41,8 +38,9 @@ export function AdminJobsPage() {
     ...(printer ? { printer } : {}),
     ...(status ? { status } : {}),
   };
-  const list = useTool<{ jobs: Job[] }>('admin_jobs_list', args, { placeholderData: (previous) => previous });
-  const access = useTool<PrintersPage>('admin_printers_list', { offset: 0 });
+  const list = useTool('admin_jobs_list', args, { placeholderData: (previous) => previous });
+  const access = useTool('admin_printers_list', { offset: 0 });
+  const mine = usePrinters();
   const [checking, setChecking] = useState(false);
 
   const update = (changes: Record<string, string | undefined>, resetPage = true) => {
@@ -75,7 +73,7 @@ export function AdminJobsPage() {
 
   const jobs = list.data?.jobs;
   const filtered = !!(owner || printer || status);
-  const queues = access.data?.printers.map((p) => p.name) ?? server.printers?.printers ?? [];
+  const queues = access.data?.printers.map((p) => p.name) ?? mine.data?.printers ?? [];
   const accounts = useAccountKeys();
 
   return (

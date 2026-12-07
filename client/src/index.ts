@@ -7,3 +7,4 @@ export * from './nostr.js';
 export * from './documents.js';
 export * from './options.js';
 export * from './jobs.js';
+export * from './tools.js';

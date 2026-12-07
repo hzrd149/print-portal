@@ -50,8 +50,7 @@ export function AuditPage() {
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       if (!client) throw Error('Not signed in to this server');
-      return (await client.call<{ entries: AuditEntry[] }>('admin_audit_list', { offset: pageParam, ...filters }))
-        .entries;
+      return (await client.call('admin_audit_list', { offset: pageParam, ...filters })).entries;
     },
     getNextPageParam: (last, pages) => (last.length >= PAGE_SIZE ? pages.length * PAGE_SIZE : undefined),
   });

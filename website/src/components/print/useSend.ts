@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { jobMessage } from '@print-portal/client/jobs';
-import { toolKey } from '@/hooks/useTool';
+import { INVALIDATES, toolKey } from '@/hooks/useTool';
 import { uploadLarge } from '@/lib/print/blossom';
 import { jobLink } from '@/lib/print/format';
 import { tray } from '@/lib/print/store';
@@ -33,7 +33,7 @@ export function useSend({ handle, printer, caps, formats, maxBlobBytes, maxPendi
         maxPending,
         uploadBlob: (doc, onProgress) => uploadLarge(doc, user, onProgress),
         onDone: (item, job) => {
-          for (const tool of ['jobs_list', 'jobs_stats'])
+          for (const tool of INVALIDATES.jobs_submit ?? [])
             void queryClient.invalidateQueries({ queryKey: toolKey(pubkey, user, tool) });
           const unconfirmed = job.status === 'unknown' || job.status === 'rejected';
           (unconfirmed ? toast.warning : toast.success)(
