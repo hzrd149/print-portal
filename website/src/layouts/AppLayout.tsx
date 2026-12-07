@@ -5,6 +5,7 @@ import { AccountMenu } from '@/components/app/AccountMenu';
 import { AppSidebar } from '@/components/app/AppSidebar';
 import { EmptyState } from '@/components/app/EmptyState';
 import { MobileTabBar } from '@/components/app/MobileTabBar';
+import { JobWatcher } from '@/components/jobs/JobWatcher';
 import { SignInScreen } from '@/components/auth/SignInScreen';
 import { Logo, LogoMark } from '@/components/brand/Logo';
 import { AddServerForm } from '@/components/servers/AddServerForm';
@@ -46,6 +47,7 @@ export function AppLayout() {
         </main>
       </SidebarInset>
       <MobileTabBar />
+      <JobWatcher />
     </SidebarProvider>
   );
 }
