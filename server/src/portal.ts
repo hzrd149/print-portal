@@ -153,10 +153,12 @@ export class Portal {
     if (!/^[0-9a-f]{64}$/.test(pubkey)) throw Error('Invalid owner: expected a hex public key');
     const before = this.db.query<Account, [string]>('SELECT * FROM users WHERE pubkey=?').get(pubkey);
     this.db.run(
-      'INSERT INTO users(pubkey,admin,enabled) VALUES(?,1,1) ON CONFLICT(pubkey) DO UPDATE SET admin=1,enabled=1',
+      // An owner is never a guest: an invite on this key becomes a full account.
+      'INSERT INTO users(pubkey,admin,enabled) VALUES(?,1,1) ON CONFLICT(pubkey) DO UPDATE SET admin=1,enabled=1,invite=0,expires=NULL,max_jobs=NULL',
       [pubkey],
     );
     if (!before) console.log(`Created an account for the owner ${who(pubkey)}`);
+    else if (before.invite) console.log(`The owner ${who(pubkey)} had an invite; it is now a full account`);
     else if (!before.admin || !before.enabled) console.log(`Enabled the owner ${who(pubkey)} as an administrator`);
     this.owner = pubkey;
     this.accountsView();
@@ -192,7 +194,8 @@ export class Portal {
         const { printers, daily_jobs = 10, expires = null, max_jobs = null } = invite;
         if (expires === null && max_jobs === null) throw Error('An invite needs an expiry, a job limit or both');
         const now = Date.now();
-        if (expires !== null && (expires <= now || expires > now + MAX_INVITE_DAYS * DAY_MS))
+        // A minute of grace for a client clock slightly ahead of the server's.
+        if (expires !== null && (expires <= now || expires > now + MAX_INVITE_DAYS * DAY_MS + 60_000))
           throw Error(`An invite must expire within ${MAX_INVITE_DAYS} days`);
         if (max_jobs !== null && (!Number.isInteger(max_jobs) || max_jobs < 1 || max_jobs > MAX_INVITE_JOBS))
           throw Error(`An invite may print from 1 to ${MAX_INVITE_JOBS} jobs`);
@@ -426,10 +429,10 @@ export class Portal {
     const { changes } = this.db.run('DELETE FROM uploads WHERE expires<=?', [now]);
     if (changes) console.log(`Expired ${changes} unfinished upload${changes === 1 ? '' : 's'}`);
     const ended = this.db
-      .query<{ pubkey: string }, [number]>(
-        'UPDATE users SET enabled=0 WHERE invite=1 AND enabled=1 AND expires IS NOT NULL AND expires<=? RETURNING pubkey',
+      .query<{ pubkey: string }, [number, string]>(
+        'UPDATE users SET enabled=0 WHERE invite=1 AND enabled=1 AND expires IS NOT NULL AND expires<=? AND pubkey<>? RETURNING pubkey',
       )
-      .all(now);
+      .all(now, this.owner ?? '');
     for (const { pubkey } of ended) {
       this.db.run('DELETE FROM uploads WHERE owner=?', [pubkey]);
       console.log(`Invite ${who(pubkey)} expired; the account is now disabled`);
@@ -529,6 +532,11 @@ export class Portal {
     if (prior && (prior.owner !== owner || prior.printer !== printer)) throw Error('Job conflict');
     return prior;
   }
+  /** Refuse a job past the invite's job cap or the daily quota. */
+  private limits(owner: string, user: Account) {
+    if (user.max_jobs != null && this.jobsUsed(owner) >= user.max_jobs) throw Error('Invite used up');
+    if (this.jobsToday(owner) >= user.daily_jobs) throw Error('Daily job quota reached');
+  }
   async submit(owner: string, id: string, printer: string, requested: PrintOptions = {}) {
     const user = this.user(owner);
     const prior = this.existing(owner, id, printer);
@@ -542,6 +550,8 @@ export class Portal {
       });
       options = checkOptions(requested, caps);
     }
+    // Refuse before downloading a blob; the transaction below checks again.
+    this.limits(owner, user);
     const upload = this.upload(owner, id);
     const document = upload.blob ? await this.fetchBlob(id, upload) : this.chunked(id);
     if (document.length !== upload.size || createHash('sha256').update(document).digest('hex') !== upload.digest)
@@ -553,8 +563,11 @@ export class Portal {
       .transaction(() => {
         // A concurrent retry may have committed the job while the formats were checked.
         if (this.existing(owner, id, printer)) return false;
-        if (user.max_jobs != null && this.jobsUsed(owner) >= user.max_jobs) throw Error('Invite used up');
-        if (this.jobsToday(owner) >= user.daily_jobs) throw Error('Daily job quota reached');
+        // The account may have changed during the awaits above (an invite expired or
+        // ended, a grant revoked, the account disabled): read it again.
+        const now = this.user(owner);
+        if (!now.printers.split(',').includes(printer)) throw Error('Printer access denied');
+        this.limits(owner, now);
         this.db.run('INSERT INTO jobs(id,owner,printer,status,created,cups_id,options) VALUES(?,?,?,?,?,NULL,?)', [
           id,
           owner,

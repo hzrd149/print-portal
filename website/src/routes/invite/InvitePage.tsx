@@ -1,7 +1,7 @@
 // `/invite#key=<nsec>&server=<nprofile>`: a one-off invite. The fragment is
 // read once and removed from the address bar and history straight away; one
 // click signs in with the guest key, adds the server and opens the app.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { KeyRoundIcon, LinkIcon, Loader2Icon, PrinterIcon, TicketIcon, UserRoundPlusIcon } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAccountManager, useActiveAccount } from 'applesauce-react/hooks';
@@ -30,16 +30,17 @@ export function InvitePage() {
   const location = useLocation();
   const navigate = useNavigate();
   // Read once: the fragment is gone from the address bar after the first render.
-  const [{ invite, error }] = useState(() => read(location.hash || window.location.hash));
+  // The key leaves the address bar before anything else runs (profile lookups included).
+  const [{ invite, error }] = useState(() => {
+    const result = read(location.hash || window.location.hash);
+    scrubFragment();
+    return result;
+  });
   const manager = useAccountManager();
   const active = useActiveAccount();
   const { servers, add } = useServerList();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
-
-  useEffect(() => {
-    scrubFragment();
-  }, []);
 
   if (!invite)
     return (

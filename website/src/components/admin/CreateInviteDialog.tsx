@@ -2,7 +2,7 @@
 // key in this browser, register only its public key with the server, and show
 // the link (copy, QR, share) once. The secret key lives only in this dialog's
 // state and the link; closing the dialog forgets both.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2Icon, Share2Icon, ShieldAlertIcon, TicketIcon } from 'lucide-react';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { CopyField } from '@/components/app/CopyField';
@@ -134,6 +134,16 @@ function InviteForm({
             ? 'Enter a daily limit from 0 to 10000.'
             : undefined;
 
+  // Closing the dialog unmounts this form; a create that finishes later must not
+  // put its link into the next opening.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const create = async () => {
     if (problem) return;
     setBusy(true);
@@ -147,7 +157,7 @@ function InviteForm({
         ...(dayCount ? { expires: now() + dayCount * DAY_MS } : {}),
         ...(jobCount ? { max_jobs: jobCount } : {}),
       });
-      onCreated(link(secret));
+      if (mounted.current) onCreated(link(secret));
     } catch (e) {
       toastProblem(e, 'Could not create the invite');
     } finally {

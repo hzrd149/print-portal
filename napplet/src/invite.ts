@@ -68,6 +68,7 @@ export function parseInvite(hash: string): ParsedInvite {
     const decoded = decodeNip19(key);
     if (decoded.type !== 'nsec') throw Error();
     secret = decoded.data;
+    getPublicKey(secret); // a zero or out-of-range scalar throws here
   } catch {
     throw Error('This invite link has a damaged key. Ask for the whole link again.');
   }

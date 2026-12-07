@@ -20,13 +20,17 @@ async function setup() {
   const db = new Database(':memory:');
   let cupsId = 0;
   let reject = false;
+  let gate: Promise<void> | undefined;
   const queue: Queue = {
     submit: async () => {
       if (reject) throw new PrintRejected('CUPS rejected the print job');
       return ++cupsId;
     },
     formats: async () => [],
-    capabilities: async () => ({ ...NO_CAPABILITIES, copies: 10 }),
+    capabilities: async () => {
+      await gate;
+      return { ...NO_CAPABILITIES, copies: 10 };
+    },
     inspect: async () => ({ status: 'queued' }),
     finished: async () => new Map(),
   };
@@ -71,7 +75,7 @@ async function setup() {
   await call(ownerSession, 'admin_users_add', { pubkey: admin, printers: ['office'], daily_jobs: 5, enabled: true });
   await call(ownerSession, 'admin_users_set_role', { pubkey: admin, admin: true });
   const adminSession = (await login(carol)).session;
-  async function print(session: string, printer = 'office') {
+  async function print(session: string, printer = 'office', options?: Record<string, unknown>) {
     const bytes = Buffer.from(`%PDF-1.4\n${crypto.randomUUID()}`);
     const id = crypto.randomUUID();
     await call(session, 'uploads_begin', {
@@ -80,7 +84,7 @@ async function setup() {
       digest: createHash('sha256').update(bytes).digest('hex'),
     });
     await call(session, 'uploads_put', { id, pos: 0, data: bytes.toString('base64') });
-    return call(session, 'jobs_submit', { id, printer });
+    return call(session, 'jobs_submit', { id, printer, ...(options ? { options } : {}) });
   }
   return {
     portal,
@@ -92,6 +96,15 @@ async function setup() {
     login,
     print,
     rejectNext: (on: boolean) => (reject = on),
+    /** Hold `jobs_submit` at its capabilities lookup until the returned function runs. */
+    hold: () => {
+      let release!: () => void;
+      gate = new Promise((resolve) => (release = resolve));
+      return () => {
+        gate = undefined;
+        release();
+      };
+    },
   };
 }
 
@@ -245,4 +258,32 @@ test('a database from before invites gains the columns and keeps its accounts', 
   expect(portal.user(old)).toMatchObject({ invite: 0, expires: null, max_jobs: null, jobs_left: null, enabled: 1 });
   // Opening it again is a no-op.
   new Portal(db, ['office'], queue);
+});
+
+test('an invite ended while a job is being checked does not print it', async () => {
+  const { call, ownerSession, login, print, hold } = await setup();
+  const g = guest();
+  await call(ownerSession, 'admin_invites_create', { pubkey: g.pubkey, printers: ['office'], max_jobs: 5 });
+  const { session } = await login(g.secret);
+  const release = hold();
+  const pending = print(session, 'office', { copies: 1 });
+  await Bun.sleep(10);
+  await call(ownerSession, 'admin_users_update', { pubkey: g.pubkey, enabled: false });
+  release();
+  await expect(pending).rejects.toThrow('Invite ended');
+});
+
+test('an owner key that held an invite becomes a full account and never expires', async () => {
+  const { portal, call, ownerSession } = await setup();
+  const g = guest();
+  await call(ownerSession, 'admin_invites_create', {
+    pubkey: g.pubkey,
+    printers: ['office'],
+    expires: Date.now() + DAY,
+  });
+  portal.setOwner(g.pubkey);
+  expect(portal.user(g.pubkey)).toMatchObject({ invite: 0, expires: null, max_jobs: null, admin: 1, owner: 1 });
+  setSystemTime(new Date(Date.now() + 2 * DAY));
+  portal.expire();
+  expect(portal.user(g.pubkey)).toMatchObject({ enabled: 1 });
 });

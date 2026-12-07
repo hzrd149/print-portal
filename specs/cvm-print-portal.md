@@ -419,6 +419,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
       owner;
       enabled;
       printers;
+      invite; // 1 for a guest account created by admin_invites_create
     }
     [];
   }
