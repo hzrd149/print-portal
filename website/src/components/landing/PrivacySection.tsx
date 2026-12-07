@@ -31,7 +31,7 @@ const POINTS: Point[] = [
   {
     icon: LockKeyholeIcon,
     title: 'End-to-end encrypted',
-    body: 'Every request is a ContextVM message, NIP-44 encrypted and gift wrapped to the server. Relays carry sealed envelopes from a throwaway session key; they never see your documents or settings.',
+    body: 'Every request is a ContextVM message, NIP-44 encrypted and gift wrapped to the server from a throwaway session key. In this app and the VR portal even the login proof travels inside that channel, so relays never see your documents, settings or npub. (The napplet publishes its signed login proof to the server\'s relays, which shows them that your npub uses that server.)',
     tint: 'bg-magenta/15 text-magenta',
   },
   {
@@ -49,7 +49,7 @@ const POINTS: Point[] = [
   {
     icon: FileLockIcon,
     title: 'Big files sealed first',
-    body: 'Documents over 2 MiB are encrypted with AES-256-GCM, with a fresh key per file, before they go to a Blossom file host. The host only ever stores ciphertext; the key travels inside the encrypted channel.',
+    body: 'Documents over 2 MiB are encrypted with AES-256-GCM, with a fresh key per file, before they go to a Blossom file host. The host only ever stores ciphertext; the key travels inside the encrypted channel. The upload is authorized with your Nostr key, so the host does learn your npub, the file size and when you uploaded it.',
     tint: 'bg-cyan/15 text-cyan',
   },
 ];

@@ -84,7 +84,8 @@ function JobDetail({ server, id, initial, onClose }: { server: string; id: strin
     { id },
     {
       server,
-      refetchInterval: (q) => (q.state.data && isTerminal(q.state.data) ? false : pollInterval(visible)),
+      refetchInterval: (q) =>
+        q.state.status === 'error' || (q.state.data && isTerminal(q.state.data)) ? false : pollInterval(visible),
     },
   );
   const job = query.data ?? initial;
@@ -224,10 +225,7 @@ function JobDetail({ server, id, initial, onClose }: { server: string; id: strin
             <Button
               variant="ghost"
               onClick={() =>
-                void library.forget(server, id).then(
-                  () => toast.success(`Forgot ${name} on this device`),
-                  (e) => toast.error("Couldn't forget the job", { description: describeProblem(e).detail }),
-                )
+                void forgetWithUndo(server, id, name)
               }
             >
               <Trash2Icon />
@@ -264,4 +262,25 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
       <dd className="min-w-0 break-words">{children}</dd>
     </>
   );
+}
+
+/** Forget a job on this device, with an Undo that restores its name and any kept file. */
+async function forgetWithUndo(server: string, id: string, name: string) {
+  try {
+    const [record, bytes] = await Promise.all([library.get(server, id), library.file(server, id)]);
+    await library.forget(server, id);
+    toast.success(`Forgot ${name} on this device`, {
+      action: record
+        ? {
+            label: 'Undo',
+            onClick: () => {
+              const { kept: _kept, ...rest } = record;
+              void library.record(rest, bytes);
+            },
+          }
+        : undefined,
+    });
+  } catch (e) {
+    toast.error("Couldn't forget the job", { description: describeProblem(e).detail });
+  }
 }

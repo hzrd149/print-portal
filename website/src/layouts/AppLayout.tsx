@@ -47,7 +47,8 @@ export function AppLayout() {
         </main>
       </SidebarInset>
       <MobileTabBar />
-      <JobWatcher />
+      {/* Keyed by account so a switch never keeps polling the previous account's jobs. */}
+      <JobWatcher key={account.pubkey} />
     </SidebarProvider>
   );
 }

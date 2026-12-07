@@ -1,7 +1,7 @@
 // The route table. Each feature owns its folder under src/routes/.
-// The landing page and the site layout load with the first chunk; everything
-// else (the app shell and every app page) is code-split and loads on demand,
-// so visitors to the landing page never download the app.
+// The landing page and the site layout load with the first chunk; the app shell
+// and every app page are code-split and load on demand. The providers (Nostr,
+// CVM connections) still wrap every route, so their chunks load everywhere.
 import { lazy, Suspense, type ComponentType } from 'react';
 import { Outlet, type RouteObject } from 'react-router';
 import { PageLoading } from '@/components/app/PageLoading';

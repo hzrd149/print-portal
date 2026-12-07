@@ -43,8 +43,16 @@ const TONE_BAR: Record<string, string> = {
 export function UsagePage() {
   const [params, setParams] = useSearchParams();
   const days = readWindow(params.get('days'));
-  const { server, status, problem } = useServer();
-  const stats = useTool<JobStats>('jobs_stats', { days }, { placeholderData: (prev) => prev });
+  const { server, status, problem, user } = useServer();
+  // Keep the previous window's numbers while a new window loads, but never another server's or account's.
+  const stats = useTool<JobStats>(
+    'jobs_stats',
+    { days },
+    {
+      placeholderData: (prev, prevQuery) =>
+        prevQuery?.queryKey[1] === server?.pubkey && prevQuery?.queryKey[2] === user ? prev : undefined,
+    },
+  );
   const error = stats.error ? describeProblem(stats.error) : status === 'error' ? problem : undefined;
   const data = stats.data;
   const windowJobs = data?.days.reduce((n, d) => n + d.jobs, 0) ?? 0;
