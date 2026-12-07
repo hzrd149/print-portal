@@ -239,8 +239,8 @@ function AccountForm({
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="paper flex items-center gap-3 p-3">
+    <div className="flex min-w-0 flex-col gap-5">
+      <div className="paper flex min-w-0 items-center gap-3 p-3">
         <UserAvatar pubkey={pubkey} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col">
           <UserName pubkey={pubkey} showNip05 />
@@ -248,7 +248,7 @@ function AccountForm({
             {profile.npub}
           </span>
         </div>
-        <Button variant="ghost" size="sm" onClick={onBack}>
+        <Button variant="ghost" size="sm" onClick={onBack} className="shrink-0">
           <ArrowLeftIcon />
           Change
         </Button>
@@ -273,14 +273,14 @@ function AccountForm({
         </p>
       </div>
 
-      <fieldset className="grid gap-2">
+      <fieldset className="grid min-w-0 gap-2">
         <legend className="mb-2 text-sm font-medium">Printers</legend>
         {queues.length ? (
           <div className="flex flex-wrap gap-2">
             {queues.map((q) => (
               <Label
                 key={q}
-                className="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 font-normal has-data-checked:border-primary/50 has-data-checked:bg-primary/8"
+                className="flex max-w-full cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 font-normal break-all has-data-checked:border-primary/50 has-data-checked:bg-primary/8"
               >
                 <Checkbox
                   checked={printers.includes(q)}
@@ -304,9 +304,9 @@ function AccountForm({
       </Label>
 
       <DialogFooter>
-        <Button onClick={() => void submit()} disabled={!quotaValid || busy}>
+        <Button onClick={() => void submit()} disabled={!quotaValid || busy} className="max-w-full min-w-0">
           {busy ? <Loader2Icon className="animate-spin" /> : <UserPlusIcon />}
-          Add {profile.name}
+          <span className="truncate">Add {profile.name}</span>
         </Button>
       </DialogFooter>
     </div>
@@ -335,7 +335,7 @@ export function AddAccountDialog({
   };
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="overflow-x-hidden sm:max-w-lg [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>{picked ? 'Add this account' : 'Add an account'}</DialogTitle>
           <DialogDescription>
