@@ -2,15 +2,29 @@
 // A click toggles one page, a shift-click selects everything from the last
 // clicked page; the selection becomes a compact range string such as "1-3,5",
 // and a typed range becomes the highlighted pages. No selection means "all".
-import { LANDSCAPE, mediaSize, parsePageRanges } from '../../../../napplet/src/print-options';
+import { LANDSCAPE, MAX_RANGES, mediaSize, parsePageRanges } from '../../../../napplet/src/print-options';
 
-/** The pages (1-based) a range string picks from a document of `count` pages. Empty means every page. */
+/**
+ * The pages (1-based) a range string picks from a document of `count` pages.
+ * Empty means every page. Throws when the string does not parse, or when it
+ * picks no page of this document (it lies past the last page).
+ */
 export function pagesFromRange(text: string | undefined, count: number): Set<number> {
   const out = new Set<number>();
   if (!text?.trim()) return out;
   for (const [from, to] of parsePageRanges(text)) for (let p = from; p <= Math.min(to, count); p++) out.add(p);
+  if (!out.size) throw Error(`This document has only ${count} page${count === 1 ? '' : 's'}`);
   return out;
 }
+
+/** How many ranges `pages` makes as a range string ("1-3,5" is two). */
+export function rangeCount(pages: Iterable<number>) {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  return sorted.filter((p, i) => i === 0 || p !== sorted[i - 1] + 1).length;
+}
+
+/** The hint shown when a click would need more ranges than the server takes. */
+export const TOO_MANY_RANGES = `At most ${MAX_RANGES} separate page ranges. Shift-click to select runs of pages instead.`;
 
 /**
  * The shortest range string for `pages`, or '' when nothing or every page is
@@ -36,18 +50,22 @@ export function rangeFromPages(pages: Iterable<number>, count: number): string {
 /**
  * Apply a click on `page`. A plain click toggles it; with `extend` (shift) the
  * whole run from `anchor` to `page` takes the anchor page's new state, like a
- * file manager. Returns the new selection.
+ * file manager. Returns the new selection, or null when it would need more
+ * than `MAX_RANGES` ranges (the click is refused; see `TOO_MANY_RANGES`).
  */
-export function clickPage(selected: Set<number>, page: number, anchor: number | undefined, extend: boolean) {
+export function clickPage(
+  selected: Set<number>,
+  page: number,
+  anchor: number | undefined,
+  extend: boolean,
+): Set<number> | null {
   const next = new Set(selected);
   if (extend && anchor !== undefined) {
     const [a, b] = anchor < page ? [anchor, page] : [page, anchor];
     for (let p = a; p <= b; p++) next.add(p);
-    return next;
-  }
-  if (next.has(page)) next.delete(page);
+  } else if (next.has(page)) next.delete(page);
   else next.add(page);
-  return next;
+  return rangeCount(next) > MAX_RANGES ? null : next;
 }
 
 /** A range string error, or '' when it is fine (or empty). */

@@ -44,7 +44,8 @@ export interface PrintOptions {
 /** Copies per job are capped here too: a quota counts jobs, not sheets. */
 export const MAX_COPIES = 10;
 const MAX_PAGE = 9999;
-const MAX_RANGES = 32;
+/** The most comma-separated ranges a `pages` option may hold. */
+export const MAX_RANGES = 32;
 
 export const PORTRAIT = 3;
 export const LANDSCAPE = 4;

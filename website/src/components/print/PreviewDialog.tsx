@@ -13,6 +13,7 @@ import {
   rangeFromPages,
   sheetLayout,
   sheetsOf,
+  TOO_MANY_RANGES,
 } from '@/lib/print/pages';
 import { textExcerpt } from '@/lib/print/format';
 import type { TrayItem } from '@/lib/print/tray';
@@ -76,7 +77,8 @@ function PreviewBody({
   } catch (e) {
     rangeProblem = e instanceof Error ? e.message : String(e);
   }
-  const printed = printedPages(selected, count);
+  // A range that picks no page prints nothing, so it must not look like "all".
+  const printed = rangeProblem ? [] : printedPages(selected, count);
   const sheets = paperCount(printed.length, options.numberUp, options.sides, options.copies);
   const loading = doc.format.preview === 'pdf' && !pdf && !error;
 
@@ -89,9 +91,11 @@ function PreviewBody({
             ? 'Opening the document…'
             : error
               ? "This PDF couldn't be previewed, but the printer may still print it."
-              : `${count} page${count === 1 ? '' : 's'}${
-                  selected.size ? `, printing ${printed.length}` : ''
-                } · about ${sheets} sheet${sheets === 1 ? '' : 's'} of paper`}
+              : rangeProblem
+                ? `${count} page${count === 1 ? '' : 's'} · ${rangeProblem}`
+                : `${count} page${count === 1 ? '' : 's'}${
+                    selected.size ? `, printing ${printed.length}` : ''
+                  } · about ${sheets} sheet${sheets === 1 ? '' : 's'} of paper`}
         </DialogDescription>
       </DialogHeader>
       {!render ? (
@@ -114,6 +118,7 @@ function PreviewBody({
                 <p className="w-full text-xs text-muted-foreground">
                   Click pages to choose which ones print; shift-click to select a run.
                 </p>
+                {rangeProblem && <p className="w-full text-sm text-destructive">{rangeProblem}</p>}
               </div>
             )}
             <PageGrid
@@ -148,61 +153,72 @@ function PageGrid({
   onSelect(next: Set<number>): void;
 }) {
   const [anchor, setAnchor] = useState<number>();
+  const [refused, setRefused] = useState(false);
   const pick = (page: number, extend: boolean) => {
-    onSelect(clickPage(selected, page, anchor, extend));
+    const next = clickPage(selected, page, anchor, extend);
+    setRefused(!next);
+    if (!next) return;
+    onSelect(next);
     setAnchor(page);
   };
   const pages = Array.from({ length: count }, (_, i) => i + 1);
   return (
-    <ul
-      className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-4 overflow-y-auto p-1 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]"
-      aria-label="Pages"
-    >
-      {pages.map((n) => {
-        const on = selected.has(n);
-        const dim = selected.size > 0 && !on;
-        const body = (
-          <>
-            <div
-              className={cn(
-                'overflow-hidden rounded-md bg-white shadow-paper ring-1 ring-foreground/10 transition',
-                on && 'ring-3 ring-primary',
-                dim && 'opacity-40',
-              )}
-            >
-              {render(n, 180)}
-            </div>
-            <span className="mt-1.5 flex items-center justify-center gap-1 text-xs text-muted-foreground">
-              {on && <CheckIcon className="size-3 text-primary" aria-hidden />}
-              {n}
-            </span>
-          </>
-        );
-        return (
-          <li key={n}>
-            {selectable ? (
-              <button
-                type="button"
-                className="w-full rounded-lg p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                aria-pressed={on}
-                aria-label={`Page ${n}`}
-                onClick={(e: MouseEvent) => pick(n, e.shiftKey)}
-                onKeyDown={(e: KeyboardEvent) => {
-                  if (e.shiftKey && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault();
-                    pick(n, true);
-                  }
-                }}
+    <>
+      {refused && (
+        <p role="status" className="text-sm text-warning-foreground">
+          {TOO_MANY_RANGES}
+        </p>
+      )}
+      <ul
+        className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-4 overflow-y-auto p-1 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]"
+        aria-label="Pages"
+      >
+        {pages.map((n) => {
+          const on = selected.has(n);
+          const dim = selected.size > 0 && !on;
+          const body = (
+            <>
+              <div
+                className={cn(
+                  'overflow-hidden rounded-md bg-white shadow-paper ring-1 ring-foreground/10 transition',
+                  on && 'ring-3 ring-primary',
+                  dim && 'opacity-40',
+                )}
               >
-                {body}
-              </button>
-            ) : (
-              <div className="p-1">{body}</div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+                {render(n, 180)}
+              </div>
+              <span className="mt-1.5 flex items-center justify-center gap-1 text-xs text-muted-foreground">
+                {on && <CheckIcon className="size-3 text-primary" aria-hidden />}
+                {n}
+              </span>
+            </>
+          );
+          return (
+            <li key={n}>
+              {selectable ? (
+                <button
+                  type="button"
+                  className="w-full rounded-lg p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  aria-pressed={on}
+                  aria-label={`Page ${n}`}
+                  onClick={(e: MouseEvent) => pick(n, e.shiftKey)}
+                  onKeyDown={(e: KeyboardEvent) => {
+                    if (e.shiftKey && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      pick(n, true);
+                    }
+                  }}
+                >
+                  {body}
+                </button>
+              ) : (
+                <div className="p-1">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
