@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { sniffFormat } from '../../../../napplet/src/formats';
-import { noteFileName, noteToPdf, wrapText } from './note';
+import { CARD_DEFAULTS, cardToPdf, noteFileName, noteToPdf, wrapText } from './note';
 
 describe('quick notes', () => {
   it('renders a valid PDF on the chosen paper', async () => {
@@ -31,5 +31,19 @@ describe('quick notes', () => {
   it('names the file after the title', () => {
     expect(noteFileName('  Hello / world ')).toBe('Hello world.pdf');
     expect(noteFileName('')).toMatch(/^Note .+\.pdf$/);
+  });
+});
+
+describe('single-sheet cards', () => {
+  const note = { title: 'Slip', body: 'Pick up at noon', paper: { x: 7620, y: 21590 } };
+  it('uses the exact physical dimensions of the slip', async () => {
+    const pdf = await PDFDocument.load(await cardToPdf(note, CARD_DEFAULTS));
+    expect(pdf.getPageCount()).toBe(1);
+    expect(pdf.getPage(0).getSize()).toEqual({ width: 216, height: 612 });
+  });
+  it('rejects missing glyphs, lines that are too wide, and vertical overflow', async () => {
+    await expect(cardToPdf({ ...note, body: '日本' }, CARD_DEFAULTS)).rejects.toThrow('Font is missing');
+    await expect(cardToPdf(note, { ...CARD_DEFAULTS, margin: 107 })).rejects.toThrow('wider than the paper');
+    await expect(cardToPdf({ ...note, body: 'Line\n'.repeat(100) }, CARD_DEFAULTS)).rejects.toThrow('overflows');
   });
 });

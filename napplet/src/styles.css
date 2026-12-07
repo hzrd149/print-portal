@@ -760,3 +760,21 @@ dialog.share-dialog {
 p.warn {
   color: #a33;
 }
+
+.paper-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+.paper-fields label {
+  display: grid;
+  min-width: 0;
+}
+.paper-fields :is(select, input, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.paper-fields .span {
+  grid-column: 1 / -1;
+}

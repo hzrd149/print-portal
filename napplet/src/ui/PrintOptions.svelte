@@ -4,10 +4,11 @@
    * supported is offered, starting from the queue's own defaults; the server
    * checks every value again before it reaches CUPS.
    */
+  import PaperPicker from './PaperPicker.svelte';
+  import { withPaper } from '../paper.js';
   import {
     COLOR_LABELS,
     MAX_COPIES,
-    mediaLabel,
     ORIENTATION_LABELS,
     parsePageRanges,
     SCALING_LABELS,
@@ -63,12 +64,8 @@
         }}
       />
     {/if}
-    {#if caps.media.supported.length}
-      <label for="opt-media">Paper:</label>
-      <select id="opt-media" value={options.media ?? ''} onchange={(e) => set('media', e.currentTarget.value || undefined)}>
-        {#if caps.media.default === null}<option value="">Printer default</option>{/if}
-        {#each caps.media.supported as m (m)}<option value={m}>{mediaLabel(m)}</option>{/each}
-      </select>
+    {#if caps.media.supported.length || caps.mediaSizes?.length || options.mediaSize || options.media}
+      <div class="paper-fields span"><PaperPicker {caps} paper={options} optional onchange={(p) => (options = withPaper(options, p))} /></div>
     {/if}
     {#if caps.sides.supported.length > 1}
       <label for="opt-sides">Sides:</label>

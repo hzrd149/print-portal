@@ -9,16 +9,15 @@ import {
   type PrintOptions,
 } from '../../../../napplet/src/print-options';
 
-const CHOICES = ['media', 'sides', 'color', 'orientation', 'scaling', 'numberUp'] as const;
+const CHOICES = ['sides', 'color', 'orientation', 'scaling', 'numberUp'] as const;
 
-/**
- * Keep only the settings `caps` supports, so a preset or a reprint made for
- * another queue never fails at submit. Without capabilities nothing is kept
- * but the page range, which is checked when the queue reports it.
- */
+/** Fit non-paper settings to this queue; keep the selected stock for validation at send time. */
 export function fitOptions(options: PrintOptions, caps: PrintCapabilities | null | undefined): PrintOptions {
   if (!caps) return {};
   const out: PrintOptions = {};
+  // Keep requested paper visible, even on an incompatible queue. A different sheet can ruin a card.
+  if (options.mediaSize) out.mediaSize = options.mediaSize;
+  else if (options.media) out.media = options.media;
   const max = Math.min(caps.copies, MAX_COPIES);
   if (options.copies !== undefined && max > 1) out.copies = Math.min(Math.max(1, Math.trunc(options.copies)), max);
   for (const key of CHOICES) {
@@ -29,7 +28,7 @@ export function fitOptions(options: PrintOptions, caps: PrintCapabilities | null
   if (options.pages?.trim() && caps.pageRanges) out.pages = options.pages.trim();
   if (options.borderless && caps.borderless) {
     const media = out.media ?? caps.media.default ?? undefined;
-    if (media && mediaSize(media)) out.borderless = true;
+    if (out.mediaSize || (media && mediaSize(media))) out.borderless = true;
   }
   return out;
 }
@@ -37,6 +36,8 @@ export function fitOptions(options: PrintOptions, caps: PrintCapabilities | null
 /** The settings one document prints with: the batch's, then its own on top. */
 export function mergeOptions(batch: PrintOptions, overrides: PrintOptions): PrintOptions {
   const out: PrintOptions = { ...batch, ...overrides };
+  if (overrides.mediaSize && !overrides.media) delete out.media;
+  if (overrides.media && !overrides.mediaSize) delete out.mediaSize;
   for (const k of Object.keys(out) as (keyof PrintOptions)[]) if (out[k] === undefined) delete out[k];
   return out;
 }
