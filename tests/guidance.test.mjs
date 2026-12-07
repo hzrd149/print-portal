@@ -305,6 +305,9 @@ test('publishes the client package to JSR in lockstep with the server', async ()
     // The workspace resolves the same subpath to the same file.
     if (pkg.exports[name]) assert.equal(pkg.exports[name], path, `client/package.json export ${name}`);
   }
+  const nostr = sources.get('client/src/nostr.ts');
+  const clientVersion = nostr.match(/clientVersion \?\? '([^']+)'/)?.[1];
+  assert.equal(clientVersion, jsr.version, 'client/src/nostr.ts default clientVersion equals client/jsr.json version');
   const workflow = await readFile(join(root, '.github/workflows/jsr.yml'), 'utf8');
   assert.match(workflow, /client-v\*/, 'the JSR workflow publishes on client-v* tags');
 });

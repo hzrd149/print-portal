@@ -36,7 +36,7 @@ export interface NostrTransportOptions {
   relayPool?: RelayHandler;
   /** The MCP client name the server sees, e.g. 'print-portal-web'. */
   clientName?: string;
-  /** The MCP client version. */
+  /** The MCP client version; defaults to this package's version. */
   clientVersion?: string;
 }
 

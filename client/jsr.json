@@ -15,7 +15,6 @@
     "./tools": "./src/tools.ts"
   },
   "publish": {
-    "include": ["src/**/*.ts", "README.md", "LICENSE", "package.json", "jsr.json"],
-    "exclude": ["src/cvm.ts"]
+    "include": ["src/**/*.ts", "README.md", "LICENSE", "package.json", "jsr.json"]
   }
 }
