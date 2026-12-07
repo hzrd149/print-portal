@@ -31,7 +31,7 @@ const POINTS: Point[] = [
   {
     icon: LockKeyholeIcon,
     title: 'End-to-end encrypted',
-    body: 'Every request is a ContextVM message, NIP-44 encrypted and gift wrapped to the server from a throwaway session key. In this app and the VR portal even the login proof travels inside that channel, so relays never see your documents, settings or npub. (The napplet publishes its signed login proof to the server\'s relays, which shows them that your npub uses that server.)',
+    body: 'Every request is a ContextVM message, NIP-44 encrypted and gift wrapped to the server from a throwaway session key. In this app and its VR station even the login proof travels inside that channel, so relays never see your documents, settings or npub. (The napplet publishes its signed login proof to the server\'s relays, which shows them that your npub uses that server.)',
     tint: 'bg-magenta/15 text-magenta',
   },
   {

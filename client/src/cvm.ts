@@ -39,6 +39,7 @@ export interface Link {
   close(): Promise<void>;
 }
 
+/** `printers_list` with defaults filled in; the gateway uses it. */
 export interface PrinterList {
   printers: string[];
   formats: Record<string, string[]>;
@@ -54,7 +55,7 @@ export type Upload = { kind: 'chunks'; bytes: Uint8Array } | { kind: 'blob'; blo
 export const SESSION_EXPIRED = 'Sign in again';
 
 export interface ConnectOptions {
-  /** The MCP client name the server sees, e.g. 'print-portal-vr'. */
+  /** The MCP client name the server sees, e.g. 'print-portal-web'. */
   clientName?: string;
   /** The MCP client version. */
   clientVersion?: string;
@@ -191,10 +192,6 @@ export class PrintClient {
   /** Queue an uploaded document. A blob is downloaded by the server first, which may take it two minutes. */
   submit(id: string, printer: string, options: PrintOptions, large: boolean) {
     return this.call('jobs_submit', { id, printer, options }, large ? 200_000 : 20_000);
-  }
-
-  async jobs(offset = 0) {
-    return (await this.call('jobs_list', { offset })).jobs;
   }
 
   job(id: string) {

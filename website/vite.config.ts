@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
@@ -58,6 +59,9 @@ function spaFallback(): Plugin {
 export default defineConfig({
   base,
   plugins: [
+    // WebXR needs a secure context: a headset on the LAN only gets one over
+    // HTTPS, so `VR_HTTPS=1 bun run website:dev -- --host` serves a self-signed certificate.
+    process.env.VR_HTTPS ? basicSsl() : null,
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),

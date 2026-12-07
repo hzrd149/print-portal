@@ -1,19 +1,17 @@
 name: GitHub Pages
 
-# Publishes one Pages site for this repository with two apps in it:
-#   /napplet-print-portal/      the VR portal (vr-portal/, unchanged URL)
-#   /napplet-print-portal/web/  the website (website/, landing page and web app)
-# The VR portal builds with a relative base, so it works at the site root as it
-# does on its nsite (bun run vr-portal:deploy). The website builds with
-# WEB_BASE=/<repo>/web/; its dist/404.html (written by the website build) goes
-# to the site root, because Pages serves only one 404 page, so deep links such
-# as /web/app/jobs load the web app and its router. Pages serves HTTPS, which
-# WebXR and the camera scanner need.
+# Publishes the website (website/: the landing page, the web app and the VR
+# station at /vr) as this repository's Pages site, at /<repo>/. It builds with
+# WEB_BASE=/<repo>/, and its dist/404.html (written by the build) is the
+# single-page-app fallback, so deep links such as /app/jobs or /vr load the app
+# and its router. Old links keep working inside the app: /?server=<nprofile>
+# (the VR portal that used to live at the root) opens /vr, and /web/* (where
+# the website used to live) opens the same path at the root. Pages serves
+# HTTPS, which WebXR and the camera scanner need.
 on:
   push:
     branches: [master]
     paths:
-      - vr-portal/**
       - website/**
       - client/**
       - napplet/src/**
@@ -33,7 +31,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      WEB_BASE: /${{ github.event.repository.name }}/web/
+      WEB_BASE: /${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -45,27 +43,15 @@ jobs:
           node-version: 26
       - run: bun install --frozen-lockfile
       - run: bun run client:test
-      - run: bun run vr-portal:test
-      - run: bun run --cwd vr-portal type-check
+      - run: bun run --cwd client type-check
       - run: bun run website:test
       - run: bun run --cwd website lint
-      # The website build runs its type-check (tsc -b) first.
-      - run: bun run vr-portal:build
+      - run: bun run --cwd website type-check
       - run: bun run website:build
-      - name: Assemble the site
-        run: |
-          mkdir -p _site
-          cp -R vr-portal/dist/. _site/
-          if [ -e _site/web ] || [ -e _site/404.html ]; then
-            echo "vr-portal/dist already has web/ or 404.html; they would collide with the website" >&2
-            exit 1
-          fi
-          cp -R website/dist _site/web
-          cp website/dist/404.html _site/404.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: _site
+          path: website/dist
 
   deploy:
     needs: build

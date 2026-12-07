@@ -1,4 +1,4 @@
-// Print settings as rows, the way the VR portal's holo panel shows them: each
+// Print settings as rows, the way the VR station's holo panel shows them: each
 // row shows one setting and steps through only the values the queue reports.
 // Pure, so it is unit-tested.
 import {

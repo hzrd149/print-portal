@@ -1,6 +1,6 @@
 // What the bunker QR scanner accepts and how it explains anything else.
-import { expect, test } from 'bun:test';
-import { parseBunkerScan } from '../src/scanner.ts';
+import { expect, test } from 'vitest';
+import { parseBunkerScan } from './scanner';
 
 const key = 'a'.repeat(64);
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRightIcon, LogInIcon, MenuIcon } from 'lucide-react';
+import { ArrowRightIcon, GlassesIcon, LogInIcon, MenuIcon } from 'lucide-react';
 import { Link, Outlet } from 'react-router';
 import { useActiveAccount } from 'applesauce-react/hooks';
 import { LinkButton } from '@/components/app/LinkButton';
@@ -11,7 +11,7 @@ import {
   REPO_URL,
   SECTIONS,
   SPEC_URL,
-  VR_URL,
+  VR_PATH,
 } from '@/components/landing/links';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { Button } from '@/components/ui/button';
@@ -55,6 +55,10 @@ export function SiteLayout() {
               </li>
             ))}
           </ul>
+          <LinkButton variant="ghost" to={VR_PATH} className="hidden md:inline-flex">
+            <GlassesIcon />
+            Enter VR
+          </LinkButton>
           <ThemeToggle />
           {!account && (
             <Button variant="ghost" onClick={openSignIn} className="hidden sm:inline-flex">
@@ -102,6 +106,10 @@ export function SiteLayout() {
                     Sign in
                   </Button>
                 )}
+                <LinkButton size="lg" variant="outline" to={VR_PATH} onClick={() => setMenuOpen(false)}>
+                  <GlassesIcon />
+                  Enter VR
+                </LinkButton>
                 <LinkButton size="lg" to="/app" onClick={() => setMenuOpen(false)}>
                   Open app
                   <ArrowRightIcon />
@@ -141,7 +149,7 @@ const FOOTER_COLUMNS: { title: string; links: { label: string; to?: string; href
     title: 'Clients',
     links: [
       { label: 'Napplet in Kehto Paja', href: NAPPLET_URL },
-      { label: 'VR portal', href: VR_URL },
+      { label: 'VR station', to: VR_PATH },
       { label: 'Protocol spec', href: SPEC_URL },
     ],
   },

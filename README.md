@@ -95,9 +95,11 @@ bun run server:cli link
 
 It prints `https://kehto.github.io/web/paja/?intent=napplet%3Aprint%2Fopen%3Fserver%3Dnprofile1…&naddr=naddr1…`. Pass `--napplet <naddr|nevent>` to open a different build. Use `--paja <url>` to point at another Paja runtime, for example a local `http://127.0.0.1:5197/`. The command takes the same `--key-file` and `--relays` options as `pubkey`.
 
-## Use the VR portal
+## Use the website and the VR station
 
-`vr-portal/` is a cyberpunk WebXR client for the same server, for a Meta Quest, a SteamVR headset, a phone or a desktop. Run `bun run vr-portal:dev` (or `VR_HTTPS=1 bun run vr-portal:dev -- --host` to reach it from a headset on the LAN), sign in with a signer app QR, a bunker, an extension or a key, paste the server nprofile, stage documents, and press **ENTER VR** or **ENTER 3D**. In the station, drop a document shard into the printer, press PRINT, and throw job cards into the shredder to cancel them. `bun run vr-portal:build` writes a static site to `vr-portal/dist/`. See [`vr-portal/README.md`](vr-portal/README.md).
+`website/` is the landing page and the full web app (printing, jobs, usage, and the admin and owner tools across many saved servers), published at https://hzrd149.github.io/napplet-print-portal/. Run it with `bun run website:dev` (http://localhost:5190); see [`website/README.md`](website/README.md).
+
+Its `/vr` route is a cyberpunk WebXR print station for a Meta Quest, a SteamVR headset, a phone or a desktop. It shares the web app's accounts, saved servers, connections and print tray: stage files in the app, then **Enter VR** to pick a printer and settings, drop a document shard into the printer, press PRINT and throw job cards into the shredder to cancel them. Without a headset it opens with mouse and touch. WebXR needs HTTPS, so for a headset on the LAN run `VR_HTTPS=1 bun run website:dev -- --host`. Old links to the standalone VR portal (`…/napplet-print-portal/?server=nprofile1…`) open `/vr` with the same server.
 
 ## Integrate
 

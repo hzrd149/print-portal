@@ -62,7 +62,7 @@ export function ShareServerDialog({
           <TabsContent value="address" className="flex min-w-0 flex-col items-center gap-4 pt-3">
             <QrCode value={`nostr:${links.nprofile}`} label="QR code for the server address" className="size-48" />
             <p className="text-center text-sm text-muted-foreground">
-              The server's nprofile, for any Print Portal client and the VR portal.
+              The server's nprofile, for any Print Portal client, the VR station included.
             </p>
             <CopyField label="Server address" value={links.nprofile} className="w-full" />
           </TabsContent>

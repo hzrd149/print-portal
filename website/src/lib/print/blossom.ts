@@ -7,6 +7,7 @@ import type { StagedDoc } from '@print-portal/client/documents';
 import { blossomServers } from '@print-portal/client/nostr';
 import type { BlobRef } from '../../../../napplet/src/blob';
 import { getNostr } from '@/lib/nostr';
+import { signing } from '@/lib/signing';
 
 export async function uploadLarge(
   doc: StagedDoc,
@@ -18,5 +19,6 @@ export async function uploadLarge(
   if (!account || account.pubkey !== user) throw Error('Sign in again to send large files');
   onProgress(0, 'Finding your file servers');
   const servers = await blossomServers(eventStore, user);
-  return uploadEncrypted(doc.bytes, user, servers, account as unknown as BlobSigner, onProgress);
+  const signer: BlobSigner = { signEvent: (t) => signing.track((account as unknown as BlobSigner).signEvent(t)) };
+  return uploadEncrypted(doc.bytes, user, servers, signer, onProgress);
 }

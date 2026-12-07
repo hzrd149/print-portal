@@ -1,6 +1,6 @@
 # Print Portal website: plan
 
-A public landing site plus a full print management web app in `website/`, built with React 19, shadcn (base-vega) and applesauce. It talks to the same CVM server as the napplet and the VR portal and inherits from both: the napplet's tabs and role model, and the VR portal's sign-in, `PrintClient` and Blossom upload.
+A public landing site plus a full print management web app in `website/`, built with React 19, shadcn (base-vega) and applesauce. It talks to the same CVM server as the napplet and inherits from the napplet and the old standalone VR portal: the napplet's tabs and role model, and the VR portal's sign-in, `PrintClient` and Blossom upload. The VR portal itself now lives here as the `/vr` route (phase 8).
 
 ## Decisions (from the interview, 2026-12-07)
 
@@ -87,8 +87,20 @@ Status: done (2026-12-07). Hero with an animated printer, connect box, privacy s
 - PWA manifest, icons from `napplet/assets/`, offline app shell.
 - Root scripts: `website:dev`, `website:build`, `website:test`, added to `verify` and `type-check`.
 - GitHub Pages workflow (next to the VR portal's) and an nsyte config for nsite.
-  - Status: done (2026-12-07). One Pages site: VR portal at `/napplet-print-portal/`, website at `/napplet-print-portal/web/` with a `404.html` SPA fallback; nsite `print-portal` via `bun run website:deploy`.
+  - Status: done (2026-12-07). One Pages site: VR portal at `/napplet-print-portal/`, website at `/napplet-print-portal/web/` with a `404.html` SPA fallback; nsite `print-portal` via `bun run website:deploy`. Since phase 8 the website is the whole Pages site, at `/napplet-print-portal/`.
 - Vitest plus Testing Library tests against the real `makeServer` over `InMemoryTransport`, like the VR portal's. Update the root README and CLAUDE.md.
+
+### 8. VR view
+
+Status: done (2026-12-07). The standalone `vr-portal/` moved into the website as `/vr` and was removed.
+
+- Decisions: the website takes the GitHub Pages root and VR lives at `/vr` in the same app and build; the landing page, the site nav and the clients section link to it ("Enter VR"); old VR links (`/?server=`) redirect to `/vr`, and the old `/web/*` paths to the root.
+- VR shares the 2D app's state: accounts, saved servers and the active server, `ConnectionPool` connections and the TanStack Query cache, the print tray (staged documents, batch settings, the send queue and its cap), the local library and the job watcher. Stage in `/app`, then print from VR; VR can also add files, a folder or dropped files. No admin panels in VR.
+- `/vr` is lazily loaded and full screen inside the providers; three.js and the Orbitron and Share Tech Mono fonts load only there. A 2D gate reuses `SignInPanel` (plus a camera bunker QR scan), the server switcher and `AddServerForm`, then offers WebXR `immersive-vr` or the mouse and touch view.
+- `VrBridge` (`src/vr/bridge.ts`) replaces the old `Session`: `useVrBridge` pushes snapshots of the shared state into it, and the scene's actions call the tray and tool functions the 2D app uses. Signer requests are counted (`lib/signing.ts`), so a NIP-46 approval during a re-login shows in the scene.
+- The old boot terminal is gone, and so are the client package's pieces only it used (`PrintClient.printers()`, `jobs()`, `cancel()`, `activeSigner`, `loadProfile`). `VR_HTTPS=1` and `--host` carry over to the website's dev server.
+- Tests: the bridge against the real tray (load, print, failure, shred to cancel or archive, settings, cues, signer prompts), the gate signed out and signed in with a fake connector (the station stubbed: jsdom has no WebGL), old-link redirects, and the bunker scan parser. The scene itself was checked in headless Chromium (SwiftShader WebGL) with the dev hook `window.portal.enter3D()`.
+- Not carried over: the old portal remembered a printer per server (the tray keeps one printer choice for the session), staged at most 12 documents (the tray holds 30; the shelf shows 12 at a time plus the loaded one), and per-document settings cannot be edited in VR (the VR panel edits the batch settings).
 
 ## Implementation choices
 

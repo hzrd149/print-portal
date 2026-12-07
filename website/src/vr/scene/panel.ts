@@ -10,8 +10,8 @@ import {
   ShaderMaterial,
   type Intersection,
 } from 'three';
-import { FONT_DISPLAY, FONT_MONO, NEON } from './theme.js';
-import type { Pointer, Target } from './input.js';
+import { FONT_DISPLAY, FONT_MONO, NEON } from './theme';
+import type { Pointer, Target } from './input';
 
 interface Region {
   id: string;
