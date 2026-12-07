@@ -34,6 +34,7 @@ function fixture() {
       ],
     })),
     addServer: mock(() => {}),
+    renameServer: mock((_server: string, _name: string) => {}),
     removeServer: mock((_server: string) => true),
     setSharing: mock((_address: string) => undefined),
     publicCertificate: mock(() => undefined),

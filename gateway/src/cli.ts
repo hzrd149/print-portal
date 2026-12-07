@@ -43,6 +43,7 @@ async function main() {
       };
     },
     addServer: (address, name) => core.addServer(address, name),
+    renameServer: (server, name) => core.renameServer(server, name),
     removeServer: (server) => core.removeServer(server),
     setSharing: (address) => sharing.set(address),
     publicCertificate: () => sharing.publicCertificate(),

@@ -191,7 +191,7 @@ export class GatewayCore {
     return {
       dataDir: this.dataDir,
       npub: npubEncode(this.identity.pubkey),
-      servers: this.servers(),
+      servers: this.servers().map((server) => ({ ...server, refreshing: this.refreshes.has(server.pubkey) })),
       printers: this.printers(),
       jobs: this.db.query<GatewayJob, []>(`SELECT ${jobFields} FROM jobs ORDER BY id DESC LIMIT 500`).all(),
     };
@@ -210,6 +210,13 @@ export class GatewayCore {
       [pubkey, name.trim() || pubkey, JSON.stringify(relays)],
     );
     await Promise.all([this.refresh(pubkey), retired]);
+  }
+
+  renameServer(server: string, name: string) {
+    this.checkOpen();
+    if (!name.trim()) throw Error('Enter a server name');
+    if (!this.db.run('UPDATE servers SET name=? WHERE pubkey=?', [name.trim(), server]).changes)
+      throw Error('Unknown server');
   }
 
   async removeServer(server: string): Promise<boolean> {

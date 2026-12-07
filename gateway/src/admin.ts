@@ -5,7 +5,7 @@ export interface AdminSnapshot {
   npub: string;
   dataDir: string;
   sharing: { address: string; addresses: string[]; origin: string; error?: string };
-  servers: readonly { pubkey: string; name: string; error?: string | null }[];
+  servers: readonly { pubkey: string; name: string; error?: string | null; refreshing?: boolean }[];
   printers: readonly {
     id: string;
     server: string;
@@ -28,6 +28,7 @@ export interface AdminSnapshot {
 export interface AdminCore {
   snapshot(): AdminSnapshot | Promise<AdminSnapshot>;
   addServer(address: string, name: string): unknown;
+  renameServer(server: string, name: string): unknown;
   removeServer(server: string): Promise<boolean> | boolean;
   setSharing(address: string): string | undefined;
   publicCertificate(): string | undefined;
@@ -107,12 +108,24 @@ function dashboard(state: AdminSnapshot, session: Session) {
     ...state.jobs.filter((j) => j.uuid).map((j) => `Job ${j.id}: ${j.uuid}`),
   ].join('\n');
   const servers = state.servers
-    .map(
-      (s) => `<li><strong>${escape(names.get(s.pubkey)!)}</strong>
-    ${diagnostic('Server error', s.error)}
-    ${form('refresh', idField(s.pubkey), 'Refresh queues')}
-    ${form('confirmremove', idField(s.pubkey), 'Remove server…')}</li>`,
-    )
+    .map((s, i) => {
+      const name = escape(names.get(s.pubkey)!);
+      const id = `server-options-${i}`;
+      const status = s.refreshing ? 'Checking…' : s.error ? 'Needs attention' : 'Connected';
+      const queues = state.printers.filter((p) => p.server === s.pubkey);
+      return `<li class="server-row"><strong>${name}</strong>
+        <span class="badge${status === 'Connected' ? ' ready' : ''}">${status}</span>
+        <button type="button" commandfor="${id}" command="show-modal" aria-label="Options for ${name}">Options</button>
+        <dialog id="${id}" aria-labelledby="${id}-title">
+          <h3 id="${id}-title">${name} options</h3>
+          <p>${status} · ${queues.filter((p) => p.enabled).length} of ${queues.length} printers exposed</p>
+          ${diagnostic('Server error', s.error)}
+          ${form('rename', idField(s.pubkey) + `<label>Server name <input name="name" required value="${name}"></label>`, 'Save name')}
+          ${form('refresh', idField(s.pubkey), 'Refresh queues')}
+          ${form('confirmremove', idField(s.pubkey), 'Remove server…')}
+          <button type="button" commandfor="${id}" command="close">Close</button>
+        </dialog></li>`;
+    })
     .join('');
   const printers = state.printers
     .map(
@@ -254,6 +267,10 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
           await core.addServer(address, name);
           break;
         }
+        case '/rename':
+          if (!id || !name) return notice(current, 'Enter a server name.', 400);
+          await core.renameServer(id, name);
+          break;
         case '/refresh':
           if (!id) return notice(current, 'Missing server', 400);
           await core.refresh(id);

@@ -111,3 +111,24 @@ summary {
 form[action='/logout'] button {
   @apply bg-secondary text-secondary-foreground;
 }
+.server-row {
+  @apply grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 space-y-0;
+}
+.server-row > strong {
+  @apply truncate;
+}
+.server-row dialog {
+  @apply fixed m-auto max-h-[90svh] w-md max-w-[calc(100%_-_2rem)] overflow-auto rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-lifted;
+}
+.server-row dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.server-row dialog h3 {
+  @apply break-words font-heading text-xl font-semibold;
+}
+.server-row dialog > button {
+  @apply mt-5 bg-secondary text-secondary-foreground;
+}
+.server-row form[action='/confirmremove'] button {
+  @apply bg-destructive text-destructive-foreground;
+}
