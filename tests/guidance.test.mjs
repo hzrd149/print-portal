@@ -326,3 +326,22 @@ test('keeps the website gateway setup in step with the gateway code', async () =
     assert.ok(readme.includes(command), `gateway/README.md documents: ${command}`);
   }
 });
+
+test('keeps blossom-client-sdk and the ContextVM SDK out of the napplet build', async () => {
+  // Markers that survive minification: strings from blossom-client-sdk (`X-SHA-256`,
+  // `Missing auth handler`) and class names the ContextVM SDK keeps.
+  const markers = ['X-SHA-256', 'Missing auth handler', 'NostrClientTransport', 'ApplesauceRelayPool'];
+  const read = (path) => readFile(join(root, path), 'utf8').catch(() => undefined);
+  const napplet = await read('napplet/dist/index.html');
+  // `bun run verify` runs this before the builds; skip until there is a build to check.
+  if (napplet === undefined) return;
+  for (const marker of markers) assert.ok(!napplet.includes(marker), `napplet/dist/index.html contains ${marker}`);
+  // The website bundles both libraries, so its build shows the markers still name them.
+  const assets = await readdir(join(root, 'website/dist/assets')).catch(() => []);
+  const scripts = await Promise.all(
+    assets.filter((f) => f.endsWith('.js')).map((f) => read(`website/dist/assets/${f}`)),
+  );
+  if (!scripts.length) return;
+  const website = scripts.join('\n');
+  for (const marker of markers) assert.ok(website.includes(marker), `the website build no longer contains ${marker}`);
+});
