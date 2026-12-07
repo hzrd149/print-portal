@@ -103,8 +103,9 @@ The owner is read on every start and never stored. To hand the server over, rest
 | `CUPS_SOCKET`         |                        | `/run/cups/cups.sock`                                   | The CUPS Unix socket.                                                                                                                            |
 | `MAX_BLOB_MIB`        | `--max-blob-mib`       | `50`                                                    | Largest document, in MiB (0 to 1024), the server downloads as an encrypted blob. `0` turns downloads off and limits documents to 2 MiB.          |
 | `MAX_PENDING_UPLOADS` | `--max-pending`        | `3`                                                     | Unfinished uploads each user may hold at once, 1 to 50. Raise it for clients that send batches.                                                  |
+| `LOG_LEVEL`           |                        | `warn`                                                  | Level for the ContextVM SDK's JSON logs (`info`, `debug`, `trace`, `silent`). The server's own log lines always print.                           |
 | `CUPS_PRINTERS`       |                        | unset                                                   | Docker only: `name=ipp://…` pairs; starts the bundled CUPS with one queue each.                                                                  |
-| `PRINT_PORTAL_IMAGE`  |                        | `ghcr.io/hzrd149/print-portal:latest`           | `compose.yaml` only: the image to run.                                                                                                           |
+| `PRINT_PORTAL_IMAGE`  |                        | `ghcr.io/hzrd149/print-portal:latest`                   | `compose.yaml` only: the image to run.                                                                                                           |
 
 Downloads use HTTPS only and never reach loopback or private addresses.
 

@@ -1,10 +1,14 @@
 import { Command } from '@cliffy/command';
 import { listQueues } from './cups.ts';
 import { loadServerKey, resolveRelays, serverAddress } from './keys.ts';
+import { VERSION } from './version.ts';
 import { NAPPLET_NADDR, PAJA_URL, pajaIntentLink } from '../../napplet/src/intent.ts';
 
 process.umask(0o077);
-const cli = new Command().name('bun run server:cli').description('Run and inspect the private print server.');
+const cli = new Command()
+  .name('bun run server:cli')
+  .version(VERSION)
+  .description('Run and inspect the private print server.');
 
 function cvmCommand() {
   return new Command()
@@ -35,6 +39,11 @@ cli
     'Unfinished uploads each user may hold at once, from 1 to 50 (overrides MAX_PENDING_UPLOADS; default 3).',
   )
   .action(async ({ printers, ...options }, owner) => {
+    // The ContextVM SDK logs JSON through pino, tagged with npm_package_version
+    // (unset outside `bun run`). Keep it to warnings unless LOG_LEVEL asks for
+    // more; both must be set before the SDK loads.
+    process.env.LOG_LEVEL ||= 'warn';
+    process.env.npm_package_version = VERSION;
     const { serve } = await import('./index.ts');
     await serve(printers ?? process.env.PRINTERS ?? '', owner ?? process.env.OWNER ?? process.env.FIRST_ADMIN, options);
     process.exit(0);

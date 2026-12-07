@@ -12,6 +12,7 @@ import { Portal, who, type BlobPolicy } from './portal.ts';
 import { makeDownloader, relayServerList } from './blob.ts';
 import { cups, listQueues } from './cups.ts';
 import { makeServer } from './cvm.ts';
+import { VERSION } from './version.ts';
 
 export async function serve(
   printers: string,
@@ -22,7 +23,8 @@ export async function serve(
     .split(',')
     .map((q) => q.trim())
     .filter(Boolean);
-  if (!queues.length) throw Error('Set --printers or PRINTERS. Run `bun run server:cli printers` to list local queues.');
+  if (!queues.length)
+    throw Error('Set --printers or PRINTERS. Run `bun run server:cli printers` to list local queues.');
   if (queues.some((q) => !/^[\w.-]+$/.test(q))) throw Error('Invalid queue name in --printers or PRINTERS');
   const relays = resolveRelays(options.relays);
   const maxBlobMib = options.maxBlobMib ?? Number(process.env.MAX_BLOB_MIB ?? 50);
@@ -52,7 +54,7 @@ export async function serve(
   }
   portal.setOwner(ownerKey);
   console.log(
-    `Starting: printers ${queues.join(', ')}; owner ${who(ownerKey)}; data ${DATA_DIR}; relays ${relays.join(', ')}; ${blobs ? `downloads up to ${maxBlobMib} MiB` : 'downloads off'}; up to ${maxPending} pending uploads per user`,
+    `Starting Print Portal ${VERSION}: printers ${queues.join(', ')}; owner ${who(ownerKey)}; data ${DATA_DIR}; relays ${relays.join(', ')}; ${blobs ? `downloads up to ${maxBlobMib} MiB` : 'downloads off'}; up to ${maxPending} pending uploads per user`,
   );
   const known = await listQueues();
   if (!known)

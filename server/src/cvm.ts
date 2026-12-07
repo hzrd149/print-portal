@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { CHUNK_BYTES, MAX_INVITE_JOBS, MAX_STATS_DAYS, PROOF_KIND } from '../../napplet/src/protocol.ts';
 import { parsePubkey } from '../../napplet/src/address.ts';
 import { errorText, who, type Portal } from './portal.ts';
+import { VERSION } from './version.ts';
 
 /** Errors a refusal throws on purpose; anything else is a bug worth a stack trace. */
 const unexpected = (error: unknown) =>
@@ -23,7 +24,7 @@ const proof = z.object({
 });
 
 export function makeServer(portal: Portal, serverKey: string) {
-  const server = new McpServer({ name: 'napplet-print-portal', version: '0.3.0' });
+  const server = new McpServer({ name: 'napplet-print-portal', version: VERSION });
   const sessions = new Map<string, { user: string; expires: number }>();
   const challenges = new Map<string, { nonce: string; expires: number }>();
   const active = new Set<Promise<object>>();
