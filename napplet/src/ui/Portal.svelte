@@ -140,7 +140,10 @@
   const caps = $derived(capabilities[printer] ?? null);
   $effect(() => {
     if (printer === optionsFor && caps) return;
-    optionsFor = printer;
+    // Only a queue whose capabilities have arrived counts as done: a printer
+    // remembered from the last visit is chosen before printers_list answers,
+    // and its defaults must still apply once they do.
+    optionsFor = caps ? printer : '';
     const defaults = caps ? defaultOptions(caps) : {};
     jobOptions = generated && generated.id === file?.id ? noteOptions(defaults, generated.paper) : defaults;
   });
