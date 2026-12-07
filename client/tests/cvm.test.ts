@@ -1,4 +1,4 @@
-// The VR portal's protocol client against the real server tools over an
+// The print portal's protocol client against the real server tools over an
 // in-memory MCP link, with a fake CUPS. Nothing prints.
 import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';

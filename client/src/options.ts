@@ -1,5 +1,6 @@
-// Print settings as rows of a holo panel: each row shows one setting and steps
-// through only the values the queue reports. Pure, so it is unit-tested.
+// Print settings as rows, the way the VR portal's holo panel shows them: each
+// row shows one setting and steps through only the values the queue reports.
+// Pure, so it is unit-tested.
 import {
   COLOR_LABELS,
   MAX_COPIES,

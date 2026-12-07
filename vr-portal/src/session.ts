@@ -1,17 +1,14 @@
 // The VR portal's state and actions after sign in: printers, staged documents,
 // the document loaded in the printer, settings, jobs and the status line. It
 // knows nothing about three.js; the scene renders it and calls its actions.
-import { TERMINAL_JOB_STATUSES, type Account, type Job } from '../../napplet/src/protocol.js';
-import {
-  NO_CAPABILITIES,
-  checkOptions,
-  defaultOptions,
-  describeOptions,
-  type PrintOptions,
-} from '../../napplet/src/print-options.js';
+import type { Account, Job } from '../../napplet/src/protocol.js';
+import { NO_CAPABILITIES, checkOptions, defaultOptions, type PrintOptions } from '../../napplet/src/print-options.js';
 import type { BlobRef } from '../../napplet/src/blob.js';
-import type { PrintClient, PrinterList } from './cvm.js';
+import type { PrintClient, PrinterList } from '@print-portal/client/cvm';
+import { errorText, isTerminal, jobMessage } from '@print-portal/client/jobs';
 import { docProblem, isLarge, MAX_STAGED, type StagedDoc } from './documents.js';
+
+export { errorText, isTerminal, jobMessage, jobOptionsText } from '@print-portal/client/jobs';
 
 export type Tone = 'info' | 'ok' | 'warn' | 'error';
 
@@ -34,8 +31,6 @@ export interface SessionDeps {
   /** Encrypt and upload a large document to a file host. */
   uploadBlob: (doc: StagedDoc, onProgress: (share: number, note: string) => void) => Promise<BlobRef>;
 }
-
-export const isTerminal = (job: Job) => TERMINAL_JOB_STATUSES.includes(job.status);
 
 export class Session {
   account: Account;
@@ -287,22 +282,5 @@ export class Session {
     } finally {
       this.polls--;
     }
-  }
-}
-
-export function errorText(e: unknown) {
-  return e instanceof Error ? e.message : String(e);
-}
-
-export function jobMessage(job: Job) {
-  if (job.status === 'unknown') return 'Sent, but the printer did not confirm it';
-  return `Job ${job.status}${job.reason ? `: ${job.reason}` : ''}`;
-}
-
-export function jobOptionsText(job: Job) {
-  try {
-    return describeOptions(JSON.parse(job.options || '{}'));
-  } catch {
-    return '';
   }
 }

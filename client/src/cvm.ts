@@ -1,4 +1,4 @@
-// The print portal protocol over ContextVM, for the VR portal. The CVM
+// The print portal protocol over ContextVM, for browser clients. The CVM
 // transport signs with a throwaway session key; the user's own signer (an
 // extension, a NIP-46 bunker or a local key) signs exactly one event per sign
 // in: the kind-21316 login proof that binds that session to the user.
@@ -52,8 +52,15 @@ export type Upload = { kind: 'chunks'; bytes: Uint8Array } | { kind: 'blob'; blo
 
 export const SESSION_EXPIRED = 'Sign in again';
 
+export interface ConnectOptions {
+  /** The MCP client name the server sees, e.g. 'print-portal-vr'. */
+  clientName?: string;
+  /** The MCP client version. */
+  clientVersion?: string;
+}
+
 /** Connect to a print server over Nostr with a fresh session key. */
-export async function connectNostr(server: ServerRef): Promise<Link> {
+export async function connectNostr(server: ServerRef, options: ConnectOptions = {}): Promise<Link> {
   const [{ NostrClientTransport }, { PrivateKeySigner }, { ApplesauceRelayPool }, { EncryptionMode }] =
     await Promise.all([
       import('@contextvm/sdk/transport'),
@@ -70,7 +77,10 @@ export async function connectNostr(server: ServerRef): Promise<Link> {
     encryptionMode: EncryptionMode.REQUIRED,
     logLevel: 'error',
   });
-  const client = new Client({ name: 'print-portal-vr', version: '0.2.0' });
+  const client = new Client({
+    name: options.clientName ?? 'print-portal-client',
+    version: options.clientVersion ?? '0.2.0',
+  });
   await client.connect(transport as Transport);
   return {
     client,

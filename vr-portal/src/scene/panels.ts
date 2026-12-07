@@ -3,7 +3,7 @@
 // and the selected job's details.
 import { Panel, type Painter } from './panel.js';
 import { NEON, TONE_COLORS, place, statusColor } from './theme.js';
-import { optionRows, typePages } from '../options.js';
+import { optionRows, typePages } from '@print-portal/client/options';
 import { isTerminal, jobOptionsText, type Session } from '../session.js';
 import { ago } from './conveyor.js';
 

@@ -10,8 +10,8 @@ import { nip19 } from 'nostr-tools';
 import { parseServerAddress } from '../../napplet/src/address.js';
 import { parseRecent, remember, type RecentServer } from '../../napplet/src/recent.js';
 import { Audio } from './audio.js';
-import { uploadEncrypted } from './blossom.js';
-import { connectNostr, PrintClient, type LoginStep } from './cvm.js';
+import { uploadEncrypted } from '@print-portal/client/blossom';
+import { connectNostr, PrintClient, type LoginStep } from '@print-portal/client/cvm';
 import {
   ACCEPT,
   folderPickSupported,
@@ -389,7 +389,7 @@ async function connect() {
     const server = parseServerAddress(state.address.replace(/^nostr:/i, ''));
     state.uplink = { text: STEP_TEXT.contact, tone: 'info' };
     render();
-    link = await connectNostr(server);
+    link = await connectNostr(server, { clientName: 'print-portal-vr' });
     const c = new PrintClient(server, link, activeSigner());
     await c.login((step) => {
       state.uplink = { text: STEP_TEXT[step], tone: 'info' };
@@ -496,7 +496,7 @@ async function stage(files: File[]) {
   const problems: string[] = [];
   for (const file of files.slice(0, MAX_STAGED)) {
     try {
-      const doc = await readDocument(file);
+      const doc: StagedDoc = await readDocument(file);
       doc.thumb = await makeThumb(doc);
       docs.push(doc);
     } catch (e) {

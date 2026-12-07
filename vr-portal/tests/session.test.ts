@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import { NO_CAPABILITIES, type PrintCapabilities } from '../../napplet/src/print-options.ts';
 import type { Job } from '../../napplet/src/protocol.ts';
-import { optionRows, typePages } from '../src/options.ts';
+import { optionRows, typePages } from '@print-portal/client/options';
 import { Session, type Cue } from '../src/session.ts';
-import type { PrintClient } from '../src/cvm.ts';
+import type { PrintClient } from '@print-portal/client/cvm';
 import type { StagedDoc } from '../src/documents.ts';
 
 const caps: PrintCapabilities = {
