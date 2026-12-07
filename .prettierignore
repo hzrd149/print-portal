@@ -1,0 +1,18 @@
+# Prettier also skips everything in .gitignore (node_modules, dist, coverage, server/.data, ...).
+
+# Lockfiles
+bun.lock
+package-lock.json
+pnpm-lock.yaml
+
+# Generated, do-not-edit theme bundles (rebuilt from xp.css sources)
+napplet/src/theme-xp/xp.css
+napplet/src/theme-xp/fonts.css
+
+# Configs written by publishing tools (nsyte, napplet CLI)
+**/.nsite/
+**/.napplet/
+
+# Build and test output not covered by .gitignore
+**/test-results/
+**/playwright-report/
