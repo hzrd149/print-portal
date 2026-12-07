@@ -1,6 +1,6 @@
 // Small, pure helpers for showing print jobs and errors.
 import { TERMINAL_JOB_STATUSES, type Job } from '../../napplet/src/protocol.js';
-import { describeOptions } from '../../napplet/src/print-options.js';
+import { describeOptions, optionRows, type PrintOptions } from '../../napplet/src/print-options.js';
 
 /** Whether the job has stopped changing (completed, cancelled, failed and so on). */
 export const isTerminal = (job: Job) => TERMINAL_JOB_STATUSES.includes(job.status);
@@ -15,11 +15,18 @@ export function jobMessage(job: Job) {
   return `Job ${job.status}${job.reason ? `: ${job.reason}` : ''}`;
 }
 
-/** The job's stored print settings as text, or '' when they do not parse. */
-export function jobOptionsText(job: Job) {
+/** The job's stored print settings, or {} when they do not parse as an object. */
+export function jobOptions(job: Pick<Job, 'options'>): PrintOptions {
   try {
-    return describeOptions(JSON.parse(job.options || '{}'));
+    const parsed: unknown = JSON.parse(job.options || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as PrintOptions) : {};
   } catch {
-    return '';
+    return {};
   }
 }
+
+/** The job's stored print settings as text, or '' for queue defaults or unreadable JSON. */
+export const jobOptionsText = (job: Pick<Job, 'options'>) => describeOptions(jobOptions(job));
+
+/** The job's stored print settings as label and value rows; [] for queue defaults or unreadable JSON. */
+export const jobOptionRows = (job: Pick<Job, 'options'>) => optionRows(jobOptions(job));

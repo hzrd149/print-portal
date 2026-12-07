@@ -191,6 +191,34 @@ export function defaultOptions(caps: PrintCapabilities): PrintOptions {
   return out;
 }
 
+/**
+ * Every set option as a label and value row ("Sides", "Two-sided (long edge)"),
+ * for a detail view. Values may come from stored, untrusted JSON, so each is
+ * type-checked and shortened; unknown values are shown as given.
+ */
+export function optionRows(options: PrintOptions): [string, string][] {
+  const o = options as Record<string, unknown>;
+  const rows: [string, string][] = [];
+  const add = (label: string, value: string | undefined) => {
+    if (value) rows.push([label, value.slice(0, 80)]);
+  };
+  const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  const labelled = (labels: object, v: unknown) =>
+    typeof v === 'string' || typeof v === 'number'
+      ? ((labels as Record<string, string>)[String(v)] ?? String(v))
+      : undefined;
+  add('Copies', typeof o.copies === 'number' ? String(o.copies) : undefined);
+  add('Pages', text(o.pages));
+  add('Paper', typeof o.media === 'string' ? mediaLabel(o.media) : undefined);
+  add('Sides', labelled(SIDES_LABELS, o.sides));
+  add('Color', labelled(COLOR_LABELS, o.color));
+  add('Orientation', typeof o.orientation === 'number' ? labelled(ORIENTATION_LABELS, o.orientation) : undefined);
+  add('Scaling', labelled(SCALING_LABELS, o.scaling));
+  add('Per sheet', typeof o.numberUp === 'number' ? `${o.numberUp} pages` : undefined);
+  if (o.borderless === true) add('Borderless', 'Yes');
+  return rows;
+}
+
 /** A short line describing non-default settings, for the jobs list. */
 export function describeOptions(options: PrintOptions): string {
   const parts: string[] = [];
