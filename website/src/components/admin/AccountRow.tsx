@@ -1,7 +1,7 @@
 // One allowlisted account: profile, role, quota and printers, with switches
 // for enabled and admin that flip at once and roll back on refusal.
 import { useId, useState } from 'react';
-import { CrownIcon, LockIcon, PrinterIcon, Settings2Icon, ShieldIcon, TicketIcon } from 'lucide-react';
+import { LockIcon, PrinterIcon, Settings2Icon } from 'lucide-react';
 import { UserAvatar } from '@/components/nostr/UserAvatar';
 import { UserName } from '@/components/nostr/UserName';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +15,7 @@ import type { Account } from '../../../../napplet/src/protocol';
 import { toastProblem } from './notify';
 import { accountProtections, OWNER_LOCK } from './policy';
 import { grantsOf, plural } from './format';
+import { RoleBadge } from './RoleBadge';
 
 export interface AccountRowProps {
   account: Account;
@@ -92,22 +93,7 @@ export function AccountRow({ account, me, onSetEnabled, onSetAdmin, onEdit }: Ac
             {account.pubkey === me && <span className="text-xs text-muted-foreground">(you)</span>}
           </span>
           <span className="flex flex-wrap items-center gap-1">
-            {account.owner ? (
-              <Badge variant="warning">
-                <CrownIcon />
-                Owner
-              </Badge>
-            ) : account.admin ? (
-              <Badge variant="info">
-                <ShieldIcon />
-                Admin
-              </Badge>
-            ) : account.invite ? (
-              <Badge variant="secondary">
-                <TicketIcon />
-                Guest
-              </Badge>
-            ) : null}
+            <RoleBadge account={account} />
             {!account.enabled && <Badge variant="secondary">Disabled</Badge>}
             <span className="text-xs text-muted-foreground">{plural(account.daily_jobs, 'job')} a day</span>
             {!!account.invite && <span className="text-xs text-muted-foreground">· {describeInvite(account)}</span>}

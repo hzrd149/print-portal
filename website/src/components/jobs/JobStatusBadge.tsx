@@ -32,11 +32,11 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 /** A job status as a colored badge with an icon ("Printed", "Queued", "Failed" …). */
-export function JobStatusBadge({ status, className }: { status: string; className?: string }) {
+export function JobStatusBadge({ status, className, title }: { status: string; className?: string; title?: string }) {
   const { label, tone } = statusInfo(status);
   const Icon = ICONS[status] ?? CircleHelpIcon;
   return (
-    <Badge variant={tone} className={className}>
+    <Badge variant={tone} className={className} title={title}>
       <Icon
         className={cn(status === 'cancellation requested' && 'animate-spin', status === 'printing' && 'animate-pulse')}
         aria-hidden
