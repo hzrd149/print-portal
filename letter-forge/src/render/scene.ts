@@ -1,0 +1,286 @@
+// A side as a renderer-neutral display list. The SVG renderer (SideSvg.tsx)
+// and the PDF renderer (pdf.ts) both walk the same primitives, so every
+// geometric decision (fits, crops, clips, tiling, text positions) is made
+// once, here. Pure given the font metrics.
+//
+// Coordinates are millimetres, y down, origin at the side's top-left corner.
+// Groups carry an affine matrix and an optional clip; leaves carry their own
+// opacity (applied to fill and stroke separately in both renderers, so a
+// stroke over a translucent fill composites the same way in SVG and PDF).
+import type { Asset, Element, Letter, SideId } from '../model.ts';
+import type { FoldLayout } from '../folds/types.ts';
+import { faceKey, type FaceRef } from '../fonts.ts';
+import {
+  layoutAddress,
+  layoutBody,
+  layoutLabel,
+  layoutTextElement,
+  STAMP_LABEL_STYLE,
+  type MetricsProvider,
+  type TextLayout,
+} from '../layout.ts';
+import {
+  artById,
+  artFit,
+  boxMatrix,
+  IDENTITY,
+  paintColor,
+  patternById,
+  patternPaths,
+  perforatedPath,
+  rectPath,
+  shapePath,
+  type Matrix,
+} from '../art.ts';
+import { qrPath } from '../qr.ts';
+
+export interface FillPaint {
+  color: string;
+  opacity: number;
+}
+
+export interface StrokePaint extends FillPaint {
+  width: number;
+  dash?: number[];
+  cap: 'butt' | 'round';
+  join: 'miter' | 'round';
+}
+
+export type Prim =
+  | { t: 'path'; d: string; fill?: FillPaint; stroke?: StrokePaint; evenOdd?: boolean; crisp?: boolean }
+  | { t: 'text'; x: number; y: number; text: string; face: FaceRef; size: number; color: string; opacity: number }
+  | { t: 'image'; asset: Asset; x: number; y: number; width: number; height: number; opacity: number }
+  | { t: 'group'; matrix: Matrix; clip?: { d: string; evenOdd: boolean }; id?: string; children: Prim[] };
+
+export type GroupPrim = Extract<Prim, { t: 'group' }>;
+
+export const DEFAULT_STAMP_LABEL = 'Place\nstamp\nhere';
+
+const clamp01 = (n: number | undefined) => (n === undefined || Number.isNaN(n) ? 1 : Math.min(1, Math.max(0, n)));
+
+/** Draw a text layout: one group per region (its box transform), pieces as text, underlines as filled rectangles. */
+export function textPrims(layout: TextLayout, opacity = 1): Prim[] {
+  return layout.regions.map((region, r) => {
+    const children: Prim[] = [];
+    for (const line of layout.lines) {
+      if (line.region !== r) continue;
+      for (const u of line.underlines) {
+        children.push({
+          t: 'path',
+          d: rectPath(u.x, line.baseline + u.y - u.thickness / 2, u.width, u.thickness),
+          fill: { color: u.color, opacity },
+        });
+      }
+      for (const p of line.pieces) {
+        children.push({
+          t: 'text',
+          x: p.x,
+          y: line.baseline,
+          text: p.text,
+          face: p.face,
+          size: p.size,
+          color: p.color,
+          opacity,
+        });
+      }
+    }
+    return { t: 'group', matrix: boxMatrix(region), children };
+  });
+}
+
+/** Where an image of `iw` x `ih` pixels lands in a `w` x `h` box. */
+export function fitImage(iw: number, ih: number, w: number, h: number, fit: 'cover' | 'contain') {
+  const aspect = iw > 0 && ih > 0 ? iw / ih : w / h;
+  const s = fit === 'cover' ? Math.max(w / aspect, h) : Math.min(w / aspect, h);
+  const height = s;
+  const width = s * aspect;
+  return { x: (w - width) / 2, y: (h - height) / 2, width, height };
+}
+
+const MISSING: Prim[] = [];
+
+function imagePrims(
+  asset: Asset | undefined,
+  w: number,
+  h: number,
+  fit: 'cover' | 'contain',
+  radius: number,
+  opacity: number,
+): Prim[] {
+  if (!asset) return [{ t: 'path', d: rectPath(0, 0, w, h, radius), fill: { color: '#d9d4cc', opacity } }];
+  const place = fitImage(asset.width, asset.height, w, h, fit);
+  const image: Prim = { t: 'image', asset, ...place, opacity };
+  // Cover crops to the box; contain only needs a clip to round its corners.
+  if (fit === 'cover')
+    return [
+      { t: 'group', matrix: IDENTITY, clip: { d: rectPath(0, 0, w, h, radius), evenOdd: false }, children: [image] },
+    ];
+  if (radius > 0) {
+    return [
+      {
+        t: 'group',
+        matrix: IDENTITY,
+        clip: { d: rectPath(place.x, place.y, place.width, place.height, radius), evenOdd: false },
+        children: [image],
+      },
+    ];
+  }
+  return [image];
+}
+
+/** The primitives of one element in its own frame (0,0 at its box's top-left), before its box transform. */
+export function elementContent(e: Element, assets: Record<string, Asset>, metrics: MetricsProvider | null): Prim[] {
+  const w = e.width;
+  const h = e.height;
+  const opacity = clamp01(e.opacity);
+  switch (e.kind) {
+    case 'text':
+      return metrics ? textPrims(layoutTextElement(e, metrics), opacity) : MISSING;
+    case 'address':
+      return metrics ? textPrims(layoutAddress(e, metrics), opacity) : MISSING;
+    case 'image':
+      return imagePrims(assets[e.asset], w, h, e.fit, Math.max(0, e.radius ?? 0), opacity);
+    case 'stamp': {
+      if (e.asset) {
+        // A picture stamp: white paper with perforated edges, the picture inset inside it.
+        const r = Math.min(1.2, Math.max(0.5, Math.min(w, h) * 0.035));
+        const inset = r * 2.4;
+        const paper: Prim = {
+          t: 'path',
+          d: perforatedPath(w, h, r),
+          fill: { color: '#ffffff', opacity },
+          stroke: { color: e.color, opacity: opacity * 0.5, width: 0.15, cap: 'butt', join: 'miter' },
+        };
+        const inner = imagePrims(
+          assets[e.asset],
+          Math.max(0.1, w - 2 * inset),
+          Math.max(0.1, h - 2 * inset),
+          'cover',
+          0,
+          opacity,
+        );
+        return [paper, { t: 'group', matrix: [1, 0, 0, 1, inset, inset], children: inner }];
+      }
+      const sw = 0.35;
+      const frame: Prim = {
+        t: 'path',
+        d: rectPath(sw / 2, sw / 2, Math.max(0, w - sw), Math.max(0, h - sw), 0.8),
+        stroke: { color: e.color, opacity, width: sw, dash: [1.6, 1.1], cap: 'butt', join: 'miter' },
+      };
+      if (!metrics) return [frame];
+      const pad = 1.5;
+      const label = layoutLabel(
+        e.label ?? DEFAULT_STAMP_LABEL,
+        { ...STAMP_LABEL_STYLE, color: e.color },
+        Math.max(1, w - 2 * pad),
+        h,
+        metrics,
+      );
+      return [frame, { t: 'group', matrix: [1, 0, 0, 1, pad, 0], children: textPrims(label, opacity) }];
+    }
+    case 'art': {
+      const art = artById(e.art);
+      if (!art) return MISSING;
+      const children: Prim[] = art.parts.map((part) => {
+        const paint = paintColor(part.paint, e.color, part.alpha);
+        const p = { color: paint.color, opacity: paint.opacity * opacity };
+        return part.stroke
+          ? { t: 'path', d: part.d, stroke: { ...p, width: part.stroke, cap: 'round', join: 'round' } }
+          : { t: 'path', d: part.d, fill: p, evenOdd: part.evenOdd };
+      });
+      return [{ t: 'group', matrix: artFit(art, w, h), children }];
+    }
+    case 'shape': {
+      const d = shapePath(e.shape, w, h, e.radius ?? 0);
+      const line = e.shape === 'line';
+      const prim: Prim = { t: 'path', d };
+      if (e.fill && !line) prim.fill = { color: e.fill, opacity };
+      if (e.stroke && e.strokeWidth > 0) {
+        prim.stroke = { color: e.stroke, opacity, width: e.strokeWidth, cap: line ? 'round' : 'butt', join: 'miter' };
+      }
+      return prim.fill || prim.stroke ? [prim] : MISSING;
+    }
+    case 'pattern': {
+      const pattern = patternById(e.pattern);
+      if (!pattern || w <= 0 || h <= 0) return MISSING;
+      const { parts, clip } = patternPaths(pattern, w, h, e.scale);
+      const children: Prim[] = parts.map((part) => {
+        const paint = paintColor(part.paint, e.color, part.alpha);
+        return { t: 'path', d: part.d, fill: { color: paint.color, opacity: paint.opacity * opacity } };
+      });
+      return [{ t: 'group', matrix: IDENTITY, clip, children }];
+    }
+    case 'qr': {
+      if (!e.data) return MISSING;
+      let code: ReturnType<typeof qrPath>;
+      try {
+        code = qrPath(e.data);
+      } catch {
+        // Too much data for a QR code: draw nothing rather than break the side.
+        return MISSING;
+      }
+      const side = Math.min(w, h);
+      const k = side / code.size;
+      const ox = (w - side) / 2;
+      const oy = (h - side) / 2;
+      const out: Prim[] = [];
+      if (e.background)
+        out.push({ t: 'path', d: rectPath(ox, oy, side, side), fill: { color: e.background, opacity } });
+      out.push({
+        t: 'group',
+        matrix: [k, 0, 0, k, ox, oy],
+        children: [{ t: 'path', d: code.d, fill: { color: e.color, opacity }, crisp: true }],
+      });
+      return out;
+    }
+  }
+}
+
+/** One element, in side coordinates: its box transform around its content. */
+export function elementScene(e: Element, assets: Record<string, Asset>, metrics: MetricsProvider | null): GroupPrim {
+  return { t: 'group', matrix: boxMatrix(e), id: e.id, children: elementContent(e, assets, metrics) };
+}
+
+export interface SideSceneOptions {
+  /** The body layout, when the caller already has it (the inside only). */
+  body?: TextLayout;
+  /** Leave out the elements (the canvas draws them itself). */
+  elements?: boolean;
+}
+
+/**
+ * A whole side: the paper colour, the elements back to front and, on the
+ * inside, the letter body on top of them so decorations never hide words.
+ */
+export function sideScene(
+  letter: Letter,
+  fold: FoldLayout,
+  side: SideId,
+  metrics: MetricsProvider | null,
+  options: SideSceneOptions = {},
+): Prim[] {
+  const s = letter[side];
+  const { width, height } = letter.paper;
+  const out: Prim[] = [{ t: 'path', d: rectPath(0, 0, width, height), fill: { color: s.background, opacity: 1 } }];
+  if (options.elements !== false) for (const e of s.elements) out.push(elementScene(e, letter.assets, metrics));
+  if (side === 'inside' && metrics) out.push(...textPrims(options.body ?? layoutBody(letter, fold, metrics)));
+  return out;
+}
+
+/** Every face a list of primitives draws text with. */
+export function sceneFaces(prims: Prim[], out = new Map<string, FaceRef>()): Map<string, FaceRef> {
+  for (const p of prims) {
+    if (p.t === 'text') out.set(faceKey(p.face), p.face);
+    else if (p.t === 'group') sceneFaces(p.children, out);
+  }
+  return out;
+}
+
+/** Every image asset a list of primitives draws. */
+export function sceneImages(prims: Prim[], out = new Map<string, Asset>()): Map<string, Asset> {
+  for (const p of prims) {
+    if (p.t === 'image') out.set(p.asset.id, p.asset);
+    else if (p.t === 'group') sceneImages(p.children, out);
+  }
+  return out;
+}

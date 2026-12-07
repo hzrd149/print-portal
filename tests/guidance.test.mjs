@@ -22,6 +22,9 @@ async function collectTextFiles(directory = root) {
 }
 
 const files = await collectTextFiles();
+/** Every napplet workspace: each one follows the same NIP-5D rules. */
+const napplets = ['napplet', 'letter-forge'];
+const inNapplet = (path) => napplets.some((dir) => path.startsWith(`${dir}/src/`));
 const sources = new Map(
   await Promise.all(files.map(async (path) => [relative(root, path), await readFile(path, 'utf8')])),
 );
@@ -62,11 +65,13 @@ test('rejects retired app-owned bootstrap and probing APIs', () => {
 });
 
 test('keeps normal Nostr examples OUTBOX-first', () => {
-  const main = sources.get('napplet/src/main.tsx');
   const patterns = ['query', 'subscribe', 'publish'].map(
     (operation) => new RegExp(['relay', operation].join('\\.') + '\\s*\\('),
   );
-  for (const pattern of patterns) assert.doesNotMatch(main, pattern);
+  for (const dir of napplets) {
+    const main = sources.get(`${dir}/src/main.tsx`);
+    for (const pattern of patterns) assert.doesNotMatch(main, pattern, dir);
+  }
 
   const joined = (...parts) => parts.join('');
   const directCallPatterns = [
@@ -83,7 +88,7 @@ test('keeps normal Nostr examples OUTBOX-first', () => {
     assert.match(example, directCallPatterns[index]);
   }
   for (const [path, source] of sources) {
-    if (!path.startsWith('napplet/src/')) continue;
+    if (!inNapplet(path)) continue;
     for (const pattern of directCallPatterns) assert.doesNotMatch(source, pattern, path);
   }
 
@@ -107,8 +112,10 @@ test('ships no forked skill body, points agents at skills.sh, and keeps manifest
     assert.doesNotMatch(source, retiredInstallers, path);
   }
 
+  for (const dir of napplets) {
+    assert.match(sources.get(`${dir}/vite.config.ts`), /artifactMode:\s*'single-file'/, dir);
+  }
   const viteConfig = sources.get('napplet/vite.config.ts');
-  assert.match(viteConfig, /artifactMode:\s*'single-file'/);
   // `requires` is allowed once a product has a core task that cannot run
   // without a domain, but it must stay a list of bare domain names.
   const requires = viteConfig.match(/\brequires\s*:\s*\[([^\]]*)\]/);
@@ -184,37 +191,41 @@ test('treats injected optional-domain absence as a normal state', async () => {
 
   // Product code may replace every demo control; it must keep gating optional
   // domains through the injected-namespace check instead of a probe API.
-  const main = sources.get('napplet/src/main.tsx');
-  assert.match(main, /from '\.\/domain-availability\.js'/);
-  assert.match(main, /runtimeHasDomain\(/);
+  for (const dir of napplets) {
+    const main = sources.get(`${dir}/src/main.tsx`);
+    assert.match(main, /from '\.\/domain-availability\.(?:js|ts)'/, dir);
+    assert.match(main, /runtimeHasDomain\(/, dir);
+  }
 });
 
 test('keeps the applet layout contract: no title header, frame-filling root', () => {
-  const html = sources.get('napplet/index.html');
-  const title = html.match(/<title>([^<]*)<\/title>/)?.[1]?.trim();
-  assert.ok(title, 'napplet/index.html keeps a <title> for metadata');
-  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // The runtime shows the napplet's name; do not repeat it as a heading.
-  assert.doesNotMatch(html, new RegExp(`<h[1-6][^>]*>\\s*${escaped}\\s*<`));
-  assert.doesNotMatch(html, /class="[^"]*\b(?:masthead|eyebrow|hero)\b/);
+  for (const dir of napplets) {
+    const html = sources.get(`${dir}/index.html`);
+    const title = html.match(/<title>([^<]*)<\/title>/)?.[1]?.trim();
+    assert.ok(title, `${dir}/index.html keeps a <title> for metadata`);
+    const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // The runtime shows the napplet's name; do not repeat it as a heading.
+    assert.doesNotMatch(html, new RegExp(`<h[1-6][^>]*>\\s*${escaped}\\s*<`));
+    assert.doesNotMatch(html, /class="[^"]*\b(?:masthead|eyebrow|hero)\b/);
 
-  const css = sources.get('napplet/src/styles.css');
-  assert.doesNotMatch(css, /\bbody\s*\{[^}]*min-width/);
-  assert.match(css, /html,\s*body,\s*#app\s*\{[^}]*height:\s*100%/);
+    const css = sources.get(`${dir}/src/styles.css`);
+    assert.doesNotMatch(css, /\bbody\s*\{[^}]*min-width/);
+    assert.match(css, /html,\s*body,\s*#app\s*\{[^}]*height:\s*100%/);
 
-  // The napplet's own components: no title heading and no <form> (the sandbox
-  // lacks allow-forms, so a submit handler would never run).
-  const components = [...sources].filter(([path]) => /^napplet\/src\/.*\.tsx$/.test(path));
-  assert.ok(components.length > 0, 'found the napplet components');
-  for (const [path, source] of components) {
-    assert.doesNotMatch(source, new RegExp(`<h[1-6][^>]*>\\s*${escaped}\\s*<`), path);
-    assert.doesNotMatch(source, /<form[\s>]/, path);
+    // The napplet's own components: no title heading and no <form> (the sandbox
+    // lacks allow-forms, so a submit handler would never run).
+    const components = [...sources].filter(([path]) => path.startsWith(`${dir}/src/`) && path.endsWith('.tsx'));
+    assert.ok(components.length > 0, `found the ${dir} components`);
+    for (const [path, source] of components) {
+      assert.doesNotMatch(source, new RegExp(`<h[1-6][^>]*>\\s*${escaped}\\s*<`), path);
+      assert.doesNotMatch(source, /<form[\s>]/, path);
+    }
   }
 });
 
 test('keeps napplet code off ambient browser authority', () => {
   for (const [path, source] of sources) {
-    if (!path.startsWith('napplet/src/')) continue;
+    if (!inNapplet(path)) continue;
     assert.doesNotMatch(source, /\bfetch\s*\(|\bnew\s+(?:WebSocket|EventSource)\b|\b(?:local|session)Storage\b/, path);
   }
 });
