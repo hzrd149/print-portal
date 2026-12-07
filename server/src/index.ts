@@ -6,6 +6,7 @@ import { PrivateKeySigner } from '@contextvm/sdk/signer';
 import { ApplesauceRelayPool } from '@contextvm/sdk/relay';
 import { EncryptionMode } from '@contextvm/sdk/core';
 import { parsePubkey } from '../../napplet/src/address.ts';
+import { DEFAULT_MAX_PENDING_UPLOADS, MAX_PENDING_UPLOADS_LIMIT } from '../../napplet/src/protocol.ts';
 import { DATA_DIR, resolveRelays, loadServerKey, serverAddress } from './keys.ts';
 import { Portal, who, type BlobPolicy } from './portal.ts';
 import { makeDownloader, relayServerList } from './blob.ts';
@@ -15,7 +16,7 @@ import { makeServer } from './cvm.ts';
 export async function serve(
   printers: string,
   owner?: string,
-  options: { cvmKey?: string; keyFile?: string; relays?: string; maxBlobMib?: number } = {},
+  options: { cvmKey?: string; keyFile?: string; relays?: string; maxBlobMib?: number; maxPending?: number } = {},
 ) {
   const queues = printers
     .split(',')
@@ -27,6 +28,9 @@ export async function serve(
   const maxBlobMib = options.maxBlobMib ?? Number(process.env.MAX_BLOB_MIB ?? 50);
   if (!Number.isFinite(maxBlobMib) || maxBlobMib < 0 || maxBlobMib > 1024)
     throw Error('Set --max-blob-mib or MAX_BLOB_MIB to a number of MiB from 0 to 1024');
+  const maxPending = options.maxPending ?? Number(process.env.MAX_PENDING_UPLOADS || DEFAULT_MAX_PENDING_UPLOADS);
+  if (!Number.isInteger(maxPending) || maxPending < 1 || maxPending > MAX_PENDING_UPLOADS_LIMIT)
+    throw Error(`Set --max-pending or MAX_PENDING_UPLOADS to a whole number from 1 to ${MAX_PENDING_UPLOADS_LIMIT}`);
   const pool = new ApplesauceRelayPool(relays);
   const blobs: BlobPolicy | null = maxBlobMib
     ? {
@@ -38,7 +42,7 @@ export async function serve(
     : null;
   mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const db = new Database(join(DATA_DIR, 'portal.sqlite'));
-  const portal = new Portal(db, queues, cups, blobs);
+  const portal = new Portal(db, queues, cups, blobs, maxPending);
   if (!owner) throw Error('Set the server owner: pass a public key after `serve` or set OWNER.');
   let ownerKey: string;
   try {
@@ -48,7 +52,7 @@ export async function serve(
   }
   portal.setOwner(ownerKey);
   console.log(
-    `Starting: printers ${queues.join(', ')}; owner ${who(ownerKey)}; data ${DATA_DIR}; relays ${relays.join(', ')}; ${blobs ? `downloads up to ${maxBlobMib} MiB` : 'downloads off'}`,
+    `Starting: printers ${queues.join(', ')}; owner ${who(ownerKey)}; data ${DATA_DIR}; relays ${relays.join(', ')}; ${blobs ? `downloads up to ${maxBlobMib} MiB` : 'downloads off'}; up to ${maxPending} pending uploads per user`,
   );
   const known = await listQueues();
   if (!known)

@@ -33,3 +33,58 @@ export interface Job {
   /** Why the job was rejected, failed, stopped, held or cancelled, or why its handoff is unconfirmed. */
   reason?: string | null;
 }
+
+/** Pending uploads per user when the operator sets no `MAX_PENDING_UPLOADS`, and the range allowed. */
+export const DEFAULT_MAX_PENDING_UPLOADS = 3;
+export const MAX_PENDING_UPLOADS_LIMIT = 50;
+/** The longest window, in days, `jobs_stats` and `admin_stats` report. */
+export const MAX_STATS_DAYS = 365;
+
+/** One UTC day of jobs, excluding rejected ones. */
+export interface DayStats {
+  /** The UTC date, `YYYY-MM-DD`. */
+  day: string;
+  jobs: number;
+  /** Copies over those jobs (a job without a `copies` option counts as one). */
+  copies: number;
+}
+
+/** `jobs_stats`: the caller's usage. Totals cover the same window as `days`. */
+export interface JobStats {
+  /** Jobs since UTC midnight that count against the quota (all but rejected ones). */
+  today: number;
+  daily_jobs: number;
+  remaining: number;
+  /** One entry per UTC day, oldest first, ending today. */
+  days: DayStats[];
+  by_status: Record<string, number>;
+  by_printer: Record<string, number>;
+}
+
+/** `admin_stats`: the server overview. Window totals cover the same window as `days`. */
+export interface AdminStats {
+  printers: PrinterStats[];
+  /** Non-terminal jobs on every queue, whenever they were created. */
+  active: number;
+  /** Jobs since UTC midnight on every queue, excluding rejected ones. */
+  today: number;
+  accounts: { total: number; enabled: number; admins: number };
+  days: DayStats[];
+  by_status: Record<string, number>;
+  /** The 10 accounts with the most jobs in the window (excluding rejected ones), most first. */
+  top_users: { pubkey: string; jobs: number }[];
+}
+
+/** One row of the admin audit log. */
+export interface AuditEntry {
+  /** Stable row id; larger is newer. */
+  id: number;
+  actor: string;
+  /** `account`, `grant`, `revoke`, `remove` or `cancel`. */
+  action: string;
+  /** The account's hex pubkey, or the job id for `cancel`. */
+  target: string;
+  /** `account`: JSON `{ before, change }`; `grant`/`revoke`: the queue; `cancel`: the resulting status; `remove`: ''. */
+  detail: string;
+  created: number;
+}

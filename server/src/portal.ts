@@ -1,6 +1,17 @@
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
-import { CHUNK_BYTES, MAX_BYTES, TERMINAL_JOB_STATUSES, type Account, type Job } from '../../napplet/src/protocol.ts';
+import {
+  CHUNK_BYTES,
+  DEFAULT_MAX_PENDING_UPLOADS,
+  MAX_BYTES,
+  TERMINAL_JOB_STATUSES,
+  type Account,
+  type AdminStats,
+  type AuditEntry,
+  type DayStats,
+  type Job,
+  type JobStats,
+} from '../../napplet/src/protocol.ts';
 import { FORMATS, PDF, sniffFormat } from '../../napplet/src/formats.ts';
 import { checkOptions, type PrintCapabilities, type PrintOptions } from '../../napplet/src/print-options.ts';
 import { npub, shortKey } from '../../napplet/src/names.ts';
@@ -50,6 +61,18 @@ export interface BlobPolicy {
 }
 
 const MiB = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
+const DAY_MS = 86_400_000;
+/** This UTC midnight in Unix milliseconds. */
+function utcMidnight() {
+  const midnight = new Date();
+  midnight.setUTCHours(0, 0, 0, 0);
+  return midnight.getTime();
+}
+/** Jobs that count: everything except a confirmed rejection, as the daily quota counts them. */
+const counted = "status<>'rejected'";
+/** A job without a `copies` option prints once (the checked options drop `copies: 1`). */
+const copies = "COALESCE(json_extract(options,'$.copies'),1)";
+
 export class Portal {
   /** Queue capabilities change only when the operator reconfigures CUPS. */
   private capabilityCache = new Map<string, { value: Promise<PrintCapabilities>; expires: number }>();
@@ -58,6 +81,8 @@ export class Portal {
     readonly queues: string[],
     readonly cups: Queue,
     readonly blobs: BlobPolicy | null = null,
+    /** Unfinished uploads each user may hold at once. */
+    readonly maxPending = DEFAULT_MAX_PENDING_UPLOADS,
   ) {
     db.exec(`PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;
       CREATE TABLE IF NOT EXISTS users(pubkey TEXT PRIMARY KEY, admin INTEGER NOT NULL DEFAULT 0,
@@ -78,6 +103,9 @@ export class Portal {
       .all()
       .map((c) => c.name);
     if (!uploadColumns.includes('blob')) db.exec('ALTER TABLE uploads ADD COLUMN blob TEXT');
+    db.exec(`CREATE INDEX IF NOT EXISTS audit_created ON audit(created);
+      CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created);
+      CREATE INDEX IF NOT EXISTS jobs_owner_created ON jobs(owner,created);`);
     this.accountsView();
   }
   /** The server owner, from OWNER on every start; null until `setOwner`. Never stored. */
@@ -220,27 +248,103 @@ export class Portal {
         }
       }
     })();
-    const midnight = new Date();
-    midnight.setUTCHours(0, 0, 0, 0);
     const rows = this.db
       .query<{ printer: string; active: number; today: number }, [number]>(
         `SELECT printer, SUM(${unfinishedJob}) AS active,
-          SUM(created>=? AND status<>'rejected') AS today FROM jobs GROUP BY printer`,
+          SUM(created>=? AND ${counted}) AS today FROM jobs GROUP BY printer`,
       )
-      .all(midnight.getTime());
+      .all(utcMidnight());
     return this.queues.map((name) => {
       const row = rows.find((r) => r.printer === name);
       return { name, active: row?.active ?? 0, today: row?.today ?? 0 };
     });
   }
   jobsToday(owner: string) {
-    const midnight = new Date();
-    midnight.setUTCHours(0, 0, 0, 0);
     return this.db
-      .query<{ n: number }, [string, number]>(
-        "SELECT COUNT(*) n FROM jobs WHERE owner=? AND created>=? AND status<>'rejected'",
+      .query<{ n: number }, [string, number]>(`SELECT COUNT(*) n FROM jobs WHERE owner=? AND created>=? AND ${counted}`)
+      .get(owner, utcMidnight())!.n;
+  }
+  /** The first millisecond of a window of `days` UTC days ending today. */
+  private windowStart(days: number) {
+    return utcMidnight() - (days - 1) * DAY_MS;
+  }
+  /** Counted jobs and copies per UTC day from `start`, zero-filled, oldest first; `owner` null means everyone. */
+  private series(start: number, days: number, owner: string | null): DayStats[] {
+    const rows = this.db
+      .query<DayStats, [number, string | null, string | null]>(
+        `SELECT strftime('%Y-%m-%d',created/1000,'unixepoch') AS day, COUNT(*) AS jobs, SUM(${copies}) AS copies
+          FROM jobs WHERE created>=? AND ${counted} AND (? IS NULL OR owner=?) GROUP BY day`,
       )
-      .get(owner, midnight.getTime())!.n;
+      .all(start, owner, owner);
+    const byDay = new Map(rows.map((r) => [r.day, r]));
+    return Array.from({ length: days }, (_, i) => {
+      const day = new Date(start + i * DAY_MS).toISOString().slice(0, 10);
+      return { day, jobs: byDay.get(day)?.jobs ?? 0, copies: byDay.get(day)?.copies ?? 0 };
+    });
+  }
+  /** Jobs from `start` grouped by `column` (every status, rejected included). */
+  private totals(column: 'status' | 'printer', start: number, owner: string | null) {
+    const rows = this.db
+      .query<{ key: string; n: number }, [number, string | null, string | null]>(
+        `SELECT ${column} AS key, COUNT(*) AS n FROM jobs WHERE created>=? AND (? IS NULL OR owner=?)
+          GROUP BY ${column} ORDER BY ${column}`,
+      )
+      .all(start, owner, owner);
+    return Object.fromEntries(rows.map((r) => [r.key, r.n]));
+  }
+  /** `jobs_stats`: one account's quota and usage over the last `days` UTC days. */
+  jobStats(owner: string, days: number): JobStats {
+    const user = this.user(owner);
+    const start = this.windowStart(days);
+    const today = this.jobsToday(owner);
+    return {
+      today,
+      daily_jobs: user.daily_jobs,
+      remaining: Math.max(0, user.daily_jobs - today),
+      days: this.series(start, days, owner),
+      by_status: this.totals('status', start, owner),
+      by_printer: this.totals('printer', start, owner),
+    };
+  }
+  /** `admin_stats`: queues (refreshed from CUPS), accounts and usage over the last `days` UTC days. */
+  async adminStats(days: number): Promise<AdminStats> {
+    const printers = await this.printerStats();
+    const start = this.windowStart(days);
+    const jobs = this.db
+      .query<{ active: number | null; today: number | null }, [number]>(
+        `SELECT SUM(${unfinishedJob}) AS active, SUM(created>=? AND ${counted}) AS today FROM jobs`,
+      )
+      .get(utcMidnight())!;
+    const accounts = this.db
+      .query<{ total: number; enabled: number | null; admins: number | null }, []>(
+        'SELECT COUNT(*) AS total, SUM(enabled<>0) AS enabled, SUM(admin<>0) AS admins FROM users',
+      )
+      .get()!;
+    return {
+      printers,
+      active: jobs.active ?? 0,
+      today: jobs.today ?? 0,
+      accounts: { total: accounts.total, enabled: accounts.enabled ?? 0, admins: accounts.admins ?? 0 },
+      days: this.series(start, days, null),
+      by_status: this.totals('status', start, null),
+      top_users: this.db
+        .query<{ pubkey: string; jobs: number }, [number]>(
+          `SELECT owner AS pubkey, COUNT(*) AS jobs FROM jobs WHERE created>=? AND ${counted}
+            GROUP BY owner ORDER BY jobs DESC, owner LIMIT 10`,
+        )
+        .all(start),
+    };
+  }
+  /** One page (50 rows) of the audit log, newest first; each filter is an exact match. */
+  auditList(offset: number, filter: { actor?: string; target?: string; action?: string } = {}): AuditEntry[] {
+    const { actor = null, target = null, action = null } = filter;
+    return this.db
+      .query<AuditEntry, (string | number | null)[]>(
+        `SELECT rowid AS id, actor, action, target, detail, created FROM audit
+          WHERE (? IS NULL OR actor=?) AND (? IS NULL OR target=?) AND (? IS NULL OR action=?)
+          ORDER BY created DESC, rowid DESC LIMIT 50 OFFSET ?`,
+      )
+      .all(actor, actor, target, target, action, action, offset);
   }
   expire() {
     const { changes } = this.db.run('DELETE FROM uploads WHERE expires<=?', [Date.now()]);
@@ -274,7 +378,7 @@ export class Portal {
       if (size < 1 || size > (blob ? this.maxBlobBytes : MAX_BYTES))
         throw Error(`Document too large: this print server takes up to ${MiB(blob ? this.maxBlobBytes : MAX_BYTES)}`);
       const row = this.db.query<{ n: number }, [string]>('SELECT COUNT(*) n FROM uploads WHERE owner=?').get(owner)!;
-      if (row.n >= 3) throw Error('Upload limit reached');
+      if (row.n >= this.maxPending) throw Error(`Upload limit reached: at most ${this.maxPending} pending uploads`);
       this.db.run('INSERT INTO uploads(id,owner,size,digest,expires,blob) VALUES(?,?,?,?,?,?)', [
         id,
         owner,
