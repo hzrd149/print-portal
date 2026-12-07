@@ -11,6 +11,7 @@ function fixture() {
       npub: 'npub-public',
       secret: 'existing-signing-key',
       dataDir: '/gateway/data',
+      sharing: { address: '', addresses: [], origin: '' },
       servers: [
         { name: '<office>', pubkey: 'keyA', error: 'Relay <offline>' },
         { name: 'Home', pubkey: 'keyB', error: 'Unexpected bunker://signed-link' },
@@ -33,11 +34,17 @@ function fixture() {
       ],
     })),
     addServer: mock(() => {}),
+    removeServer: mock((_server: string) => true),
+    setSharing: mock((_address: string) => undefined),
+    publicCertificate: mock(() => undefined),
     configurePrinter: mock(() => {}),
     refresh: mock(() => {}),
     cancelJob: mock(() => {}),
-    replaceIdentity: mock((secret: string) => {
-      throw new Error(secret);
+    startIdentityPairing: mock(() => ({ uri: 'nostrconnect://test', id: 'pair-id' })),
+    finishIdentityPairing: mock(async (_id: string) => true),
+    cancelIdentityPairing: mock(() => {}),
+    replaceIdentity: mock((secret?: string) => {
+      if (secret) throw new Error(secret);
     }),
   } satisfies AdminCore;
   const handle = createAdminHandler(core, origin, setupCode);
@@ -120,7 +127,7 @@ test('credentials travel only in same-origin form bodies, never in cookies or li
   const { session, csrf, html } = await login();
   expect(session).not.toBe(csrf);
   for (const [, target] of html.matchAll(/(?:href|action)="([^"]+)"/g)) {
-    expect(target).toMatch(/^(?:#[a-z]+|\/[a-z]+)$/);
+    expect(target).toMatch(/^(?:#[a-z]+|(?:\/[a-z]+)+)$/);
   }
   for (const [tag] of html.matchAll(/<form\b[^>]*>/g)) expect(tag).toContain('method="post"');
   const cookie = `session=${session}; csrf=${csrf}`;
@@ -169,6 +176,19 @@ test('dashboard escapes names, distinguishes queue mappings and submits manageme
   expect(await failed.text()).not.toContain('new-secret');
 });
 
+test('removing a server asks for confirmation and explains outstanding jobs', async () => {
+  const { core, login, post } = fixture();
+  const { session, csrf } = await login();
+  const fields = { session, csrf, id: 'keyA' };
+  const confirmation = await post('/confirmremove', fields);
+  expect(await confirmation.text()).toContain('Remove &lt;office&gt;?');
+  expect(core.removeServer).not.toHaveBeenCalled();
+  core.removeServer.mockReturnValueOnce(false);
+  expect((await post('/remove', fields)).status).toBe(409);
+  expect((await post('/remove', fields)).status).toBe(200);
+  expect(core.removeServer).toHaveBeenCalledWith('keyA');
+});
+
 test('shows safe diagnostics and only offers cancellation for nonterminal jobs', async () => {
   const { html } = await fixture().login();
   expect(html).toContain('Server error: Relay &lt;offline&gt;');
@@ -178,4 +198,23 @@ test('shows safe diagnostics and only offers cancellation for nonterminal jobs',
   expect(html).not.toContain('ac'.repeat(32));
   expect(html.match(/action="\/cancel"/g)).toHaveLength(1);
   expect(html).toMatch(/action="\/cancel"[^<]*(?:<input[^>]*>)*<input type="hidden" name="id" value="3">/);
+});
+
+test('generating requires confirmation and pairing keeps reusable credentials out of the response', async () => {
+  const { core, login, post } = fixture();
+  const { session, csrf } = await login();
+  const fields = { session, csrf };
+  expect((await post('/identity/generate', fields)).status).toBe(400);
+  expect(core.replaceIdentity).not.toHaveBeenCalled();
+  expect((await post('/identity/generate', { ...fields, confirm: 'yes' })).status).toBe(200);
+  expect(core.replaceIdentity).toHaveBeenCalledTimes(1);
+  expect((await post('/identity/pair', {})).status).toBe(401);
+  expect(core.startIdentityPairing).not.toHaveBeenCalled();
+  const pair = await post('/identity/pair', fields);
+  expect(pair.headers.get('cache-control')).toBe('no-store');
+  expect(await pair.text()).toContain('nostrconnect://test');
+  core.finishIdentityPairing.mockResolvedValueOnce(false);
+  expect(await (await post('/identity/finish', { ...fields, id: 'pair-id' })).text()).toContain('Waiting for signer');
+  expect((await post('/identity/finish', { ...fields, id: 'pair-id' })).status).toBe(200);
+  expect(core.finishIdentityPairing).toHaveBeenCalledWith('pair-id');
 });

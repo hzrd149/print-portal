@@ -2,7 +2,9 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateSecretKey } from 'nostr-tools/pure';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { bytesToHex } from 'nostr-tools/utils';
+import { decodeNbunksec } from 'applesauce-signers/helpers/nbunksec';
 import { nsecEncode } from 'nostr-tools/nip19';
 import { BunkerSigner } from 'nostr-tools/nip46';
 import { Identity } from '../src/identity';
@@ -111,6 +113,30 @@ test('isolates same-name queues, preserves URIs and reconciles a lost remote rec
   expect(fixtureState.history).toHaveLength(1);
 });
 
+test('removing a server preserves other queues and refuses to strand active jobs', async () => {
+  const state = fixture(directory());
+  const core = state.start();
+  await core.addServer(first, 'A');
+  await core.addServer(second, 'B');
+  const [a, b] = core.snapshot().printers;
+  const target = a.server === first ? a : b;
+  const other = a.server === first ? b : a;
+  core.configurePrinter(target.id, true, target.name);
+  const wait = Promise.withResolvers<void>();
+  state.holdUpload(wait.promise);
+  const id = await core.submit(target.id, pdf, {});
+  try {
+    expect(await core.removeServer(first)).toBe(false);
+    await core.cancelJob(id);
+    expect(await core.removeServer(first)).toBe(true);
+  } finally {
+    wait.resolve();
+  }
+  expect(core.getJob(id)?.status).toBe('cancelled');
+  expect(core.snapshot().printers.map((p) => p.id)).toEqual([other.id]);
+  expect(core.snapshot().servers.map((s) => s.pubkey)).toEqual([second]);
+});
+
 test('cancelling during upload never hands off to the printer', async () => {
   const dir = directory();
   const state = fixture(dir);
@@ -174,6 +200,87 @@ test('pins bunker public key for login and each signature after restart', async 
     await expect(identity.signer.signEvent({ kind: 1, tags: [], content: '', created_at: 0 })).rejects.toThrow(
       'identity changed',
     );
+  } finally {
+    stub.mockRestore();
+  }
+});
+
+test('pairing persists a standard nbunksec only after confirmation; cancellation keeps the active identity', async () => {
+  const dir = directory();
+  const state = fixture(dir);
+  const core = state.start();
+  const file = join(dir, 'identity.json');
+  const original = readFileSync(file, 'utf8');
+  const approved = Promise.withResolvers<BunkerSigner>();
+  const fromURI = spyOn(BunkerSigner, 'fromURI').mockReturnValue(approved.promise);
+  const remote = {
+    bp: { pubkey: second, relays: ['wss://relay.invalid'], secret: 'temporary' },
+    getPublicKey: async () => first,
+    close: async () => {},
+  } as unknown as BunkerSigner;
+  const fromBunker = spyOn(BunkerSigner, 'fromBunker').mockReturnValue(remote);
+  try {
+    const stale = core.startIdentityPairing();
+    const pairing = core.startIdentityPairing();
+    expect((fromURI.mock.calls[0]![3] as AbortSignal).aborted).toBe(true);
+    await expect(core.finishIdentityPairing(stale.id)).rejects.toThrow('expired');
+    expect(await core.finishIdentityPairing(pairing.id)).toBe(false);
+    const key = fromURI.mock.calls[1]![0];
+    expect(new URL(pairing.uri).hostname).toBe(getPublicKey(key));
+    approved.resolve(remote);
+    await Bun.sleep(0);
+    expect(readFileSync(file, 'utf8')).toBe(original);
+    expect(await core.finishIdentityPairing(pairing.id)).toBe(true);
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    expect(saved.pubkey).toBe(first);
+    expect(decodeNbunksec(saved.key)).toEqual({
+      pubkey: second,
+      local_key: bytesToHex(key),
+      relays: ['wss://relay.invalid'],
+    });
+    expect(JSON.stringify(core.snapshot())).not.toContain(saved.key);
+    const npub = core.snapshot().npub;
+    await stop(core);
+    const restarted = state.start();
+    expect(restarted.snapshot().npub).toBe(npub);
+    await restarted.replaceIdentity();
+    expect(restarted.snapshot().npub).not.toBe(npub);
+    expect(JSON.parse(readFileSync(file, 'utf8')).key).toStartWith('nsec1');
+  } finally {
+    fromURI.mockRestore();
+    fromBunker.mockRestore();
+  }
+});
+
+test('bunker import verifies the signing identity and drops the onboarding secret before saving', async () => {
+  const dir = directory();
+  const core = fixture(dir).start();
+  const file = join(dir, 'identity.json');
+  const old = readFileSync(file, 'utf8');
+  let authorized = false;
+  const signer = {
+    connect: async () => {
+      if (!authorized) throw Error('one-time-secret');
+    },
+    getPublicKey: async () => first,
+    close: async () => {},
+  } as unknown as BunkerSigner;
+  const stub = spyOn(BunkerSigner, 'fromBunker').mockReturnValue(signer);
+  try {
+    const uri = `bunker://${second}?relay=wss://relay.invalid&secret=one-time-secret`;
+    await expect(core.replaceIdentity(uri)).rejects.toThrow('Could not authorize');
+    expect(readFileSync(file, 'utf8')).toBe(old);
+    authorized = true;
+    await core.replaceIdentity(uri);
+    const { key, pubkey } = JSON.parse(readFileSync(file, 'utf8'));
+    expect(pubkey).toBe(first);
+    expect(decodeNbunksec(key)).toEqual({
+      pubkey: second,
+      relays: ['wss://relay.invalid'],
+      local_key: bytesToHex(stub.mock.calls[1]![0]),
+    });
+    await expect(core.replaceIdentity('nbunksec1broken')).rejects.toThrow('Invalid gateway remote');
+    expect(JSON.parse(readFileSync(file, 'utf8')).key).toBe(key);
   } finally {
     stub.mockRestore();
   }

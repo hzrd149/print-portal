@@ -8,7 +8,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
 import { CONTEXT_PATH, LLMS_PATH, fullContext, llmsText } from './src/build/prompts.ts';
 
-// WEB_BASE sets the public path, e.g. /napplet-print-portal/ on GitHub Pages.
+// WEB_BASE sets the public path for hosting under a subfolder; the site itself
+// (https://print-portal.ink/) is served at the root, so the default is /.
 const raw = process.env.WEB_BASE || '/';
 const base = raw.endsWith('/') ? raw : `${raw}/`;
 
@@ -121,6 +122,12 @@ export default defineConfig({
       includeAssets: ['icon-256.png', 'apple-touch-icon.png'],
       injectManifest: {
         globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest}', '**/*latin*.woff2'],
+        // The VR station (three.js, the scene, the QR decoder and its fonts) is not
+        // precached for every visitor: src/sw.ts caches it on the first visit to /vr.
+        globIgnores: [
+          '**/assets/{world,three.core,station,jsQR,VrPage}-*',
+          '**/assets/{orbitron,share-tech-mono}-*',
+        ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       manifest: {

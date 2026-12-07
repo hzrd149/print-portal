@@ -200,7 +200,18 @@ export class VrBridge {
   private thumbs = new Map<string, HTMLCanvasElement>();
   private drawing = new Set<string>();
   /** The document the PRINT button sent, and the failure it had before, to spot a new one. */
-  private printing: { id: string; failure?: Problem } | null = null;
+  /**
+   * The send being followed: the document's digest, plus the tray ids of earlier
+   * sends of the same bytes that were already done when it started (a reprint
+   * shares its digest with them, so they must never be mistaken for it).
+   */
+  private printing: { id: string; failure?: Problem; earlier: Set<string> } | null = null;
+
+  /** The tray item of the send being followed. */
+  private printingDoc() {
+    const p = this.printing;
+    return p ? this.state.docs.findLast((d) => d.id === p.id && !p.earlier.has(d.trayId)) : undefined;
+  }
 
   constructor(private readonly config: BridgeOptions = {}) {}
 
@@ -264,7 +275,7 @@ export class VrBridge {
 
   /** The send in progress for the loaded document, or null. */
   get busy(): Busy | null {
-    const doc = this.printing && this.state.docs.find((d) => d.id === this.printing!.id);
+    const doc = this.printingDoc();
     if (!doc || (doc.status !== 'queued' && doc.status !== 'sending')) return null;
     return { label: doc.progress?.label ?? 'Waiting', progress: doc.progress?.share ?? null };
   }
@@ -307,7 +318,7 @@ export class VrBridge {
   private followPrint() {
     const printing = this.printing;
     if (!printing) return;
-    const doc = this.state.docs.findLast((d) => d.id === printing.id);
+    const doc = this.printingDoc();
     if (!doc) {
       this.printing = null;
       return;
@@ -384,7 +395,8 @@ export class VrBridge {
       return this.say(this.state.connection.problem?.title ?? this.state.connection.label, 'warn');
     const problem = this.problem;
     if (problem) return this.say(problem, 'error');
-    this.printing = { id: doc.id, failure: doc.failure };
+    const earlier = new Set(this.state.docs.filter((d) => d.id === doc.id && d.status === 'done').map((d) => d.trayId));
+    this.printing = { id: doc.id, failure: doc.failure, earlier };
     if (this.actions.send(doc.trayId)) this.say(`Sending ${doc.name} to ${this.printer}`);
     // When nothing was queued the tray marked the document failed; the next update says why.
   }

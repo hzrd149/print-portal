@@ -186,6 +186,25 @@ describe('VrBridge', () => {
     expect(bridge.visibleJobs).toHaveLength(0);
   });
 
+  it('follows a reprint of the same bytes, not the earlier send', async () => {
+    const { tray, bridge, cues } = harness();
+    const doc = await memo();
+    tray.add([doc]);
+    bridge.load(doc.digest);
+    bridge.print();
+    await tray.queue.idle();
+    expect(cues.filter((c) => c === 'printed')).toHaveLength(1);
+
+    // The same file again: the done item and the new one share a digest.
+    tray.add([await memo()]);
+    bridge.load(doc.digest);
+    bridge.print();
+    expect(bridge.busy).not.toBeNull();
+    await tray.queue.idle();
+    expect(cues.filter((c) => c === 'printed')).toHaveLength(2);
+    expect(bridge.busy).toBeNull();
+  });
+
   it('keeps a document loaded after a failed send and says why', async () => {
     const { tray, bridge, cues } = harness({ failUpload: true });
     const doc = await memo();

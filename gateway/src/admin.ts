@@ -4,6 +4,7 @@ import { adminAsset } from './admin-assets.ts';
 export interface AdminSnapshot {
   npub: string;
   dataDir: string;
+  sharing: { address: string; addresses: string[]; origin: string; error?: string };
   servers: readonly { pubkey: string; name: string; error?: string | null }[];
   printers: readonly {
     id: string;
@@ -27,9 +28,15 @@ export interface AdminSnapshot {
 export interface AdminCore {
   snapshot(): AdminSnapshot | Promise<AdminSnapshot>;
   addServer(address: string, name: string): unknown;
+  removeServer(server: string): Promise<boolean> | boolean;
+  setSharing(address: string): string | undefined;
+  publicCertificate(): string | undefined;
   refresh(server: string): unknown;
   configurePrinter(id: string, enabled: boolean, name: string): unknown;
-  replaceIdentity(secret: string): unknown;
+  replaceIdentity(secret?: string): unknown;
+  startIdentityPairing(): { uri: string; id: string };
+  finishIdentityPairing(id: string): Promise<boolean>;
+  cancelIdentityPairing(): void;
   cancelJob(id: number): unknown;
 }
 
@@ -39,10 +46,18 @@ function escape(value: string | number) {
   return Bun.escapeHTML(String(value));
 }
 
+function displayName(value: string, fallback: string) {
+  return !value.trim() || /^(?:[a-f0-9]{64}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(value.trim())
+    ? fallback
+    : value;
+}
+
 function diagnostic(label: string, message?: string | null) {
   if (!message) return '';
   // Signer failures can quote an nsec, raw key or a remote signer connection string.
-  const sensitive = /nsec1|bunker:|nostrconnect:|[a-f0-9]{64}|secret|private[\s_-]*key|token|password/i.test(message);
+  const sensitive = /nsec1|nbunksec1|bunker:|nostrconnect:|[a-f0-9]{64}|secret|private[\s_-]*key|token|password/i.test(
+    message,
+  );
   return `<p>${label}: ${sensitive ? 'Details withheld because they may contain credentials.' : escape(message)}</p>`;
 }
 
@@ -83,24 +98,34 @@ function dashboard(state: AdminSnapshot, session: Session) {
   function idField(id: string | number) {
     return `<input type="hidden" name="id" value="${escape(id)}">`;
   }
-  const names = new Map(state.servers.map((s) => [s.pubkey, s.name]));
+  const names = new Map(state.servers.map((s) => [s.pubkey, displayName(s.name, 'Print server')]));
+  const identifiers = [
+    ...state.servers.map((s) => `Server ${names.get(s.pubkey)}: ${s.pubkey}`),
+    ...state.printers.map(
+      (p) => `Printer ${displayName(p.name, 'Printer')} on ${names.get(p.server) ?? 'Unknown server'}: ${p.id}`,
+    ),
+    ...state.jobs.filter((j) => j.uuid).map((j) => `Job ${j.id}: ${j.uuid}`),
+  ].join('\n');
   const servers = state.servers
     .map(
-      (s) => `<li>${escape(s.name)} <code>${escape(s.pubkey)}</code>
+      (s) => `<li><strong>${escape(names.get(s.pubkey)!)}</strong>
     ${diagnostic('Server error', s.error)}
-    ${form('refresh', idField(s.pubkey), 'Refresh queues')}</li>`,
+    ${form('refresh', idField(s.pubkey), 'Refresh queues')}
+    ${form('confirmremove', idField(s.pubkey), 'Remove server…')}</li>`,
     )
     .join('');
   const printers = state.printers
     .map(
-      (p) => `<li><strong>${escape(p.name)}</strong>
-    — ${escape(names.get(p.server) || p.server)} / ${escape(p.queue)} <code>${escape(p.server)}</code>
+      (p) => `<li><strong>${escape(displayName(p.name, 'Printer'))}</strong>
+    — ${escape(names.get(p.server) ?? 'Unknown server')} / ${escape(displayName(p.queue, 'Print queue'))}
     <p><span class="badge">${p.enabled ? 'Exposed' : 'Unexposed'}</span> <span class="badge${p.ready ? ' ready' : ''}">${p.ready ? 'Ready' : 'Unavailable'}</span></p>
-    <label>Printer URI <input readonly value="${escape(p.uri)}"></label>
+    <details><summary>Printer addresses for setup</summary><label>Printer URI <input readonly value="${escape(p.uri)}"></label>
+    ${state.sharing.origin && p.enabled ? `<label>LAN printer URI <input readonly value="${escape(state.sharing.origin)}/printers/${encodeURIComponent(p.id)}"></label>` : ''}
+    </details>
     ${form(
       'printer',
       idField(p.id) +
-        `<label>Display name <input name="name" required value="${escape(p.name)}"></label>
+        `<label>Display name <input name="name" required value="${escape(displayName(p.name, 'Printer'))}"></label>
     <label><input type="checkbox" name="enabled" value="yes"${p.enabled ? ' checked' : ''}> Expose printer</label>`,
       'Save printer',
     )}</li>`,
@@ -108,8 +133,7 @@ function dashboard(state: AdminSnapshot, session: Session) {
     .join('');
   const jobs = state.jobs
     .map(
-      (j) => `<li>Job ${escape(j.id)} · ${escape(j.printer)} · ${escape(j.status)}
-    ${j.uuid ? `<code>${escape(j.uuid)}</code>` : ''}
+      (j) => `<li>Job ${escape(j.id)} · ${escape(displayName(j.printer, 'Printer'))} · ${escape(j.status)}
     ${j.created ? escape(new Date(j.created * 1000).toUTCString()) : ''}
     ${diagnostic('Reason', j.reason)}
     ${TERMINAL_JOB_STATUSES.includes(j.status) ? '' : form('cancel', idField(j.id), 'Cancel job')}</li>`,
@@ -123,10 +147,41 @@ function dashboard(state: AdminSnapshot, session: Session) {
       'Add server',
     )}</section>
     <section id="jobs"><h2>Jobs</h2>${jobs ? `<ul>${jobs}</ul>` : 'No jobs.'}</section>
-    <section id="settings"><h2>Settings</h2><label>Gateway npub <input readonly value="${escape(state.npub)}"></label>
+    <section id="settings"><h2>Settings</h2>
+    <details class="setting"><summary>Printer sharing <span class="badge">${state.sharing.address ? `Local computer and LAN (${escape(state.sharing.address)})` : 'This computer only'}</span></summary>
+    ${diagnostic('Sharing', state.sharing.error)}
+    ${
+      state.sharing.address
+        ? form('certificate', '', 'Download public LAN certificate') +
+          form('sharing', '', 'Switch to this computer only')
+        : state.sharing.addresses.length
+          ? form(
+              'sharing',
+              `<label>LAN address <select name="address">${state.sharing.addresses.map((a) => `<option>${escape(a)}</option>`).join('')}</select></label>
+      <p>Share every exposed printer. Computers with the printing password can print, see jobs and cancel them.</p>`,
+              'Enable LAN printing',
+            )
+          : '<p>No private IPv4 LAN interface is available.</p>'
+    }
+    </details>
+    <details class="setting"><summary>Gateway identity</summary>
+    <label>Public address (npub) <input readonly value="${escape(state.npub)}"></label>
+    <p>Give this address to the print server owner to authorize the gateway.</p>
+    <details><summary>Change identity</summary>
+    <p>Finish active jobs first. The new identity needs access to each print server.</p>
+    ${form('identity', '<label>New nsec, nbunksec or bunker URI <input type="password" name="secret" autocomplete="off" required></label>', 'Replace identity')}
+    ${form('identity/generate', '<label><input type="checkbox" name="confirm" value="yes" required> Replace the current identity with a new local key</label>', 'Generate new nsec')}
+    ${form('identity/pair', '', 'Pair with a remote signer')}
+    </details></details>
+    <details class="setting"><summary>Storage and diagnostics</summary>
     <p>Storage location: <code>${escape(state.dataDir)}</code></p>
-    <p>Drain active jobs before replacing the identity. Authorize the replacement on each print server.</p>
-    ${form('identity', '<label>New nsec or bunker URI <input type="password" name="secret" autocomplete="off" required></label>', 'Replace identity')}
+    ${
+      identifiers
+        ? `<label>Diagnostic IDs · Select and copy for support.
+    <textarea readonly rows="5" spellcheck="false">${escape(identifiers)}</textarea></label>`
+        : ''
+    }
+    </details>
     ${form('logout', '', 'Sign out')}</section>`);
 }
 
@@ -154,7 +209,10 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     if (url.origin !== origin || request.headers.get('host') !== site.host) return response('Forbidden', 403);
-    if (session && session.expires <= Date.now()) session = undefined;
+    if (session && session.expires <= Date.now()) {
+      core.cancelIdentityPairing();
+      session = undefined;
+    }
     if (request.method === 'GET') {
       if (url.pathname !== '/') return (await adminAsset(url.pathname)) ?? response('Not found', 404);
       return response(
@@ -200,6 +258,42 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
           if (!id) return notice(current, 'Missing server', 400);
           await core.refresh(id);
           break;
+        case '/sharing': {
+          const password = core.setSharing(data.get('address')?.trim() ?? '');
+          if (password)
+            return notice(
+              current,
+              `LAN printing enabled. Username: <code>print</code>. Password (shown once): <code>${escape(password)}</code>. Install the public LAN certificate on each client.`,
+              200,
+            );
+          break;
+        }
+        case '/certificate': {
+          const cert = core.publicCertificate();
+          if (!cert) return notice(current, 'LAN sharing is off.', 404);
+          return new Response(cert, {
+            headers: {
+              'Content-Type': 'application/x-pem-file',
+              'Content-Disposition': 'attachment; filename="gateway-lan.crt"',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+        case '/confirmremove': {
+          const server = (await core.snapshot()).servers.find((s) => s.pubkey === id);
+          if (!server) return notice(current, 'Server not found.', 404);
+          return response(
+            page(`<section><h2>Remove ${escape(displayName(server.name, 'Print server'))}?</h2>
+            <p>Its printers will no longer be available through this gateway. Completed job history is kept.</p>
+            ${sessionForm(current, 'remove', `<input type="hidden" name="id" value="${escape(server.pubkey)}">`, 'Remove server')}
+            ${sessionForm(current, 'dashboard', '', 'Keep server')}</section>`),
+          );
+        }
+        case '/remove':
+          if (!id) return notice(current, 'Missing server', 400);
+          if (!(await core.removeServer(id)))
+            return notice(current, 'Finish or cancel active jobs on this server before removing it.', 409);
+          break;
         case '/printer':
           if (!id || !name) return notice(current, 'Missing printer or display name', 400);
           await core.configurePrinter(id, data.get('enabled') === 'yes', name);
@@ -210,12 +304,38 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
           await core.replaceIdentity(secret);
           break;
         }
+        case '/identity/generate':
+          if (data.get('confirm') !== 'yes') return notice(current, 'Confirm identity replacement.', 400);
+          await core.replaceIdentity();
+          break;
+        case '/identity/pair': {
+          const { uri, id } = core.startIdentityPairing();
+          return response(
+            page(`<h2>Pair a remote signer</h2><p>Copy this link into your signer and approve the gateway within five minutes.</p>
+            <label>Pairing link <input readonly value="${escape(uri)}"></label>
+            ${sessionForm(current, 'identity/finish', `<input type="hidden" name="id" value="${escape(id)}">`, 'Finish pairing and replace identity')}
+            ${sessionForm(current, 'identity/cancel', '', 'Cancel pairing')}`),
+          );
+        }
+        case '/identity/finish':
+          if (!id) return notice(current, 'Missing pairing.', 400);
+          if (!(await core.finishIdentityPairing(id)))
+            return response(
+              page(`Waiting for signer approval.
+            ${sessionForm(current, 'identity/finish', `<input type="hidden" name="id" value="${escape(id)}">`, 'Finish pairing and replace identity')}
+            ${sessionForm(current, 'identity/cancel', '', 'Cancel pairing')}`),
+            );
+          break;
+        case '/identity/cancel':
+          core.cancelIdentityPairing();
+          break;
         case '/cancel':
           if (!id || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))
             return notice(current, 'Invalid job ID', 400);
           await core.cancelJob(Number(id));
           break;
         case '/logout':
+          core.cancelIdentityPairing();
           session = undefined;
           return response('', 303, { Location: '/' });
         default:
