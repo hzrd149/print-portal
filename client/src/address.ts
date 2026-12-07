@@ -1,14 +1,27 @@
-// Server addresses: an nprofile (pubkey + relays) or a bare hex pubkey. Pure,
-// so it can be unit-tested outside a runtime.
+/**
+ * Server addresses: an nprofile (pubkey + relays) or a bare hex pubkey, and
+ * user keys as npub, nprofile or hex. Uses `nostr-tools/nip19`.
+ *
+ * @example
+ * ```ts
+ * import { parseServerAddress, serverAddress } from "@print-portal/client/address";
+ *
+ * const server = parseServerAddress("nprofile1…"); // { pubkey, relays }
+ * console.log(serverAddress(server));
+ * ```
+ *
+ * @module
+ */
 import { decode as decodeNip19, nprofileEncode } from 'nostr-tools/nip19';
 import type { ServerRef } from './protocol.ts';
 
 export type { ServerRef };
 
-export const HEX64 = /^[0-9a-f]{64}$/i;
+/** A 64-character hex key. */
+export const HEX64: RegExp = /^[0-9a-f]{64}$/i;
 
 /** ContextVM relays used when an address names no relays. */
-export const DEFAULT_RELAYS = ['wss://relay.contextvm.org', 'wss://bucket.coracle.social'];
+export const DEFAULT_RELAYS: string[] = ['wss://relay.contextvm.org', 'wss://bucket.coracle.social'];
 
 /** Decode a server address (nprofile, or a 64-hex pubkey) into a CVM server ref. */
 export function parseServerAddress(input: string): ServerRef {

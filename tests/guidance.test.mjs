@@ -289,6 +289,26 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
   }
 });
 
+test('publishes the client package to JSR in lockstep with the server', async () => {
+  const jsr = JSON.parse(sources.get('client/jsr.json'));
+  const pkg = JSON.parse(sources.get('client/package.json'));
+  const server = JSON.parse(sources.get('server/package.json'));
+  assert.equal(jsr.name, '@print-portal/client');
+  assert.equal(jsr.name, pkg.name, 'client/jsr.json and client/package.json share the name');
+  assert.equal(jsr.version, server.version, 'client/jsr.json version equals server/package.json');
+  assert.equal(pkg.version, server.version, 'client/package.json version equals server/package.json');
+  assert.ok(jsr.exports['.'], 'client/jsr.json exports the core');
+  for (const [name, path] of Object.entries(jsr.exports)) {
+    assert.ok(!name.includes('*'), `JSR has no wildcard exports: ${name}`);
+    const file = join('client', path);
+    assert.ok(sources.has(file), `client/jsr.json export ${name} points at a missing file: ${path}`);
+    // The workspace resolves the same subpath to the same file.
+    if (pkg.exports[name]) assert.equal(pkg.exports[name], path, `client/package.json export ${name}`);
+  }
+  const workflow = await readFile(join(root, '.github/workflows/jsr.yml'), 'utf8');
+  assert.match(workflow, /client-v\*/, 'the JSR workflow publishes on client-v* tags');
+});
+
 test('keeps the website gateway setup in step with the gateway code', async () => {
   const steps = await import('../website/src/components/gateway/steps.ts');
   const config = sources.get('gateway/src/config.ts');

@@ -3,35 +3,51 @@
 // `./napplet`, an in-memory MCP link in tests). The user's own signer signs
 // exactly one event per sign in: the kind-21316 login proof that binds the
 // transport's session to the user. Pure: WebCrypto only.
+// Keep this file to erasable TypeScript (no parameter properties or enums):
+// Node runs it with type stripping.
 import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account, type Job, type ServerRef } from './protocol.ts';
 import type { BlobRef } from './blob.ts';
 import type { PrintCapabilities, PrintOptions } from './print-options.ts';
 import type { ToolArgs, ToolName, ToolResult } from './tools.ts';
 import { print, type PrintDoc, type PrintOpts } from './print.ts';
 
+/** An unsigned Nostr event. */
 export interface EventTemplate {
+  /** The event kind. */
   kind: number;
+  /** Unix seconds. */
   created_at: number;
+  /** The event content. */
   content: string;
+  /** The event tags. */
   tags: string[][];
 }
 
+/** A signed Nostr event. */
 export interface SignedEvent extends EventTemplate {
+  /** The event id, hex. */
   id: string;
+  /** The signer's hex pubkey. */
   pubkey: string;
+  /** The Schnorr signature, hex. */
   sig: string;
 }
 
 /** The part of a Nostr signer the login needs. */
 export interface ProofSigner {
+  /** The user's hex pubkey. */
   getPublicKey(): Promise<string>;
+  /** Sign an event as the user (here: the kind-21316 login proof). */
   signEvent(template: EventTemplate): Promise<SignedEvent>;
 }
 
 /** What a tool call returns: an MCP `CallToolResult`, reduced to the fields the client reads. */
 export interface ToolCallResult {
+  /** Text content; on an error, the first text item is the message. */
   content?: readonly { type: string; text?: string }[];
+  /** The result object. */
   structuredContent?: unknown;
+  /** Set when the tool refused the call. */
   isError?: boolean;
 }
 
@@ -59,12 +75,17 @@ export interface CallOptions {
 
 /** `printers_list` with defaults filled in; the gateway uses it. */
 export interface PrinterList {
+  /** The queues the user may print to. */
   printers: string[];
+  /** MIME types each queue accepts. */
   formats: Record<string, string[]>;
+  /** Each queue's capabilities (null when CUPS did not report them). */
   options: Record<string, PrintCapabilities | null>;
+  /** The largest blob document the server downloads; 0 = no downloads. */
   maxBlobBytes: number;
 }
 
+/** The phases of `login`: reaching the server, signing the proof, the server checking it. */
 export type LoginStep = 'contact' | 'sign' | 'verify';
 
 /** The upload a document still needs before `jobs_submit`. */
@@ -75,14 +96,27 @@ export const SESSION_EXPIRED = 'Sign in again';
 
 /** The print portal tools, with sign in, automatic re-login and the upload loop. */
 export class PrintClient {
+  /** The signed-in account, set by `login()` and cleared by `logout()`. */
   account?: Account;
+  /** The print server this client talks to. */
+  readonly server: ServerRef;
+  /** What carries the tool calls. */
+  readonly transport: Transport;
+  private readonly signer: ProofSigner;
   private user?: string;
 
-  constructor(
-    readonly server: ServerRef,
-    readonly transport: Transport,
-    private readonly signer: ProofSigner,
-  ) {}
+  /**
+   * A client for one print server, not signed in yet: call `login()` first.
+   *
+   * @param server The print server's pubkey and relays (see `parseServerAddress` in `./address`).
+   * @param transport Carries the tool calls: `nostrTransport` from `./nostr`, `nappletTransport` from `./napplet`, or your own.
+   * @param signer The user's signer; it signs only the kind-21316 login proof.
+   */
+  constructor(server: ServerRef, transport: Transport, signer: ProofSigner) {
+    this.server = server;
+    this.transport = transport;
+    this.signer = signer;
+  }
 
   /** The signed-in user's hex pubkey (asks the signer once). */
   async pubkey(): Promise<string> {
@@ -91,6 +125,7 @@ export class PrintClient {
 
   /** Call a tool; a name from `Tools` types its arguments and result. Throws the server's error text. */
   call<N extends ToolName>(name: N, args?: ToolArgs<N>, opts?: CallOptions): Promise<ToolResult<N>>;
+  /** Call a tool by any name (for tools newer than this library); `T` is the result type. */
   call<T>(name: string, args?: Record<string, unknown>, opts?: CallOptions): Promise<T>;
   async call(name: string, args: Record<string, unknown> = {}, opts: CallOptions = {}): Promise<unknown> {
     const { timeoutMs = 20_000, retry = true } = opts;
@@ -186,10 +221,12 @@ export class PrintClient {
     return print(this, doc, opts);
   }
 
+  /** A job's current state (`jobs_get`; the server asks CUPS again unless it is terminal). */
   job(id: string): Promise<Job> {
     return this.call('jobs_get', { id });
   }
 
+  /** Cancel one of your jobs (`jobs_cancel`). */
   cancel(id: string): Promise<Job> {
     return this.call('jobs_cancel', { id });
   }
@@ -209,6 +246,7 @@ export class PrintClient {
   }
 }
 
+/** Standard base64 of `bytes`, as `uploads_put` takes it. */
 export function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

@@ -1,4 +1,6 @@
 // Why printing a document failed, sorted into what the caller should do next.
+// Keep this file to erasable TypeScript (no parameter properties or enums):
+// Node runs it with type stripping.
 import { errorText } from './jobs.ts';
 
 /**
@@ -11,13 +13,20 @@ export type PrintErrorKind = 'upload-limit' | 'upload-lost' | 'unanswered' | 're
 
 /** A failed `print()`. The message is the original error text (the server's own words when it answered). */
 export class PrintError extends Error {
+  /** Always `PrintError`. */
   override name = 'PrintError';
-  constructor(
-    message: string,
-    readonly kind: PrintErrorKind,
-    options?: { cause?: unknown },
-  ) {
+  /** What to do next; see `PrintErrorKind`. */
+  readonly kind: PrintErrorKind;
+  /**
+   * A print failure of the given kind.
+   *
+   * @param message The error text.
+   * @param kind What the caller should do next.
+   * @param options `cause`: the original error.
+   */
+  constructor(message: string, kind: PrintErrorKind, options?: { cause?: unknown }) {
     super(message, options);
+    this.kind = kind;
   }
 }
 

@@ -2,6 +2,7 @@
 import { isTerminal } from './jobs.ts';
 import type { Job } from './protocol.ts';
 
+/** Options for `watchJob`. */
 export interface WatchOptions {
   /** How often to ask the server, in milliseconds; 3000 by default. */
   intervalMs?: number;

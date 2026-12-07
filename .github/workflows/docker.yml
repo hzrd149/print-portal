@@ -22,8 +22,14 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 26
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - run: bun install --frozen-lockfile
       - run: bun run verify
+      # The client library's core under Node (type stripping) and Deno, plus the JSR package check.
+      - run: bun run client:smoke
+      - run: bun run client:check:jsr
 
   image:
     needs: verify

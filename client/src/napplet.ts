@@ -1,13 +1,35 @@
-// Napplet adapters: the shell's NAP-CVM, NAP-OUTBOX, NAP-IDENTITY and
-// NAP-UPLOAD domains as a print portal `Transport`, `ProofSigner` and
-// `BlobUploader`. Structural types only: pass the `@napplet/sdk` objects
-// (`cvm`, `outbox`, `identity`, `upload`); this module never imports them.
+/**
+ * Napplet adapters: the shell's NAP-CVM, NAP-OUTBOX, NAP-IDENTITY and
+ * NAP-UPLOAD domains as a print portal `Transport`, `ProofSigner` and
+ * `BlobUploader`. Structural types only: pass the `@napplet/sdk` objects
+ * (`cvm`, `outbox`, `identity`, `upload`); this module never imports them, so
+ * a napplet bundle pulls in neither `@contextvm/sdk` nor `blossom-client-sdk`.
+ *
+ * @example
+ * ```ts
+ * import { cvm, identity, outbox, upload } from "@napplet/sdk";
+ * import { PrintClient } from "@print-portal/client";
+ * import { nappletSigner, nappletTransport, nappletUploader } from "@print-portal/client/napplet";
+ *
+ * const user = await identity.getPublicKey();
+ * const client = new PrintClient(
+ *   server,
+ *   nappletTransport({ cvm, identity, user }, server),
+ *   nappletSigner(outbox, identity, server),
+ * );
+ * await client.login();
+ * await client.print(doc, { printer: "office", uploader: nappletUploader(upload) });
+ * ```
+ *
+ * @module
+ */
 import type { ProofSigner, SignedEvent, EventTemplate, ToolCallResult, Transport } from './client.ts';
 import type { BlobLocations, BlobUploader } from './print.ts';
 import type { ServerRef } from './protocol.ts';
 
 /** The part of NAP-CVM (`cvm` from `@napplet/sdk`) the transport uses. */
 export interface NappletCvm {
+  /** Call a tool on a CVM server through the shell. */
   callTool(
     server: ServerRef,
     name: string,
@@ -18,11 +40,13 @@ export interface NappletCvm {
 
 /** The part of NAP-IDENTITY (`identity`) the adapters use. */
 export interface NappletIdentity {
+  /** The signed-in user's hex pubkey. */
   getPublicKey(): Promise<string>;
 }
 
 /** The part of NAP-OUTBOX (`outbox`) the signer uses. */
 export interface NappletOutbox {
+  /** Sign and publish an event; returns the signed event. */
   publish(
     template: EventTemplate,
     options?: { relays?: string[]; toOutbox?: boolean },
@@ -31,23 +55,35 @@ export interface NappletOutbox {
 
 /** An upload's state as NAP-UPLOAD reports it. */
 export interface NappletUploadResult {
+  /** False when the upload failed. */
   ok: boolean;
+  /** The id to follow it with `status`. */
   uploadId: string;
+  /** `pending`, `uploading`, `complete`, `failed` or `cancelled`. */
   status: string;
+  /** Which kind of file host took it, e.g. `blossom`. */
   rail: string;
+  /** Where the blob is, once complete. */
   url?: string;
+  /** Other copies. */
   fallbackUrls?: string[];
+  /** SHA-256 of the stored bytes, as the host reports it. */
   sha256?: string;
+  /** Why it failed. */
   error?: string;
 }
 
 /** The part of NAP-UPLOAD (`upload`) the uploader uses. */
 export interface NappletUpload {
+  /** Start an upload. */
   upload(request: { data: Blob | ArrayBuffer; mimeType?: string; noTransform?: boolean }): Promise<NappletUploadResult>;
+  /** An upload's current state. */
   status(uploadId: string): Promise<NappletUploadResult & { bytesSent?: number; bytesTotal?: number }>;
 }
 
+/** Options for `nappletTransport`. */
 export interface NappletTransportOptions {
+  /** NAP-CVM (`cvm` from `@napplet/sdk`). */
   cvm: NappletCvm;
   /** With `user`, every call first checks the shell still has that user signed in. */
   identity?: NappletIdentity;
@@ -93,6 +129,7 @@ export function nappletSigner(outbox: NappletOutbox, identity: NappletIdentity, 
   };
 }
 
+/** Options for `nappletUploader`. */
 export interface NappletUploaderOptions {
   /** How often to ask about an unfinished upload, in milliseconds; 1000 by default. */
   pollMs?: number;

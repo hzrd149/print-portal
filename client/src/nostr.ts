@@ -1,11 +1,31 @@
-// ContextVM over Nostr relays: the transport browsers, Bun, Deno and Node
-// use. The SDK loads on first use, so importing this module stays cheap.
+/**
+ * ContextVM over Nostr relays: the transport browsers, Bun, Deno and Node use.
+ * The SDK (`@contextvm/sdk`) loads on first use, so importing this module
+ * stays cheap.
+ *
+ * @example
+ * ```ts
+ * import { prepare, watchJob } from "@print-portal/client";
+ * import { parseServerAddress } from "@print-portal/client/address";
+ * import { connect } from "@print-portal/client/nostr";
+ *
+ * const server = parseServerAddress("nprofile1…");
+ * const client = await connect(server, signer); // signer: { getPublicKey, signEvent }
+ * await client.login();
+ * const job = await client.print(await prepare(bytes), { printer: "office" });
+ * for await (const state of watchJob(client, job.id)) console.log(state.status);
+ * await client.logout();
+ * ```
+ *
+ * @module
+ */
 import type { Client } from '@contextvm/mcp-sdk/client/index.js';
 import type { Transport as McpTransport } from '@contextvm/mcp-sdk/shared/transport.js';
 import type { NostrSigner, RelayHandler } from '@contextvm/sdk/core';
 import { PrintClient, type ProofSigner, type ToolCallResult, type Transport } from './client.ts';
 import type { ServerRef } from './protocol.ts';
 
+/** Options for `nostrTransport` and `connect`. */
 export interface NostrTransportOptions {
   /**
    * The CVM session key the transport signs and encrypts with (needs NIP-44).
@@ -22,9 +42,11 @@ export interface NostrTransportOptions {
 
 /** A transport over an MCP client whose session key is known. */
 export interface NostrTransport extends Transport {
+  /** The session pubkey (hex) the server sees. */
   readonly session: string;
   /** The underlying MCP client, e.g. for `listTools`. */
   readonly client: McpClient;
+  /** Close the MCP client and its relay connections. */
   close(): Promise<void>;
 }
 
