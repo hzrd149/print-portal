@@ -131,7 +131,20 @@ The napplet runs inside a NIP-5D shell. It needs the shell's `identity`, `outbox
 
 ### The gateway
 
-To print from ordinary desktop apps, run the [gateway](gateway/README.md) on a Linux workstation. It has its own npub: add it as an account and grant it queues like any user.
+The gateway gives a Linux computer ordinary printers that forward to Print Portal servers, so any app can print from its usual print dialog. It needs Bun and, to print from apps, a local CUPS. It takes PDF only (CUPS converts what apps print) and has no printer discovery, so you add printers by URI. Its two listeners bind to `127.0.0.1` (IPP on 8631, the operator portal on 8632), and every program on the computer can print, list and cancel jobs through it.
+
+1. **Run it.** From a checkout, `bun install --frozen-lockfile`, then `bun gateway` (`bun gateway --help` lists `--data-dir`, `--service`, `--ipp-port` and `--admin-port`). Leave it running.
+2. **Sign in.** Open the operator portal URL it prints and enter the one-time setup code from the terminal.
+3. **Its identity.** The gateway signs in as its own Nostr account, a key it generates in its data directory. Copy its npub from Settings and have the server's owner add it and grant it queues, like any user. To sign with a remote signer instead, use **Pair with a remote signer** (a `nostrconnect://` link) or paste a `bunker://` URI under Settings.
+4. **Add a server.** Under Servers, paste the server's nprofile and a name. Under Printers, select **Expose printer** on the queues you want.
+5. **Print from an app.** Copy the printer's `ipp://127.0.0.1:8631/printers/…` URI and add it to CUPS, then pick it in any print dialog:
+
+   ```sh
+   lpadmin -p print-portal -E -v 'ipp://127.0.0.1:8631/printers/…' -m everywhere
+   lp -d print-portal document.pdf   # submits a real job
+   ```
+
+Optional LAN sharing (Settings → Printer sharing) adds password-protected IPPS on a private address; everyone with the password shares the same queues and jobs. In the web app, **Print from your computer** on each server card shows these steps with that server's address. See [`gateway/README.md`](gateway/README.md) for signers, LAN sharing, data and backups, and limits.
 
 ### Accounts, roles and grants
 
