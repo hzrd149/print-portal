@@ -4,6 +4,21 @@ Run the gateway on the Linux workstation that submits the PDFs. Each enabled loc
 
 ## Start and authorize
 
+### Docker on Linux
+
+```sh
+docker run -d --name print-portal-gateway --restart unless-stopped \
+  --network host --mount source=print-portal-gateway-data,target=/data \
+  ghcr.io/hzrd149/napplet-print-portal-gateway:latest
+docker logs print-portal-gateway
+```
+
+Open the loopback operator URL from the logs and enter its one-time setup code. Host networking lets the workstation reach the gateway's loopback listeners and lets Settings select a real LAN interface for optional IPPS sharing. No published ports, privileged mode, or CUPS socket mount are needed. Keep the named volume to preserve the gateway identity, printer URIs, and spool across upgrades; use a separate volume for the remote print server.
+
+To build locally from the repository root, run `docker build -f gateway/Dockerfile -t print-portal-gateway .` and substitute `print-portal-gateway` for the image in the run command.
+
+### From source
+
 1. From the repository root, run `bun install --frozen-lockfile`, then `bun gateway` with Bun 1.4.5. Leave the process running. Both listeners bind to `127.0.0.1`: IPP defaults to port 8631 and the operator portal to port 8632. `--ipp-port` and `--admin-port` override these; keep the IPP port stable once queues are installed.
 2. Open the exact **Operator portal** URL printed in the terminal and enter the one-time setup code. Keep this tab open; use **Refresh dashboard** to update it. Restart to issue a fresh code if you close the tab, sign out, or the session expires. For a headless machine, forward the portal to the same loopback port (for example, `ssh -N -L 127.0.0.1:8632:127.0.0.1:8632 user@host`).
 3. Copy the gateway **npub** from Settings. Ask each server's owner to enable that account, and an admin to grant it print access to the desired queues. The gateway does not use your personal signed-in browser account.

@@ -41,6 +41,8 @@ You need a printer CUPS can reach and the npub of the person who will own the se
 
 The image bundles a CUPS scheduler reachable only through a Unix socket inside the container, and creates one driverless (IPP Everywhere) queue for each printer you name. Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/hzrd149/napplet-print-portal`.
 
+The [gateway](gateway/README.md#docker-on-linux) has a separate image, `ghcr.io/hzrd149/napplet-print-portal-gateway`. The Docker workflow builds both images on pull requests without pushing. On the default branch it publishes `latest`; version tags such as `v1.2.3` publish `1.2.3` and `1.2`. Both images also receive a `sha-…` tag on published builds.
+
 ```sh
 curl -O https://raw.githubusercontent.com/hzrd149/napplet-print-portal/master/compose.yaml
 OWNER=npub1... CUPS_PRINTERS=office=ipp://192.168.1.50/ipp/print docker compose up -d
