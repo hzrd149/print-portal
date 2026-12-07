@@ -16,7 +16,7 @@ import { BunkerSigner, createNostrConnectURI, parseBunkerInput, type BunkerPoint
 import { SimplePool } from 'nostr-tools/pool';
 import { bytesToHex, hexToBytes, isHex32 } from 'nostr-tools/utils';
 import { decodeNbunksec, encodeNbunksec } from 'applesauce-signers/helpers/nbunksec';
-import type { ProofSigner } from '@print-portal/client/cvm';
+import type { ProofSigner } from '@print-portal/client';
 import { PROOF_KIND } from '@print-portal/client/protocol';
 
 export function privateDir(path: string) {

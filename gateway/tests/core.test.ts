@@ -9,7 +9,7 @@ import { nsecEncode } from 'nostr-tools/nip19';
 import { BunkerSigner } from 'nostr-tools/nip46';
 import { Identity } from '../src/identity';
 import type { Job } from '@print-portal/client/protocol';
-import type { PrintClient } from '@print-portal/client/cvm';
+import type { PrintClient } from '@print-portal/client';
 import { GatewayCore } from '../src/core';
 
 const dirs: string[] = [];
@@ -36,6 +36,7 @@ function fixture(dir: string, lostReply = false) {
       dir,
       async (ref, signer) =>
         ({
+          pubkey: async () => 'f'.repeat(64),
           printers: async () => ({ printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 }),
           upload: async () => {
             await hold;
@@ -57,7 +58,7 @@ function fixture(dir: string, lostReply = false) {
             throw Error('Cancellation unconfirmed');
           },
           close: async () => {},
-        }) satisfies Pick<PrintClient, 'printers' | 'upload' | 'submit' | 'job' | 'cancel'> & {
+        }) satisfies Pick<PrintClient, 'pubkey' | 'printers' | 'upload' | 'submit' | 'job' | 'cancel'> & {
           close(): Promise<void>;
         },
     );
@@ -295,6 +296,7 @@ test('pools discovery and print RPCs, replacing a failed link after its last act
   const core = new GatewayCore(directory(), async (_ref, signer) => {
     connections++;
     return {
+      pubkey: async () => 'f'.repeat(64),
       printers: async () => {
         if (fail) throw Error('Connection closed');
         return { printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 };
@@ -347,6 +349,7 @@ test('blocked server cannot delay another queue; changed printer options yield a
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const core = new GatewayCore(directory(), async (ref) => ({
+    pubkey: async () => 'f'.repeat(64),
     printers: async () => ({ printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 }),
     upload: async () => {},
     submit: async () => {
@@ -394,6 +397,7 @@ test('cancel after a timeout drops the bytes but reconciles a delayed remote row
   let cancels = 0;
   const start = () => {
     const core = new GatewayCore(dir, async (_ref, signer) => ({
+      pubkey: async () => 'f'.repeat(64),
       printers: async () => ({ printers: ['office'], formats: {}, options: {}, maxBlobBytes: 0 }),
       upload: async () => {},
       submit: async (id, printer) => {
