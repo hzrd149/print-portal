@@ -59,6 +59,8 @@ Status: done (2026-12-07). React Router 7, the app shell, the friendly print-sho
 
 ### 4. Jobs
 
+Status: done (2026-12-07). Jobs across servers with search, filters and a deep-linked detail sheet (`components/jobs/`, `routes/jobs/`), live polling and a global `JobWatcher` with toasts and opt-in notifications, the Usage page, and Settings → Local data.
+
 - Jobs list across servers with search and filters (status, printer, date, server) and local filenames from IndexedDB.
 - Status timeline per job, polling of active jobs, notifications on finish or failure, cancel, and reprint from the kept file.
 - Usage page: quota meter and history charts from `jobs_stats`.
