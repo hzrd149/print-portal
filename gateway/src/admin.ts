@@ -1,4 +1,5 @@
 import { TERMINAL_JOB_STATUSES } from '../../napplet/src/protocol.ts';
+import { adminAsset } from './admin-assets.ts';
 
 export interface AdminSnapshot {
   npub: string;
@@ -51,7 +52,8 @@ function response(body: string, status = 200, headers: Record<string, string> = 
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'Content-Security-Policy':
+        "default-src 'none'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin',
       ...headers,
@@ -60,7 +62,7 @@ function response(body: string, status = 200, headers: Record<string, string> = 
 }
 
 function page(content: string) {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Print Portal gateway</title><main><h1>Print Portal gateway</h1>${content}</main></html>`;
+  return `<!doctype html><html lang="en" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles"><title>Print Portal gateway</title></head><body><main><header><p>Print Portal</p><h1>Gateway</h1></header>${content}</main></body></html>`;
 }
 
 interface Session {
@@ -93,7 +95,7 @@ function dashboard(state: AdminSnapshot, session: Session) {
     .map(
       (p) => `<li><strong>${escape(p.name)}</strong>
     — ${escape(names.get(p.server) || p.server)} / ${escape(p.queue)} <code>${escape(p.server)}</code>
-    <p>${p.enabled ? 'Exposed' : 'Unexposed'} · ${p.ready ? 'Ready' : 'Unavailable'}</p>
+    <p><span class="badge">${p.enabled ? 'Exposed' : 'Unexposed'}</span> <span class="badge${p.ready ? ' ready' : ''}">${p.ready ? 'Ready' : 'Unavailable'}</span></p>
     <label>Printer URI <input readonly value="${escape(p.uri)}"></label>
     ${form(
       'printer',
@@ -155,12 +157,12 @@ export function createAdminHandler(core: AdminCore, origin: string, setupCode: s
     if (url.origin !== origin || request.headers.get('host') !== site.host) return response('Forbidden', 403);
     if (session && session.expires <= Date.now()) session = undefined;
     if (request.method === 'GET') {
-      if (url.pathname !== '/') return response('Not found', 404);
+      if (url.pathname !== '/') return (await adminAsset(url.pathname)) ?? response('Not found', 404);
       return response(
         page(
           setupCode
-            ? `<form method="post" action="/login"><label>Terminal setup code
-          <input name="code" type="password" required autocomplete="off"></label> <button>Sign in</button></form>`
+            ? `<section><h2>Operator sign-in</h2><p>Enter the one-time code printed in your gateway terminal.</p><form method="post" action="/login"><label>Terminal setup code
+           <input name="code" type="password" required autocomplete="off"></label> <button>Sign in</button></form></section>`
             : 'This code has been used. Restart the gateway for a new terminal code.',
         ),
       );

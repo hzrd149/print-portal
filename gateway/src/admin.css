@@ -1,0 +1,94 @@
+@import 'tailwindcss' source(none);
+@import '../../website/src/theme.css';
+@import '../../website/src/theme-dark.css' (prefers-color-scheme: dark);
+
+@font-face {
+  font-family: 'Fredoka Variable';
+  src: url('/fonts/fredoka') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter Variable';
+  src: url('/fonts/inter') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+html {
+  color-scheme: light dark;
+}
+body {
+  @apply min-h-svh bg-background font-sans text-foreground antialiased;
+}
+main {
+  @apply mx-auto grid max-w-4xl gap-5 px-4 py-8 sm:px-8;
+}
+header {
+  @apply border-b border-border pb-5;
+}
+header p {
+  @apply text-sm font-semibold text-muted-foreground;
+}
+h1,
+h2,
+strong {
+  @apply font-heading tracking-tight;
+}
+h1 {
+  @apply text-4xl font-semibold;
+}
+h2 {
+  @apply mb-3 text-2xl font-medium;
+}
+section {
+  @apply min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-paper sm:p-6;
+}
+nav {
+  @apply flex flex-wrap gap-2;
+}
+nav a {
+  @apply rounded-lg bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground hover:bg-accent;
+}
+ul {
+  @apply grid gap-4;
+}
+li {
+  @apply min-w-0 space-y-2 border-t border-border pt-4;
+}
+code {
+  @apply break-all text-sm text-muted-foreground;
+}
+form {
+  @apply flex flex-wrap items-end gap-3;
+}
+section form {
+  @apply mt-3;
+}
+label {
+  @apply grid min-w-0 max-w-full gap-1 text-sm font-medium;
+}
+input:not([type='hidden'], [type='checkbox']) {
+  @apply h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-foreground;
+}
+input[readonly] {
+  @apply font-mono text-sm;
+}
+label:has(input[type='checkbox']) {
+  @apply flex items-center gap-2 py-2;
+}
+input[type='checkbox'] {
+  @apply size-4 accent-primary;
+}
+button {
+  @apply cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90;
+}
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-ring;
+}
+.badge {
+  @apply inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground;
+}
+.ready {
+  @apply bg-success/15 text-foreground;
+}

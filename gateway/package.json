@@ -9,9 +9,13 @@
     "type-check": "bun run --bun tsc -p ."
   },
   "dependencies": {
+    "@fontsource-variable/fredoka": "^5.2.0",
+    "@fontsource-variable/inter": "^5.3.1",
     "@pnosolutions/ipp-core": "^0.2.0",
     "@print-portal/client": "workspace:*",
-    "nostr-tools": "^2.26.1"
+    "@tailwindcss/node": "^4.3.5",
+    "nostr-tools": "^2.26.1",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@contextvm/mcp-sdk": "^1.30.0",
