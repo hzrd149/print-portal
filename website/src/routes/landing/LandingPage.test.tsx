@@ -72,7 +72,6 @@ describe('LandingPage', () => {
   it('shows the gateway path and its setup steps', async () => {
     renderLanding();
     const gateway = await screen.findByRole('region', { name: /normal printer on your computer/ });
-    expect(within(gateway).getByRole('list', { name: /printed through the gateway/ })).toBeInTheDocument();
     const steps = within(within(gateway).getByRole('list', { name: 'Gateway setup' })).getAllByRole('listitem');
     expect(steps.map((step) => within(step).getByRole('heading').textContent)).toEqual(
       GATEWAY_STEPS.map((step) => step.title),

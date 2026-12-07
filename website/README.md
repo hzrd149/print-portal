@@ -49,7 +49,7 @@ The guide's one source is `src/build/context.md`. Every build (and the dev serve
 
 ## Print from your computer (the gateway)
 
-The landing page's `#gateway` section explains the [gateway](../gateway/README.md), which gives a Linux computer local CUPS printers that forward to a Print Portal server, with a path diagram, the setup steps with copyable commands, and its trust model. In the app, **Print from your computer** on each server card in `/app/servers` (and **From a computer** in the admin Share dialog) opens the same steps with that server's nprofile in the add-server step. Both render `src/components/gateway/steps.ts`; `tests/guidance.test.mjs` checks its commands, ports and labels against the gateway's code.
+The landing page's `#gateway` section explains the [gateway](../gateway/README.md), the client that gives a Linux computer local CUPS printers forwarding to a Print Portal server, with the setup steps with copyable commands, and its trust model. In the app, **Print from your computer** on each server card in `/app/servers` (and **From a computer** in the admin Share dialog) opens the same steps with that server's nprofile in the add-server step. Both render `src/components/gateway/steps.ts`; `tests/guidance.test.mjs` checks its commands, ports and labels against the gateway's code.
 
 ## Layout
 

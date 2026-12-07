@@ -1,32 +1,9 @@
 import type { LucideIcon } from 'lucide-react';
-import {
-  AppWindowIcon,
-  BookOpenIcon,
-  FingerprintIcon,
-  LaptopIcon,
-  LockKeyholeIcon,
-  InboxIcon,
-  NetworkIcon,
-  PrinterIcon,
-  RadioTowerIcon,
-  RouterIcon,
-  ServerIcon,
-  UsersIcon,
-} from 'lucide-react';
+import { BookOpenIcon, FingerprintIcon, LaptopIcon, LockKeyholeIcon, NetworkIcon, UsersIcon } from 'lucide-react';
 import { GatewaySteps } from '@/components/gateway/GatewaySteps';
 import { GATEWAY_README_URL } from '@/components/gateway/steps';
 import { cn } from '@/lib/utils';
-import { FlowDiagram, type FlowStop } from './FlowDiagram';
 import { Section } from './Section';
-
-const FLOW: FlowStop[] = [
-  { icon: AppWindowIcon, label: 'Any app', note: 'its usual print dialog' },
-  { icon: InboxIcon, label: 'Local printer', note: 'a CUPS queue' },
-  { icon: RouterIcon, label: 'The gateway', note: 'on 127.0.0.1, encrypts' },
-  { icon: RadioTowerIcon, label: 'Nostr relays', note: 'see sealed envelopes' },
-  { icon: ServerIcon, label: 'Print server', note: 'checks the allowlist' },
-  { icon: PrinterIcon, label: 'The printer', note: 'wherever it is' },
-];
 
 const NOTES: { icon: LucideIcon; title: string; body: string; tint: string }[] = [
   {
@@ -62,11 +39,10 @@ export function GatewaySection() {
       id="gateway"
       eyebrow="Print from any app"
       title="A normal printer on your computer"
-      lede="Run the gateway on your Linux computer and your Print Portal printers show up in every print dialog: a word processor, a browser, a photo app. It forwards each job to your print server over Nostr, so there is no VPN and no port to open."
+      lede="The gateway is the Print Portal client for your Linux computer: run it and your printers show up in every print dialog, from a word processor to a browser or a photo app. Like the web app and the napplet, it talks to your print server over Nostr, so there is no VPN and no port to open."
       className="bg-secondary/40"
     >
-      <FlowDiagram stops={FLOW} label="The path of a job printed through the gateway" className="max-w-5xl" />
-      <p className="mx-auto mt-3 flex max-w-3xl items-start justify-center gap-1.5 text-center text-sm text-pretty text-muted-foreground sm:items-center">
+      <p className="mx-auto flex max-w-3xl items-start justify-center gap-1.5 text-center text-sm text-pretty text-muted-foreground sm:items-center">
         <LockKeyholeIcon className="mt-0.5 size-4 shrink-0 text-magenta sm:mt-0" aria-hidden />
         <span>
           End-to-end encrypted from the gateway to the print server. Before that, the document stays on your computer,
