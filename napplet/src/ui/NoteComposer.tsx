@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { stageDocument, type PickedFile } from '../api.js';
+import { stageFile, type PickedFile } from '../api.js';
 import { CARD_DEFAULTS, cardToPdf, noteToPdf, noteFileName, type CardStyle } from '../note.js';
 import { initialPaper, layoutPaper, paperError, type Paper } from '../paper.js';
 import type { PrintCapabilities } from '@print-portal/client/print-options';
@@ -46,7 +46,7 @@ export function NoteComposer({
       const bytes = card
         ? await cardToPdf(note, { ...style, fontFile: font && new Uint8Array(await font.arrayBuffer()) })
         : await noteToPdf(note);
-      const doc = await stageDocument(noteFileName(title), bytes);
+      const doc = await stageFile(noteFileName(title), bytes);
       if (active.current) onStage(doc, paper);
     } catch (e) {
       if (active.current) setError(e instanceof Error ? e.message : String(e));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
-import { intent } from '@napplet/sdk';
+import { intent, upload } from '@napplet/sdk';
 import {
   BanIcon,
   ChevronLeftIcon,
@@ -37,19 +37,19 @@ import { cn } from '@/lib/utils';
 import { parsePubkey, parseServerAddress } from '@print-portal/client/address';
 import {
   ACCEPT,
-  client,
+  connectClient,
   FsPickerUnavailable,
   loadRecent,
-  mib,
   pickDocument,
   readDocumentFile,
   saveRecent,
-  sizeProblem,
-  uploadBlob,
-  type LoginStep,
   type PickedFile,
 } from '../api.js';
-import type { BlobRef } from '@print-portal/client/blob';
+import type { LoginStep, PrintClient } from '@print-portal/client/client';
+import { docProblem, isLarge, mib } from '@print-portal/client/documents';
+import { toPrintError } from '@print-portal/client/errors';
+import { nappletUploader } from '@print-portal/client/napplet';
+import type { PrintProgress, PrintState } from '@print-portal/client/print';
 import { runtimeHasDomain } from '../domain-availability.js';
 import { describe, PDF } from '@print-portal/client/formats';
 import { intentServer, NAPPLET_NADDR, PAJA_URL, pajaIntentLink, PRINT_OPEN, printOpenUri } from '../intent.js';
@@ -66,7 +66,6 @@ import {
 } from '@print-portal/client/print-options';
 import { useNames } from '../profiles';
 import {
-  CHUNK_BYTES,
   MAX_BYTES,
   MAX_INVITE_DAYS,
   MAX_INVITE_JOBS,
@@ -235,7 +234,7 @@ function PortalBody({ user }: { user: string }) {
   // Explain a malformed address only once the user has finished typing it.
   const [addressTouched, setAddressTouched] = useState(false);
   const addressError = addressProblem(address);
-  const api = useRef<ReturnType<typeof client>>(null);
+  const api = useRef<PrintClient>(null);
   const [me, setMe] = useState<Account>();
   // The sign-in dialog: open while connecting, and kept open to show a failure.
   const [signIn, setSignIn] = useState<{ step: number; error?: string }>();
@@ -270,13 +269,17 @@ function PortalBody({ user }: { user: string }) {
   const [maxBlob, setMaxBlob] = useState(0);
   const maxFile = canUpload && maxBlob > MAX_BYTES ? maxBlob : MAX_BYTES;
   // Checked against the current server, so the warning follows a reconnect or a changed limit.
-  const tooLarge = file ? sizeProblem(file.bytes.length, maxBlob, canUpload) : '';
+  const tooLarge = !file
+    ? ''
+    : isLarge(file) && maxBlob > MAX_BYTES && !canUpload
+      ? `This file is ${mib(file.size)}. The print server takes files up to ${mib(maxBlob)}, but this shell cannot upload files over ${mib(MAX_BYTES)}.`
+      : docProblem(file, undefined, maxBlob);
   const sizeNote =
     maxBlob > MAX_BYTES && !canUpload
       ? ` (this shell cannot upload larger files; the server takes up to ${mib(maxBlob)})`
       : '';
-  // The blob staged for a file, reused on retry so a lost reply never re-uploads with a new key.
-  const staged = useRef<{ id: string; blob: BlobRef }>(undefined);
+  // Where the last failed print of a file stands, so a retry resumes the upload and never prints twice.
+  const printState = useRef<{ file: string; state: PrintState }>(undefined);
   // Per-queue settings from printers_list (null when CUPS could not describe
   // the queue), and this job's choices, reset to a queue's defaults on switch.
   const [capabilities, setCapabilities] = useState<Record<string, PrintCapabilities | null>>({});
@@ -387,9 +390,9 @@ function PortalBody({ user }: { user: string }) {
     return () => sub.close();
   }, []);
 
-  function call<T>(name: string, args?: Record<string, unknown>, timeoutMs?: number) {
+  function call<T>(name: string, args?: Record<string, unknown>) {
     if (!api.current) throw Error('Not connected');
-    return api.current.call<T>(name, args, timeoutMs);
+    return api.current.call<T>(name, args);
   }
 
   /** Open a server named by a `napplet:print/open` intent, switching if signed in elsewhere. */
@@ -492,7 +495,7 @@ function PortalBody({ user }: { user: string }) {
     };
     show(0);
     try {
-      api.current = client(serverAddress, user);
+      api.current = connectClient(serverAddress, user);
       const account = await api.current.login((s) => show(stepIndex(s)));
       show(stepIndex('load'));
       // Prefer the queue last used on this server; refresh() keeps it if still granted.
@@ -511,7 +514,7 @@ function PortalBody({ user }: { user: string }) {
   }
   async function disconnect() {
     try {
-      await call('logout');
+      await api.current?.logout();
     } finally {
       resetConnection();
     }
@@ -525,7 +528,7 @@ function PortalBody({ user }: { user: string }) {
     setFormats({});
     setCapabilities({});
     setMaxBlob(0);
-    staged.current = undefined;
+    printState.current = undefined;
     setJobOptions({});
     optionsFor.current = '';
     setJobs([]);
@@ -547,49 +550,56 @@ function PortalBody({ user }: { user: string }) {
   }
   async function print() {
     if (!file || !printer || unsupported || tooLarge || invalidPaper) return;
-    const { id, digest, bytes } = file;
-    // After a lost submit response retry the identical operation, not a new upload/job.
-    let sent = attempted;
-    if (!sent && bytes.length > MAX_BYTES) {
-      let blob = staged.current?.id === id ? staged.current.blob : undefined;
-      if (!blob) {
-        setMessage('Encrypting and uploading…');
-        setProgress(0);
-        blob = await uploadBlob(bytes, user, (share) => {
-          setProgress(share);
-          setMessage(`Uploading ${Math.floor(100 * share)}%`);
-        });
-        staged.current = { id, blob };
-      }
-      setProgress(1);
-      await call('uploads_begin', { id, digest, size: bytes.length, blob });
-      sent = true;
+    if (!api.current) throw Error('Not connected');
+    const doc = file;
+    const onProgress = ({ stage, share }: PrintProgress) => {
+      if (share !== null) setProgress(share);
+      setMessage(
+        stage === 'checking'
+          ? 'Checking whether the last attempt was queued…'
+          : stage === 'encrypting'
+            ? 'Encrypting…'
+            : stage === 'uploading'
+              ? `Uploading ${Math.floor(100 * (share ?? 0))}%`
+              : stage === 'registering'
+                ? 'Handing the upload to the print server…'
+                : // A blob is downloaded first, which may take the server up to 2 minutes.
+                  isLarge(doc)
+                  ? 'The print server is downloading the file…'
+                  : 'Sending to printer…',
+      );
+    };
+    let done: Job;
+    try {
+      // The library resumes from the last attempt's state: it asks whether a lost submit
+      // landed, reuses an uploaded blob, and switches to a fresh id when the settings changed.
+      done = await api.current.print(doc, {
+        printer,
+        options: jobOptions,
+        uploader: canUpload ? nappletUploader(upload) : undefined,
+        onProgress,
+        state: printState.current?.file === doc.id ? printState.current.state : undefined,
+        onState: (state) => {
+          printState.current = { file: doc.id, state };
+        },
+      });
+    } catch (e) {
       setAttempted(true);
+      const error = toPrintError(e);
+      throw Error(
+        error.kind === 'unanswered'
+          ? `No answer from the print server (${error.message}). Retry to check whether the job was queued.`
+          : error.kind === 'upload-limit'
+            ? `${error.message}. Wait for your other uploads to finish or expire, then retry.`
+            : error.kind === 'upload-lost'
+              ? `${error.message}. Retry to upload it again.`
+              : error.message,
+      );
     }
-    if (!sent) {
-      const { positions } = await call<{ positions: number[] }>('uploads_begin', { id, digest, size: bytes.length });
-      for (let pos = 0; pos < bytes.length; pos += CHUNK_BYTES) {
-        const share = pos / bytes.length;
-        setProgress(share);
-        if (positions.includes(pos)) continue;
-        setMessage(`Uploading ${Math.floor(100 * share)}%`);
-        const data = btoa(String.fromCharCode(...bytes.subarray(pos, pos + CHUNK_BYTES)));
-        await call('uploads_put', { id, pos, data });
-      }
-      setProgress(1);
-      setAttempted(true);
-    }
-    setMessage(bytes.length > MAX_BYTES ? 'The print server is downloading the file…' : 'Sending to printer…');
-    // A blob is downloaded first, which may take the server up to 2 minutes.
-    const done = await call<Job>(
-      'jobs_submit',
-      { id, printer, options: jobOptions },
-      bytes.length > MAX_BYTES ? 200_000 : 20_000,
-    );
     keepRecent(remember(recent, address, Date.now(), printer));
     setFile(undefined);
     setAttempted(false);
-    staged.current = undefined;
+    printState.current = undefined;
     setMessage(jobMessage(done));
     setSelectedJob(done.id);
     await listJobs();
@@ -732,12 +742,7 @@ function PortalBody({ user }: { user: string }) {
           <div className="grid grid-cols-1 gap-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)] @4xl:grid-rows-[auto_1fr]">
             <div className="grid min-w-0 content-start gap-1.5 @4xl:col-start-2 @4xl:row-start-1">
               <Label htmlFor="printer">Printer</Label>
-              <NativeSelect
-                id="printer"
-                disabled={attempted}
-                value={printer}
-                onChange={(e) => setPrinter(e.currentTarget.value)}
-              >
+              <NativeSelect id="printer" value={printer} onChange={(e) => setPrinter(e.currentTarget.value)}>
                 {printers.map((p) => (
                   <option key={p}>{p}</option>
                 ))}
@@ -749,7 +754,7 @@ function PortalBody({ user }: { user: string }) {
                   <FolderOpenIcon aria-hidden />
                   Browse…
                 </Button>
-                <Button variant="outline" disabled={attempted} onClick={() => setComposing(!composing)}>
+                <Button variant="outline" onClick={() => setComposing(!composing)}>
                   {composing ? <XIcon aria-hidden /> : <NotebookPenIcon aria-hidden />}
                   {composing ? 'Close editor' : 'Quick note'}
                 </Button>
@@ -796,9 +801,7 @@ function PortalBody({ user }: { user: string }) {
             </div>
             {/* Its own container, so the settings grid sizes to the column, not the frame. */}
             <div className="@container grid min-w-0 content-start gap-3 @4xl:col-start-2 @4xl:row-start-2">
-              {caps && (
-                <PrintOptions caps={caps} options={jobOptions} onChange={setJobOptions} disabled={attempted || busy} />
-              )}
+              {caps && <PrintOptions caps={caps} options={jobOptions} onChange={setJobOptions} disabled={busy} />}
               {progress !== undefined && <Progress max={1} value={progress} aria-label="Upload progress" />}
               <div>
                 <Button
@@ -809,7 +812,7 @@ function PortalBody({ user }: { user: string }) {
                   onClick={() => void act(print)}
                 >
                   <PrinterIcon aria-hidden />
-                  {attempted ? 'Retry same job' : 'Print'}
+                  {attempted ? 'Retry' : 'Print'}
                 </Button>
               </div>
             </div>

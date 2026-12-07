@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PrintCapabilities } from '@print-portal/client/print-options';
 
 const USER = '3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d';
@@ -27,7 +27,12 @@ const caps: PrintCapabilities = {
 const tools: Record<string, (args: Record<string, unknown>) => unknown> = {
   auth_challenge: () => ({ session: 's', challenge: 'c', server: SERVER }),
   login: () => ({ pubkey: USER, admin: 0, owner: 0, enabled: 1, printers: 'office,lab', daily_jobs: 10 }),
-  printers_list: () => ({ printers: ['lab', 'office'], options: { office: caps, lab: null }, max_blob_bytes: 0 }),
+  printers_list: () => ({
+    printers: ['lab', 'office'],
+    formats: { office: ['application/pdf', 'text/plain'] },
+    options: { office: caps, lab: null },
+    max_blob_bytes: 0,
+  }),
   jobs_list: () => ({
     jobs: [
       { id: 'j1', owner: USER, printer: 'office', status: 'completed', created: Date.now(), options: '{"copies":2}' },
@@ -35,11 +40,26 @@ const tools: Record<string, (args: Record<string, unknown>) => unknown> = {
   }),
   logout: () => ({}),
 };
+const stubs = { ...tools };
+/** A tool that answers with an error (`isError`) instead of a result. */
+class ToolError extends Error {}
 const callTool = vi.fn(async (_server: unknown, name: string, args: Record<string, unknown>) => {
   await new Promise((r) => setTimeout(r, 5));
   const tool = tools[name];
   if (!tool) return { isError: true, content: [{ type: 'text', text: `Not stubbed: ${name}` }] };
-  return { structuredContent: tool(args) };
+  try {
+    return { structuredContent: tool(args) };
+  } catch (e) {
+    if (e instanceof ToolError) return { isError: true, content: [{ type: 'text', text: e.message }] };
+    throw e;
+  }
+});
+const calls = (name: string) => callTool.mock.calls.filter(([, tool]) => tool === name).map(([, , args]) => args);
+
+afterEach(() => {
+  for (const name of Object.keys(tools)) if (!(name in stubs)) delete tools[name];
+  Object.assign(tools, stubs);
+  callTool.mockClear();
 });
 
 vi.mock('@napplet/sdk', () => ({
@@ -64,6 +84,25 @@ async function signIn() {
   render(<Portal user={USER} />);
   await user.click(await screen.findByRole('button', { name: /Server fa984bd7/ }));
   await screen.findByRole('navigation', { name: 'Sections' }, { timeout: 3000 });
+  return user;
+}
+
+const TEXT = 'Hello, printer.\n';
+const job = (id: string) => ({ id, owner: USER, printer: 'office', status: 'pending', created: Date.now() });
+
+const paneButton = (name: string) =>
+  within(screen.getByRole('group', { name: 'Print a document' })).getByRole('button', { name });
+
+/** Sign in and pick a small text file through the plain file input (this shell has no fs). */
+async function pickText() {
+  const user = await signIn();
+  await waitFor(() => expect(screen.getByLabelText('Sides')).toHaveValue('one-sided'));
+  const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+  const file = new File([TEXT], 'hello.txt', { type: 'text/plain' });
+  // jsdom's File has no arrayBuffer().
+  file.arrayBuffer ??= async () => new TextEncoder().encode(TEXT).buffer;
+  await user.upload(input, file);
+  await screen.findByText(/hello\.txt/);
   return user;
 }
 
@@ -109,5 +148,58 @@ describe('Portal', () => {
     await user.selectOptions(screen.getByLabelText('Printer'), 'lab');
     // lab has no capabilities: no settings rows.
     expect(screen.queryByLabelText('Sides')).not.toBeInTheDocument();
+  });
+
+  it('prints a small file in chunks through the library', async () => {
+    tools.uploads_begin = () => ({ positions: [] });
+    tools.uploads_put = () => ({});
+    tools.jobs_submit = (args) => job(args.id as string);
+    const user = await pickText();
+    await user.click(paneButton('Print'));
+    expect(await screen.findByText('Job pending')).toBeInTheDocument();
+    const [begin] = calls('uploads_begin');
+    expect(begin).toMatchObject({ size: TEXT.length });
+    expect(calls('uploads_put')).toEqual([{ id: begin!.id, pos: 0, data: btoa(TEXT) }]);
+    expect(calls('jobs_submit')).toEqual([
+      { id: begin!.id, printer: 'office', options: expect.objectContaining({ sides: 'one-sided' }) },
+    ]);
+    expect(screen.getByText('No file selected')).toBeInTheDocument();
+  });
+
+  it('asks whether a lost submit landed before retrying, and never submits twice', async () => {
+    tools.uploads_begin = () => ({ positions: [] });
+    tools.uploads_put = () => ({});
+    tools.jobs_submit = () => {
+      throw Error('Request timed out');
+    };
+    const user = await pickText();
+    await user.click(paneButton('Print'));
+    expect(await screen.findByText(/No answer from the print server/)).toBeInTheDocument();
+    const id = calls('jobs_submit')[0]!.id as string;
+    // The submit did land: the retry finds the job instead of uploading or submitting again.
+    tools.jobs_get = (args) => job(args.id as string);
+    await user.click(paneButton('Retry'));
+    expect(await screen.findByText('Job pending')).toBeInTheDocument();
+    expect(calls('jobs_get')).toEqual([{ id }]);
+    expect(calls('jobs_submit')).toHaveLength(1);
+    expect(calls('uploads_begin')).toHaveLength(1);
+  });
+
+  it('signs in again when the server forgot the session', async () => {
+    let expired = true;
+    tools.uploads_begin = () => {
+      if (expired) {
+        expired = false;
+        throw new ToolError('Sign in again');
+      }
+      return { positions: [] };
+    };
+    tools.uploads_put = () => ({});
+    tools.jobs_submit = (args) => job(args.id as string);
+    const user = await pickText();
+    await user.click(paneButton('Print'));
+    expect(await screen.findByText('Job pending')).toBeInTheDocument();
+    expect(calls('login')).toHaveLength(2);
+    expect(calls('uploads_begin')).toHaveLength(2);
   });
 });
