@@ -4,7 +4,7 @@ Run the gateway on the Linux workstation that submits the PDFs. Each enabled loc
 
 ## Start and authorize
 
-1. From the repository root, run `bun install --frozen-lockfile`, then `bun run gateway:start` with Bun 1.4.5. Leave the process running. Both listeners bind to `127.0.0.1`: IPP defaults to port 8631 and the operator portal to port 8632. `--ipp-port` and `--admin-port` override these; keep the IPP port stable once queues are installed.
+1. From the repository root, run `bun install --frozen-lockfile`, then `bun gateway` with Bun 1.4.5. Leave the process running. Both listeners bind to `127.0.0.1`: IPP defaults to port 8631 and the operator portal to port 8632. `--ipp-port` and `--admin-port` override these; keep the IPP port stable once queues are installed.
 2. Open the exact **Operator portal** URL printed in the terminal and enter the one-time setup code. Keep this tab open; use **Refresh dashboard** to update it. Restart to issue a fresh code if you close the tab, sign out, or the session expires. For a headless machine, forward the portal to the same loopback port (for example, `ssh -N -L 127.0.0.1:8632:127.0.0.1:8632 user@host`).
 3. Copy the gateway **npub** from Settings. Ask each server's owner to enable that account, and an admin to grant it print access to the desired queues. The gateway does not use your personal signed-in browser account.
 4. Under Servers, add the server's `nprofile` and a display name. Refresh its queues after grant changes. Under Printers, select **Expose printer** and save the desired queue. Exposure is a local choice; readiness depends on the remote queue. Other servers' queues with the same name have different URIs.

@@ -4,7 +4,7 @@ import { readConfig } from './config.ts';
 import { GatewayCore } from './core.ts';
 import { createIppHandler } from './ipp.ts';
 
-const help = `Usage: bun run gateway:start [options]
+const help = `Usage: bun gateway [options]
   --data-dir PATH   Store the identity, configuration and spool here
   --service         Use the system service data directory instead of desktop storage
   --ipp-port PORT   Loopback IPP port (default: 8631)
