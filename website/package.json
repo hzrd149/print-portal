@@ -10,8 +10,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "NODE_OPTIONS=--no-webstorage vitest run",
-    "deploy": "bun run build && nsyte deploy ./dist --non-interactive --skip-secrets-scan",
-    "deploy:dry": "bun run build && nsyte deploy ./dist --dry-run --skip-secrets-scan"
+    "deploy": "WEB_BASE=/ bun run build && cd .. && nsyte deploy ./website/dist --non-interactive --skip-secrets-scan",
+    "deploy:dry": "bun run deploy --dry-run"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
