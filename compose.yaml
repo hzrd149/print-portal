@@ -2,7 +2,7 @@
 services:
   print-portal:
     # Use the published image, or build this checkout with `docker compose up --build`.
-    image: ${PRINT_PORTAL_IMAGE:-ghcr.io/hzrd149/napplet-print-portal:latest}
+    image: ${PRINT_PORTAL_IMAGE:-ghcr.io/hzrd149/print-portal:latest}
     build: .
     init: true # reaps cupsd and forwards stop signals
     restart: unless-stopped

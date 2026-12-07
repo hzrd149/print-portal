@@ -17,7 +17,7 @@ export const LOCAL_QUEUE = 'print-portal';
 
 export const GATEWAY_RUN = `# On Linux, with Bun 1.4.5 and git
 git clone ${REPO_URL}.git
-cd napplet-print-portal
+cd print-portal
 bun install --frozen-lockfile
 
 # Leave it running; note the portal URL and setup code it prints

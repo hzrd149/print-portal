@@ -9,7 +9,7 @@ Run the gateway on the Linux workstation that submits the PDFs. Each enabled loc
 ```sh
 docker run -d --name print-portal-gateway --restart unless-stopped \
   --network host --mount source=print-portal-gateway-data,target=/data \
-  ghcr.io/hzrd149/napplet-print-portal-gateway:latest
+  ghcr.io/hzrd149/print-portal-gateway:latest
 docker logs print-portal-gateway
 ```
 

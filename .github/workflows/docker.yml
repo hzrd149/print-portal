@@ -33,10 +33,10 @@ jobs:
       matrix:
         include:
           - component: server
-            image: napplet-print-portal
+            image: print-portal
             file: Dockerfile
           - component: gateway
-            image: napplet-print-portal-gateway
+            image: print-portal-gateway
             file: gateway/Dockerfile
     runs-on: ubuntu-latest
     permissions:

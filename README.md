@@ -39,9 +39,9 @@ You need a printer CUPS can reach and the npub of the person who will own the se
 
 ### Run with Docker
 
-The image bundles a CUPS scheduler reachable only through a Unix socket inside the container, and creates one driverless (IPP Everywhere) queue for each printer you name. Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/hzrd149/napplet-print-portal`.
+The image bundles a CUPS scheduler reachable only through a Unix socket inside the container, and creates one driverless (IPP Everywhere) queue for each printer you name. Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/hzrd149/print-portal`.
 
-The [gateway](gateway/README.md#docker-on-linux) has a separate image, `ghcr.io/hzrd149/napplet-print-portal-gateway`. The Docker workflow builds both images on pull requests without pushing. On the default branch it publishes `latest`; version tags such as `v1.2.3` publish `1.2.3` and `1.2`. Both images also receive a `sha-…` tag on published builds.
+The [gateway](gateway/README.md#docker-on-linux) has a separate image, `ghcr.io/hzrd149/print-portal-gateway`. The Docker workflow builds both images on pull requests without pushing. On the default branch it publishes `latest`; version tags such as `v1.2.3` publish `1.2.3` and `1.2`. Both images also receive a `sha-…` tag on published builds.
 
 ```sh
 curl -O https://raw.githubusercontent.com/hzrd149/print-portal/master/compose.yaml
@@ -104,7 +104,7 @@ The owner is read on every start and never stored. To hand the server over, rest
 | `MAX_BLOB_MIB`        | `--max-blob-mib`       | `50`                                                    | Largest document, in MiB (0 to 1024), the server downloads as an encrypted blob. `0` turns downloads off and limits documents to 2 MiB.          |
 | `MAX_PENDING_UPLOADS` | `--max-pending`        | `3`                                                     | Unfinished uploads each user may hold at once, 1 to 50. Raise it for clients that send batches.                                                  |
 | `CUPS_PRINTERS`       |                        | unset                                                   | Docker only: `name=ipp://…` pairs; starts the bundled CUPS with one queue each.                                                                  |
-| `PRINT_PORTAL_IMAGE`  |                        | `ghcr.io/hzrd149/napplet-print-portal:latest`           | `compose.yaml` only: the image to run.                                                                                                           |
+| `PRINT_PORTAL_IMAGE`  |                        | `ghcr.io/hzrd149/print-portal:latest`           | `compose.yaml` only: the image to run.                                                                                                           |
 
 Downloads use HTTPS only and never reach loopback or private addresses.
 
