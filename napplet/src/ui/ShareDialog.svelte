@@ -5,7 +5,17 @@
    * text the user can select; Copy tries the clipboard and otherwise selects
    * the text for a manual copy.
    */
-  let { fields, onclose }: { fields: { id: string; label: string; value: string }[]; onclose: () => void } = $props();
+  let {
+    fields,
+    onclose,
+    title = 'Share print server',
+    note = 'Anyone with the link can open the napplet on this server; only allowlisted accounts can print.',
+  }: {
+    fields: { id: string; label: string; value: string }[];
+    onclose: () => void;
+    title?: string;
+    note?: string;
+  } = $props();
   let status = $state('');
 
   function modal(node: HTMLDialogElement) {
@@ -38,7 +48,7 @@
   }}
 >
   <div class="title-bar">
-    <div class="title-bar-text" id="share-dialog-title">Share print server</div>
+    <div class="title-bar-text" id="share-dialog-title">{title}</div>
   </div>
   <div class="window-body">
     {#each fields as field (field.id)}
@@ -50,7 +60,7 @@
         </div>
       </div>
     {/each}
-    <p class="dim" aria-live="polite">{status || 'Anyone with the link can open the napplet on this server; only allowlisted accounts can print.'}</p>
+    <p class="dim" aria-live="polite">{status || note}</p>
     <div class="xp-dialog-buttons">
       <button onclick={onclose}>Close</button>
     </div>

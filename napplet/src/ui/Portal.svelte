@@ -3,6 +3,8 @@
   import { intent } from '@napplet/sdk';
   import { intentServer, NAPPLET_NADDR, PAJA_URL, pajaIntentLink, PRINT_OPEN, printOpenUri } from '../intent.js';
   import ShareDialog from './ShareDialog.svelte';
+  import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+  import { describeInvite, INVITE_DAY_PRESETS, INVITE_JOB_PRESETS, inviteLink, WEB_APP_URL } from '../invite.js';
   import { ACCEPT, client, FsPickerUnavailable, loadRecent, mib, pickDocument, readDocumentFile, saveRecent, sizeProblem, uploadBlob, type LoginStep, type PickedFile } from '../api.js';
   import type { BlobRef } from '../blob.js';
   import ProgressDialog from './ProgressDialog.svelte';
@@ -15,7 +17,7 @@
   import { forget, remember, type RecentServer } from '../recent.js';
   import { npub, shortKey as short } from '../names.js';
   import { label, nameOf } from '../profiles.svelte.js';
-  import { CHUNK_BYTES, MAX_BYTES, TERMINAL_JOB_STATUSES, type Account, type Job, type PrinterAccess, type PrinterStats } from '../protocol.js';
+  import { CHUNK_BYTES, MAX_BYTES, MAX_INVITE_DAYS, MAX_INVITE_JOBS, TERMINAL_JOB_STATUSES, type Account, type Job, type PrinterAccess, type PrinterStats } from '../protocol.js';
   let { user }: { user: string } = $props();
   const PAGE = 50;
   const LOGIN_STEPS = [
@@ -46,6 +48,19 @@
   let signIn = $state.raw<{ step: number; error?: string }>();
   // The Share dialog on the Printers tab: open while set.
   let sharing = $state(false);
+  // Create invite (Accounts tab): the form while set, then the link, shown once.
+  // The guest's secret key exists only in `inviteUrl` and is dropped on close.
+  let inviting = $state(false),
+    inviteGrants = $state<string[]>([]),
+    inviteDays = $state<string>('7'),
+    customDays = $state(14),
+    inviteJobs = $state<string>('5'),
+    customJobs = $state(10),
+    inviteDaily = $state(10),
+    inviteUrl = $state('');
+  const webApp = import.meta.env.VITE_WEB_APP_URL || WEB_APP_URL;
+  const roleOf = (row: Account | PrinterAccess) =>
+    row.owner ? 'Owner' : row.admin ? 'Admin' : row.invite ? 'Guest' : 'User';
   const shareFields = $derived(
     me
       ? [
@@ -320,6 +335,8 @@
     selectedPrinter = '';
     tab = 'print';
     selectedJob = '';
+    inviting = false;
+    inviteUrl = '';
     edit();
   }
   async function print() {
@@ -368,6 +385,7 @@
     await listJobs();
   }
   function edit(account?: Account) {
+    if (account) inviting = false;
     original = account;
     target = account?.pubkey ?? '';
     limit = account?.daily_jobs ?? 10;
@@ -394,6 +412,42 @@
     message = editing ? 'Account saved' : 'Account added';
     edit();
     await refresh();
+  }
+  function startInvite() {
+    edit();
+    inviting = true;
+    inviteGrants = queues.length === 1 ? [...queues] : [];
+  }
+  async function createInvite() {
+    const days = inviteDays === 'none' ? null : inviteDays === 'custom' ? customDays : Number(inviteDays);
+    const jobs = inviteJobs === 'none' ? null : inviteJobs === 'custom' ? customJobs : Number(inviteJobs);
+    if (!inviteGrants.length) throw Error('Choose at least one printer for the invite');
+    if (days === null && jobs === null) throw Error('An invite needs an expiry, a print limit or both');
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > MAX_INVITE_DAYS))
+      throw Error(`Enter a number of days from 1 to ${MAX_INVITE_DAYS}`);
+    if (jobs !== null && (!Number.isInteger(jobs) || jobs < 1 || jobs > MAX_INVITE_JOBS))
+      throw Error(`Enter a number of prints from 1 to ${MAX_INVITE_JOBS}`);
+    if (!Number.isInteger(inviteDaily) || inviteDaily < 0 || inviteDaily > 10000)
+      throw Error('Enter a daily job limit from 0 to 10000');
+    // A fresh key made here; only its public key goes to the server.
+    const secret = generateSecretKey();
+    await api.call('admin_invites_create', {
+      pubkey: getPublicKey(secret),
+      printers: queues.filter((q) => inviteGrants.includes(q)),
+      daily_jobs: inviteDaily,
+      ...(days !== null ? { expires: Date.now() + days * 86_400_000 } : {}),
+      ...(jobs !== null ? { max_jobs: jobs } : {}),
+    });
+    inviteUrl = inviteLink({ secret, server: address, by: user }, webApp);
+    inviting = false;
+    message = 'Invite created';
+    await refresh();
+  }
+  async function endInvite(account: Account) {
+    await api.call('admin_users_update', { pubkey: account.pubkey, enabled: false });
+    edit();
+    await refresh();
+    message = 'Invite ended';
   }
   async function setRole(account: Account) {
     await api.call('admin_users_set_role', { pubkey: account.pubkey, admin: !account.admin });
@@ -437,6 +491,7 @@
   <fieldset class="group">
     <legend>Print a document</legend>
     <p class="dim ellipsis" title={npub(user)}>Printing as {label(user)}</p>
+    {#if me?.invite}<p class="dim">Guest access: {describeInvite(me)}</p>{/if}
     {#if printers.length}
       <div class="stack">
         <label for="printer">Printer:</label>
@@ -723,7 +778,7 @@
                           >
                             <span class="who">{label(row.pubkey)}</span>
                             {#if row.pubkey === user}<span class="tag">You</span>{/if}
-                            <span class="tag">{row.owner ? 'Owner' : row.admin ? 'Admin' : 'User'}</span>
+                            <span class="tag">{roleOf(row)}</span>
                             {#if !row.enabled}<span class="tag warn">Disabled</span>{/if}
                           </label>
                         </li>
@@ -776,9 +831,9 @@
                       onkeydown={(e) => onEnter(e, () => edit(row))}
                     >
                       <span class="ellipsis" title={npub(row.pubkey)}>{label(row.pubkey)}{row.pubkey === user ? ' (you)' : ''}</span>
-                      <span>{row.owner ? 'Owner' : row.admin ? 'Admin' : 'User'}</span>
+                      <span>{roleOf(row)}</span>
                       <span class="meta ellipsis">
-                        {row.enabled ? 'Enabled' : 'Disabled'} · {row.daily_jobs}/day · {row.printers || 'no printers'}
+                        {row.enabled ? 'Enabled' : 'Disabled'} · {row.daily_jobs}/day · {row.printers || 'no printers'}{#if row.invite}&nbsp;· {describeInvite(row)}{/if}
                       </span>
                     </li>
                   {:else}
@@ -786,8 +841,14 @@
                   {/each}
                 </ul>
                 <div class="row">
-                  <button onclick={() => edit()}>New</button>
-                  <button disabled={!account || !!account.owner} onclick={() => account && act(() => setRole(account))}>
+                  <button
+                    onclick={() => {
+                      inviting = false;
+                      edit();
+                    }}>New</button
+                  >
+                  <button onclick={startInvite}>Invite…</button>
+                  <button disabled={!account || !!account.owner || !!account.invite} onclick={() => account && act(() => setRole(account))}>
                     {account?.admin ? 'Remove admin' : 'Make admin'}
                   </button>
                   <span class="grow"></span>
@@ -814,6 +875,53 @@
                     >
                   </div>
                 </div>
+                {#if inviting}
+                <fieldset class="group">
+                  <legend>Invite a guest</legend>
+                  <p class="dim">A one-off account for someone without a Nostr key. The link signs them in on the web app.</p>
+                  {#if queues.length}
+                    <div class="stack">
+                      <span>Printers:</span>
+                      {#each queues as queue, i (queue)}
+                        <div class="row">
+                          <input id="invite-queue-{i}" type="checkbox" value={queue} bind:group={inviteGrants} />
+                          <label for="invite-queue-{i}">{queue}</label>
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+                  <div class="row">
+                    <label for="invite-days">Expires after:</label>
+                    <select id="invite-days" bind:value={inviteDays}>
+                      {#each INVITE_DAY_PRESETS as n (n)}<option value={String(n)}>{n === 1 ? '1 day' : `${n} days`}</option>{/each}
+                      <option value="custom">Custom</option>
+                      <option value="none">No expiry</option>
+                    </select>
+                    {#if inviteDays === 'custom'}
+                      <input aria-label="Days until it expires" type="number" min="1" max={MAX_INVITE_DAYS} bind:value={customDays} />
+                    {/if}
+                  </div>
+                  <div class="row">
+                    <label for="invite-jobs">Prints in all:</label>
+                    <select id="invite-jobs" bind:value={inviteJobs}>
+                      {#each INVITE_JOB_PRESETS as n (n)}<option value={String(n)}>{n}</option>{/each}
+                      <option value="custom">Custom</option>
+                      <option value="none">No limit</option>
+                    </select>
+                    {#if inviteJobs === 'custom'}
+                      <input aria-label="Prints allowed" type="number" min="1" max={MAX_INVITE_JOBS} bind:value={customJobs} />
+                    {/if}
+                  </div>
+                  <div class="row">
+                    <label for="invite-daily">Jobs per UTC day:</label>
+                    <input id="invite-daily" type="number" min="0" max="10000" bind:value={inviteDaily} />
+                  </div>
+                  <div class="row">
+                    <button disabled={!inviteGrants.length} onclick={() => act(createInvite)}>Create invite</button>
+                    <button onclick={() => (inviting = false)}>Cancel</button>
+                  </div>
+                </fieldset>
+                {:else}
                 <fieldset class="group">
                   <legend>{editing ? 'Edit account' : 'Add account'}</legend>
                   <div class="stack">
@@ -845,9 +953,12 @@
                   <div class="row">
                     <button disabled={!target} onclick={() => act(save)}>{editing ? 'Save' : 'Add'}</button>
                     {#if editing}<button onclick={() => edit()}>Cancel</button>{/if}
+                    {#if account?.invite && account.enabled}<button onclick={() => account && act(() => endInvite(account))}>End invite</button>{/if}
                     {#if account && !account.owner}<button onclick={() => account && act(() => removeAccount(account))}>Remove user</button>{/if}
                   </div>
+                  {#if account?.invite}<p class="dim">Guest invite: {describeInvite(account)}</p>{/if}
                 </fieldset>
+                {/if}
               {/if}
             </div>
           </div>
@@ -857,6 +968,14 @@
   </div>
   {#if sharing && me}
     <ShareDialog fields={shareFields} onclose={() => (sharing = false)} />
+  {/if}
+  {#if inviteUrl}
+    <ShareDialog
+      title="Invite link"
+      fields={[{ id: 'invite-link', label: 'Invite link', value: inviteUrl }]}
+      note="This link works like a password: anyone with it can print as the guest until the invite ends. It is shown only once; copy it now."
+      onclose={() => (inviteUrl = '')}
+    />
   {/if}
   {#if signIn}
     <ProgressDialog
@@ -869,7 +988,7 @@
   {/if}
   <div class="status-bar">
     <p class="status-bar-field" aria-live="polite">{message || (busy ? 'Working…' : 'Ready')}</p>
-    <p class="status-bar-field">{me ? (me.owner ? 'Owner' : me.admin ? 'Admin' : 'User') : 'Not connected'}</p>
+    <p class="status-bar-field">{me ? roleOf(me) : 'Not connected'}</p>
     {#if me}<p class="status-bar-field">{printers.length} printer{printers.length === 1 ? '' : 's'}</p>{/if}
   </div>
 </div>
