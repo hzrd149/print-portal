@@ -7,7 +7,8 @@ import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
 
-// WEB_BASE sets the public path, e.g. /napplet-print-portal/ on GitHub Pages.
+// WEB_BASE sets the public path for hosting under a subfolder; the site itself
+// (https://print-portal.ink/) is served at the root, so the default is /.
 const raw = process.env.WEB_BASE || '/';
 const base = raw.endsWith('/') ? raw : `${raw}/`;
 
