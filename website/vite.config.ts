@@ -119,7 +119,7 @@ export default defineConfig({
       // src/main.tsx registers the worker and asks before an update takes over.
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['icon-256.png', 'apple-touch-icon.png'],
+      includeAssets: ['icon.svg', 'icon-256.png', 'apple-touch-icon.png'],
       injectManifest: {
         globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest}', '**/*latin*.woff2'],
         // The VR station (three.js, the scene, the QR decoder and its fonts) is not

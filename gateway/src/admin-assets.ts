@@ -14,6 +14,12 @@ export async function adminAsset(path: string) {
       .then((css) => css.build([]));
     return new Response(await stylesheet, { headers: { 'Content-Type': 'text/css; charset=utf-8' } });
   }
+  // The Print Portal mark, copied from the website's master by scripts/icons.ts.
+  if (path === '/icon') {
+    return new Response(Bun.file(new URL('./icon.svg', import.meta.url)), {
+      headers: { 'Content-Type': 'image/svg+xml' },
+    });
+  }
   const font = fonts.get(path);
   if (font) return new Response(Bun.file(new URL(font)), { headers: { 'Content-Type': 'font/woff2' } });
 }

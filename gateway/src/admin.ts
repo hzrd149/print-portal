@@ -69,7 +69,7 @@ function response(body: string, status = 200, headers: Record<string, string> = 
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
       'Content-Security-Policy':
-        "default-src 'none'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin',
       ...headers,
@@ -78,7 +78,7 @@ function response(body: string, status = 200, headers: Record<string, string> = 
 }
 
 function page(content: string) {
-  return `<!doctype html><html lang="en" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles"><title>Print Portal gateway</title></head><body><main><header><p>Print Portal</p><h1>Gateway</h1></header>${content}</main></body></html>`;
+  return `<!doctype html><html lang="en" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles"><link rel="icon" type="image/svg+xml" href="/icon"><title>Print Portal gateway</title></head><body><main><header><p>Print Portal</p><h1>Gateway</h1></header>${content}</main></body></html>`;
 }
 
 interface Session {
