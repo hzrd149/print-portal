@@ -70,7 +70,9 @@ describe('reprint', () => {
     await library.setSettings({ keepFiles: true });
     const bytes = new TextEncoder().encode('Hello again\n');
     await library.record(record, bytes);
-    const { doc, options, record: rec } = await loadReprint(library, SERVER, JOB);
+    await expect(loadReprint(library, SERVER, JOB, 'c'.repeat(64))).rejects.toThrow(/Another account/);
+    await expect(loadReprint(library, SERVER, JOB, undefined)).rejects.toThrow(/Another account/);
+    const { doc, options, record: rec } = await loadReprint(library, SERVER, JOB, record.user);
     expect(doc.id).not.toBe(JOB);
     expect(doc.name).toBe('Letter.txt');
     expect(doc.format.mime).toBe('text/plain');
@@ -82,8 +84,8 @@ describe('reprint', () => {
   it('explains when the file was not kept', async () => {
     const library = new Library(new IDBFactory(), storage());
     await library.record(record, new TextEncoder().encode('Hello again\n'));
-    await expect(loadReprint(library, SERVER, JOB)).rejects.toThrow(/wasn't kept/);
-    await expect(loadReprint(library, SERVER, 'other')).rejects.toThrow(/isn't remembered/);
+    await expect(loadReprint(library, SERVER, JOB, record.user)).rejects.toThrow(/wasn't kept/);
+    await expect(loadReprint(library, SERVER, 'other', record.user)).rejects.toThrow(/isn't remembered/);
   });
 });
 
@@ -114,5 +116,30 @@ describe('shared files', () => {
     const old = await putShare({ files: [] }, factory, 0);
     await putShare({ files: [] }, factory, 2 * 24 * 60 * 60 * 1000);
     expect(await takeShare(old, factory)).toBeUndefined();
+  });
+
+  it('leaves out files too large or of a type that cannot print, without reading them', async () => {
+    const huge = new File(['x'], 'huge.pdf', { type: 'application/pdf' });
+    Object.defineProperty(huge, 'size', { value: 300 * 1024 * 1024 });
+    huge.arrayBuffer = () => Promise.reject(Error('must not be read'));
+    const zip = new File(['PK'], 'archive.zip', { type: 'application/zip' });
+    zip.arrayBuffer = () => Promise.reject(Error('must not be read'));
+    const fields: Record<string, (string | File)[]> = {
+      files: [
+        huge,
+        zip,
+        new File(['hello'], 'notes.txt', { type: '' }),
+        new File(['%PDF'], 'scan', { type: 'application/pdf' }),
+      ],
+    };
+    const share = await shareFromForm({
+      get: (k: string) => fields[k]?.[0] ?? null,
+      getAll: (k: string) => fields[k] ?? [],
+    } as Pick<FormData, 'get' | 'getAll'>);
+    expect(share.files.map((f) => f.name)).toEqual(['notes.txt', 'scan']);
+    expect(share.skipped).toEqual([
+      'huge.pdf is larger than 256 MiB',
+      'archive.zip: choose a PDF, image, PostScript or plain text file',
+    ]);
   });
 });

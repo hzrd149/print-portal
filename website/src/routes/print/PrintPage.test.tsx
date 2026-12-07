@@ -90,9 +90,8 @@ function fakeServer(user: string) {
   return { connector, submitted };
 }
 
-function renderPrint(path = '/app') {
+function renderPrint(path = '/app', account = PrivateKeyAccount.generateNew()) {
   const nostr = createNostr();
-  const account = PrivateKeyAccount.generateNew();
   nostr.accounts.addAccount(account);
   nostr.accounts.setActive(account);
   const storage = new Map<string, string>([
@@ -154,12 +153,35 @@ describe('PrintPage', () => {
     expect(within(tray).getByText('Note')).toBeInTheDocument();
   });
 
-  it('loads a kept job back into the tray from a reprint link', async () => {
+  it('refuses to reprint a job another account sent', async () => {
     await library.setSettings({ keepFiles: true });
+    const other = '9b6c1f0e-4f8e-4b1e-9d55-1f0b8c3c2a11';
     await library.record(
       {
         server: SERVER,
         user: 'f'.repeat(64),
+        job: other,
+        name: 'Secret.txt',
+        size: 7,
+        format: 'text/plain',
+        printer: 'office',
+        options: {},
+        created: 1,
+      },
+      new TextEncoder().encode('Secret\n'),
+    );
+    renderPrint(`/app?reprint=${SERVER}:${other}`);
+    expect(await screen.findByText(/Another account sent this job/)).toBeInTheDocument();
+    expect(screen.queryByText('Secret.txt')).not.toBeInTheDocument();
+  });
+
+  it('loads a kept job back into the tray from a reprint link', async () => {
+    const account = PrivateKeyAccount.generateNew();
+    await library.setSettings({ keepFiles: true });
+    await library.record(
+      {
+        server: SERVER,
+        user: account.pubkey,
         job: JOB,
         name: 'Boarding pass.txt',
         size: 9,
@@ -170,7 +192,7 @@ describe('PrintPage', () => {
       },
       new TextEncoder().encode('Gate 12\n\n'),
     );
-    const { router } = renderPrint(`/app?reprint=${SERVER}:${JOB}`);
+    const { router } = renderPrint(`/app?reprint=${SERVER}:${JOB}`, account);
     const tray = await screen.findByRole('region', { name: /The tray/ });
     expect(await within(tray).findByText('Boarding pass.txt')).toBeInTheDocument();
     expect(within(tray).getByText('Reprint')).toBeInTheDocument();

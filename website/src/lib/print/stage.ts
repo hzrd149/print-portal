@@ -62,11 +62,18 @@ export interface Reprint {
 /**
  * Load a remembered job for printing again: its kept bytes under a fresh id
  * (a reprint is a new job), its name and its options. Throws a readable error
- * when the job or its file is not on this device.
+ * when the job or its file is not on this device, or another account sent it.
  */
-export async function loadReprint(library: Pick<Library, 'get' | 'file'>, server: string, job: string) {
+export async function loadReprint(
+  library: Pick<Library, 'get' | 'file'>,
+  server: string,
+  job: string,
+  user: string | undefined,
+) {
   const record = await library.get(server, job);
   if (!record) throw Error("This job isn't remembered on this device");
+  if (!user || record.user !== user)
+    throw Error('Another account sent this job; sign in as that account to print it again');
   const bytes = record.kept ? await library.file(server, job) : undefined;
   if (!bytes) throw Error(`${record.name} wasn't kept on this device, so it can't be printed again from here`);
   const doc = await stageBytes(record.name, bytes);

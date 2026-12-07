@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
+import { useActiveAccount } from 'applesauce-react/hooks';
 import { useServerList } from '@/hooks/useServers';
 import { library } from '@/lib/library';
 import { takeShare } from '@/lib/print/shared';
@@ -16,6 +17,7 @@ const handled = new Set<string>();
 export function useIncoming(openNote: (text: string) => void) {
   const [params, setParams] = useSearchParams();
   const { servers, active, setActive } = useServerList();
+  const user = useActiveAccount()?.pubkey;
   const reprint = params.get('reprint');
   const share = params.get('share');
 
@@ -40,9 +42,12 @@ export function useIncoming(openNote: (text: string) => void) {
       return;
     }
     if (servers.some((s) => s.pubkey === target.server) && active?.pubkey !== target.server) setActive(target.server);
-    loadReprint(library, target.server, target.job).then(
+    loadReprint(library, target.server, target.job, user).then(
       ({ doc, options, record }) => {
-        tray.add([doc], 'reprint', options);
+        if (!tray.add([doc], 'reprint', options).length) {
+          toast.info(`${record.name} is already in the tray`);
+          return;
+        }
         tray.setPrinter(record.printer);
         toast.success(`${record.name} is back in the tray`, {
           description: 'With the settings it printed with. Check them, then press Print.',
@@ -51,7 +56,7 @@ export function useIncoming(openNote: (text: string) => void) {
       (e: unknown) =>
         toast.error("Couldn't print that job again", { description: e instanceof Error ? e.message : String(e) }),
     );
-  }, [reprint, servers, active, setActive]);
+  }, [reprint, servers, active, setActive, user]);
 
   useEffect(() => {
     if (!share || handled.has(`s:${share}`)) return;
@@ -71,12 +76,22 @@ export function useIncoming(openNote: (text: string) => void) {
           errors.push(e instanceof Error ? e.message : String(e));
         }
       }
-      if (docs.length) {
-        tray.add(docs, 'share');
+      errors.push(...(shared.skipped ?? []));
+      const added = tray.add(docs, 'share');
+      if (added.length)
         toast.success(
-          docs.length === 1 ? `${docs[0].name} is ready to print` : `${docs.length} shared files are ready`,
+          added.length === 1 ? `${added[0].name} is ready to print` : `${added.length} shared files are ready`,
         );
-      } else if (shared.text && !errors.length) openNote(shared.text);
+      else if (docs.length)
+        toast.info(docs.length === 1 ? 'That file is already in the tray' : 'Those files are already in the tray');
+      const text = shared.text;
+      if (text && !docs.length && !errors.length) openNote(text);
+      else if (text)
+        // Files came with text (a title or link): offer it rather than drop it.
+        toast('The share also had some text', {
+          description: 'Print it as a note, or leave it out.',
+          action: { label: 'Make a note', onClick: () => openNote(text) },
+        });
       for (const error of errors) toast.error("Couldn't add a shared file", { description: error });
     })();
   }, [share, openNote]);

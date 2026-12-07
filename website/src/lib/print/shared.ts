@@ -2,6 +2,8 @@
 // worker receives the Web Share Target POST, stores the files here and opens
 // `/app?share=<id>`; the print page takes them out again. Plain IndexedDB, no
 // app imports, because the service worker bundles this file too.
+import { mib, READ_LIMIT } from '@print-portal/client/documents';
+import { FORMATS } from '../../../../napplet/src/formats';
 
 export interface SharedFile {
   name: string;
@@ -15,6 +17,8 @@ export interface Share {
   files: SharedFile[];
   /** Shared text (title, text and URL joined), when the share had any. */
   text?: string;
+  /** One sentence per shared file that was left out (too large, or a type that cannot print). */
+  skipped?: string[];
 }
 
 const DB_NAME = 'print-portal-share';
@@ -75,17 +79,34 @@ export async function takeShare(id: string, factory: IDBFactory = indexedDB): Pr
   return share;
 }
 
-/** Turn the Web Share Target form into a share: its files plus any title, text or link. */
+/** Whether a shared file's type or name is one the portal prints; its bytes are sniffed again on staging. */
+export function printableEntry(entry: { name: string; type: string }) {
+  const name = entry.name.toLowerCase();
+  const type = entry.type.toLowerCase();
+  return FORMATS.some((f) => f.mime === type || f.extensions.some((ext) => name.endsWith(ext)));
+}
+
+/**
+ * Turn the Web Share Target form into a share: its files plus any title, text
+ * or link. Files that are too large or of a type that cannot print are left
+ * out before they are read, and listed in `skipped`.
+ */
 export async function shareFromForm(form: Pick<FormData, 'get' | 'getAll'>): Promise<Omit<Share, 'id' | 'created'>> {
   const files: SharedFile[] = [];
-  for (const entry of form.getAll('files'))
-    if (typeof entry !== 'string' && entry.size)
-      files.push({ name: entry.name || 'Shared file', type: entry.type, bytes: await entry.arrayBuffer() });
+  const skipped: string[] = [];
+  for (const entry of form.getAll('files')) {
+    if (typeof entry === 'string' || !entry.size) continue;
+    const name = entry.name || 'Shared file';
+    if (entry.size > READ_LIMIT) skipped.push(`${name} is larger than ${mib(READ_LIMIT)}`);
+    else if (!printableEntry({ name, type: entry.type }))
+      skipped.push(`${name}: choose a PDF, image, PostScript or plain text file`);
+    else files.push({ name, type: entry.type, bytes: await entry.arrayBuffer() });
+  }
   const text = ['title', 'text', 'url']
     .map((k) => form.get(k))
     .filter((v): v is string => typeof v === 'string' && !!v.trim())
     .map((v) => v.trim())
     .filter((v, i, all) => all.indexOf(v) === i)
     .join('\n\n');
-  return text ? { files, text } : { files };
+  return { files, ...(text ? { text } : {}), ...(skipped.length ? { skipped } : {}) };
 }
