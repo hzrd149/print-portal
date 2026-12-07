@@ -1,27 +1,26 @@
 // The print station: builds every object around the player and keeps them in
-// step with the session, turning drops and presses into session actions and
-// session cues into sound, light and glitches.
+// step with the bridge, turning drops and presses into bridge actions and
+// bridge cues into sound, light and glitches.
 import { Quaternion } from 'three';
-import type { Audio } from '../audio.js';
-import { docProblem } from '../documents.js';
-import type { Session } from '../session.js';
-import { Conveyor } from './conveyor.js';
-import { Input } from './input.js';
-import type { Panel } from './panel.js';
-import { hudPanel, jobPanel, optionsPanel, type HudActions } from './panels.js';
-import { PrinterMachine } from './printer.js';
-import { Shredder } from './shredder.js';
-import { NEON, statusColor } from './theme.js';
-import { DocTray } from './tray.js';
-import type { World } from './world.js';
+import type { Audio } from '../audio';
+import type { VrBridge } from '../bridge';
+import { Conveyor } from './conveyor';
+import { Input } from './input';
+import type { Panel } from './panel';
+import { hudPanel, jobPanel, optionsPanel, type HudActions } from './panels';
+import { PrinterMachine } from './printer';
+import { Shredder } from './shredder';
+import { NEON, statusColor } from './theme';
+import { DocTray } from './tray';
+import type { World } from './world';
 
 export interface StationOptions extends Omit<HudActions, 'toggleAudio' | 'audioOn'> {
-  profile: { name: string };
+  profile: { name(): string };
   audio: Audio;
   pickFiles(): void;
 }
 
-export function buildStation(world: World, session: Session, options: StationOptions) {
+export function buildStation(world: World, bridge: VrBridge, options: StationOptions) {
   const { scene, renderer, camera, rig } = world;
   const audio = options.audio;
   const input = new Input(renderer, camera, rig, (cue) => audio.play(cue));
@@ -29,8 +28,8 @@ export function buildStation(world: World, session: Session, options: StationOpt
   input.onTurn = (radians) => world.turn(radians);
 
   const printer = new PrinterMachine({
-    print: () => void session.print(),
-    stepPrinter: (dir) => session.stepPrinter(dir),
+    print: () => bridge.print(),
+    stepPrinter: (dir) => bridge.stepPrinter(dir),
   });
   scene.add(printer.group);
   input.add(printer.screen);
@@ -46,42 +45,42 @@ export function buildStation(world: World, session: Session, options: StationOpt
     drop(id, zone, moved) {
       if (zone === 'printer') {
         audio.play('load');
-        session.load(id);
+        bridge.load(id);
       } else if (zone === 'shredder') {
         shredder.shred(NEON.cyan);
         audio.play('shred');
         world.environment.pulse();
-        session.shredDoc(id);
+        bridge.shredDoc(id);
       } else if (!moved) {
         audio.play('load');
-        session.load(session.loaded === id ? '' : id);
-      } else if (session.loaded === id) session.load('');
+        bridge.load(bridge.loaded === id ? '' : id);
+      } else if (bridge.loaded === id) bridge.load('');
       sync();
     },
   });
 
   const conveyor = new Conveyor(scene, input, {
-    select: (id) => session.selectJob(id),
+    select: (id) => bridge.selectJob(id),
     drop(id, zone, moved) {
       if (zone === 'shredder') {
-        const job = session.jobs.find((j) => j.id === id);
+        const job = bridge.jobs.find((j) => j.id === id);
         shredder.shred(statusColor(job?.status ?? ''));
         audio.play('shred');
         world.environment.pulse();
-        void session.shredJob(id);
-      } else if (!moved) session.selectJob(id);
+        void bridge.shredJob(id);
+      } else if (!moved) bridge.selectJob(id);
       sync();
     },
   });
 
   const panels: Panel[] = [
-    optionsPanel(session),
-    hudPanel(session, options.profile, {
+    optionsPanel(bridge),
+    hudPanel(bridge, options.profile, {
       ...options,
       toggleAudio: () => audio.setMuted(!audio.muted),
       audioOn: () => !audio.muted,
     }),
-    jobPanel(session),
+    jobPanel(bridge),
   ];
   for (const panel of panels) {
     scene.add(panel.mesh);
@@ -92,31 +91,25 @@ export function buildStation(world: World, session: Session, options: StationOpt
   let wasBusy = false;
   let loadedThumb: HTMLCanvasElement | undefined;
   function sync() {
-    const loaded = session.loadedDoc;
+    const loaded = bridge.loadedDoc;
     if (loaded) loadedThumb = loaded.thumb;
     printer.set({
-      printer: session.printer,
-      printers: session.printers.length,
-      busy: session.busy,
+      printer: bridge.printer,
+      printers: bridge.printers.length,
+      busy: bridge.busy,
       loaded: loaded?.name ?? '',
-      problem: session.problem,
-      message: session.message,
+      problem: bridge.problem,
+      message: bridge.message,
     });
-    if (session.busy && !wasBusy) audio.play('print');
-    wasBusy = !!session.busy;
-    tray.sync(
-      session.docs,
-      session.loaded,
-      (doc) => docProblem(doc, session.list.formats[session.printer], session.list.maxBlobBytes),
-      printer.slot,
-      slotRotation,
-    );
-    conveyor.sync(session.visibleJobs, session.selectedJob);
+    if (bridge.busy && !wasBusy) audio.play('print');
+    wasBusy = !!bridge.busy;
+    tray.sync(bridge.docs, bridge.loaded, (doc) => doc.problem, printer.slot, slotRotation);
+    conveyor.sync(bridge.visibleJobs, bridge.selectedJob);
     for (const panel of panels) panel.invalidate();
   }
 
-  const offChange = session.onChange(sync);
-  const offCue = session.onCue((cue) => {
+  const offChange = bridge.onChange(sync);
+  const offCue = bridge.onCue((cue) => {
     switch (cue.type) {
       case 'printed':
         printer.printed(loadedThumb);

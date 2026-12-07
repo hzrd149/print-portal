@@ -3,7 +3,7 @@
 // delay and a slow pad) and short effects for interactions. The mute choice
 // is remembered.
 
-const MUTE_KEY = 'vr-portal:muted';
+const MUTE_KEY = 'print-portal-web:vr-muted';
 const BPM = 96;
 const STEP = 60 / BPM / 4;
 // Am – F – C – G, one bar each.
@@ -37,6 +37,8 @@ export class Audio {
       void this.ctx.resume();
       return;
     }
+    // Some embedded browsers (and test environments) have no WebAudio: stay silent.
+    if (typeof AudioContext === 'undefined') return;
     const ctx = new AudioContext();
     this.ctx = ctx;
     this.master = ctx.createGain();

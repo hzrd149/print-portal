@@ -2,8 +2,9 @@
 // The landing page and the site layout load with the first chunk; the app shell
 // and every app page are code-split and load on demand. The providers (Nostr,
 // CVM connections) still wrap every route, so their chunks load everywhere.
+// /vr (the WebXR print station, with three.js) is its own full-screen chunk.
 import { lazy, Suspense, type ComponentType } from 'react';
-import { Outlet, type RouteObject } from 'react-router';
+import { Navigate, Outlet, useLocation, useParams, type RouteObject } from 'react-router';
 import { PageLoading } from '@/components/app/PageLoading';
 import { RequireRole } from '@/components/app/RequireRole';
 import { SiteLayout } from '@/layouts/SiteLayout';
@@ -27,6 +28,14 @@ const NotFoundPage = lazyNamed(() => import('@/routes/NotFoundPage'), 'NotFoundP
 const PrintPage = lazyNamed(() => import('@/routes/print/PrintPage'), 'PrintPage');
 const ServersPage = lazyNamed(() => import('@/routes/servers/ServersPage'), 'ServersPage');
 const SettingsPage = lazyNamed(() => import('@/routes/settings/SettingsPage'), 'SettingsPage');
+const VrPage = lazyNamed(() => import('@/vr/VrPage'), 'VrPage');
+
+/** The website used to live under /web/ on GitHub Pages; old links open the same path at the root. */
+function LegacyWebRedirect() {
+  const rest = useParams()['*'] ?? '';
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: `/${rest}`, search, hash }} replace />;
+}
 
 /** A lazily loaded page with the friendly loading sheet while its chunk arrives. */
 function page(Page: ComponentType, label?: string) {
@@ -38,6 +47,15 @@ function page(Page: ComponentType, label?: string) {
 }
 
 export const routes: RouteObject[] = [
+  { path: 'web/*', element: <LegacyWebRedirect /> },
+  {
+    path: 'vr',
+    element: (
+      <Suspense fallback={<PageLoading label="Booting the VR station" fullscreen />}>
+        <VrPage />
+      </Suspense>
+    ),
+  },
   {
     element: <SiteLayout />,
     children: [

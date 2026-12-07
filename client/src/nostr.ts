@@ -1,6 +1,6 @@
 // Nostr plumbing for print portal clients, all through applesauce: a relay
 // pool, an event store with loaders, an account manager, the sign-in flows, and
-// lazy lookups of a user's profile (kind 0) and Blossom server list (kind 10063).
+// a lazy lookup of a user's Blossom server list (kind 10063).
 // Nothing here is a module singleton: `createNostr()` builds a context and every
 // helper takes it, so each app owns its own pool, store and accounts.
 import { AccountManager } from 'applesauce-accounts';
@@ -12,11 +12,9 @@ import {
 } from 'applesauce-accounts/accounts';
 import { castUser } from 'applesauce-common/casts';
 import { EventStore } from 'applesauce-core';
-import { getDisplayName, getProfilePicture } from 'applesauce-core/helpers';
 import { createEventLoaderForStore } from 'applesauce-loaders/loaders';
 import { RelayPool } from 'applesauce-relay';
 import { NostrConnectSigner } from 'applesauce-signers';
-import type { ProofSigner } from './cvm.js';
 import { parseNip05, resolveNip05Bunker } from './nip05.js';
 
 /** Relays that index profiles and server lists, used when the user's own are unknown. */
@@ -178,32 +176,6 @@ export function signOut(accounts: AccountManager) {
   accounts.clearActive();
   accounts.removeAccount(account);
   if (account.signer instanceof NostrConnectSigner) void account.signer.close();
-}
-
-/** The active account as the login proof signer. */
-export function activeSigner(accounts: AccountManager): ProofSigner {
-  const account = accounts.active;
-  if (!account) throw Error('Sign in first');
-  return {
-    getPublicKey: async () => account.pubkey,
-    signEvent: (template) => account.signEvent(template),
-  };
-}
-
-export interface Profile {
-  name: string;
-  picture?: string;
-}
-
-/** The user's display name and picture, or a short key when the profile does not load in time. */
-export async function loadProfile(eventStore: EventStore, pubkey: string, timeoutMs = 6000): Promise<Profile> {
-  const profile = await castUser(pubkey, eventStore).profile$.$first(timeoutMs, undefined);
-  const fallback = `${pubkey.slice(0, 8)}…${pubkey.slice(-4)}`;
-  if (!profile) return { name: fallback };
-  return {
-    name: (getDisplayName(profile.metadata, fallback) || fallback).slice(0, 40),
-    picture: getProfilePicture(profile.metadata),
-  };
 }
 
 /** The user's BUD-03 Blossom servers, falling back to a public default. */

@@ -22,8 +22,8 @@ import {
   Vector3,
   type Scene,
 } from 'three';
-import type { Zone } from './input.js';
-import { NEON, place } from './theme.js';
+import type { Zone } from './input';
+import { NEON, place } from './theme';
 
 const PARTICLES = 60;
 
@@ -90,15 +90,14 @@ export class Shredder {
 
     this.group.updateMatrixWorld(true);
     const center = this.mouth.getWorldPosition(new Vector3()).add(new Vector3(0, 0.08, 0));
-    const self = this;
     this.zone = {
       name: 'shredder',
       object: this.group,
       center,
       radius: 0.3,
       accepts: (object: Object3D) => object.userData.kind === 'doc' || object.userData.kind === 'job',
-      highlight(on: boolean) {
-        self.lit = on;
+      highlight: (on: boolean) => {
+        this.lit = on;
       },
     };
   }

@@ -1,6 +1,6 @@
 # Print Portal website
 
-The public landing site and the full Print Portal web app: print, follow your jobs and, for admins and the owner, run the server. It talks to the same ContextVM print server as the napplet and the VR portal, through `@print-portal/client`. See [`PLAN.md`](./PLAN.md) for the roadmap.
+The public landing site, the full Print Portal web app (print, follow your jobs and, for admins and the owner, run the server) and the VR print station at `/vr`. It talks to the same ContextVM print server as the napplet, through `@print-portal/client`. See [`PLAN.md`](./PLAN.md) for the roadmap.
 
 ## Run it
 
@@ -10,20 +10,41 @@ bun run website:dev              # http://localhost:5190
 bun run website:build            # website/dist/
 bun run website:test             # Vitest (jsdom) and Testing Library
 bun run --cwd website lint   # oxlint
+VR_HTTPS=1 bun run website:dev -- --host   # HTTPS on the LAN, for a VR headset
 ```
 
-`WEB_BASE` sets the public path for hosting under a subfolder, for example `WEB_BASE=/napplet-print-portal/web/ bun run website:build`. `VITE_PORT` changes the dev port. Route pages and the app layout are code-split in `src/routes.tsx`, and `vite.config.ts` splits the first load into vendor chunks, so the landing page does not download the app.
+`WEB_BASE` sets the public path for hosting under a subfolder, for example `WEB_BASE=/napplet-print-portal/ bun run website:build`. `VITE_PORT` changes the dev port. Route pages and the app layout are code-split in `src/routes.tsx`, and `vite.config.ts` splits the first load into vendor chunks, so the landing page does not download the app.
+
+## The VR station
+
+`/vr` is a cyberpunk WebXR print station for a Meta Quest, a SteamVR headset, a phone or a desktop (code in `src/vr/`). You stand on a glowing platform in a synthwave void. Documents in the print tray float as holographic shards on your left; drop one into the printer's intake slot, set it up on the settings panel and hit PRINT. The printed page slides out, and the job rides a conveyor belt as a status card. Throw a running job's card into the shredder to cancel it, or a finished one to archive it.
+
+It is the same app, not a separate client: the accounts, saved servers, connections, cached tool results, print tray (staged files, settings, the send queue with its upload cap), local library and job notifications are shared with `/app`. Stage files in the app and enter VR to print them, or add files in VR (**+ LOAD FILE**, the gate's **Add files** and **Add a folder**, or drag and drop). Settings chosen in VR are the tray's batch settings; per-document settings made in the app still apply. No admin tools in VR.
+
+Before entering, a 2D gate signs in (the app's sign-in panel, plus scanning a bunker:// QR code with the headset's cameras where the browser offers one), picks or adds a server, and offers **ENTER VR** (WebXR `immersive-vr`) or **ENTER 3D** (mouse and touch). When a print server asks to sign in again, or a large file needs the file host's approval, the station says "Approve the request on your signer".
+
+WebXR and the camera need a secure context, so a headset needs HTTPS (or `localhost` through `adb reverse`). `VR_HTTPS=1` makes the dev server use a self-signed certificate (`@vitejs/plugin-basic-ssl`) and `-- --host` exposes it on the LAN; accept the certificate once in the headset browser. `/vr?server=nprofile1…` adds and selects a server, and links to the old standalone VR portal (`https://hzrd149.github.io/napplet-print-portal/?server=…`) redirect there.
+
+| Device                      | Point                      | Click / press | Grab and carry                    | Other                                                                       |
+| --------------------------- | -------------------------- | ------------- | --------------------------------- | --------------------------------------------------------------------------- |
+| Quest / SteamVR controllers | laser from each controller | trigger       | trigger or grip                   | thumbstick ↕ pushes or pulls a held item; ← → snap-turns 30°                |
+| Hand tracking               | ray from the hand          | pinch         | pinch and hold                    |                                                                             |
+| Desktop                     | mouse                      | click         | drag; the wheel sets the distance | drag empty space to look; arrow keys look; `P` prints; `Esc` opens the menu |
+| Phone                       | touch                      | tap           | drag                              | drag empty space to look                                                    |
+
+Clicking a shard loads it into the printer, or takes it back out. Clicking a job card shows its details, with REFRESH and CANCEL JOB.
 
 ## Deploy
 
 Every build also writes `404.html` next to `index.html` (the `spaFallback` plugin in `vite.config.ts`, so `--outDir` and other `vite build` flags apply), a copy of `index.html` that static hosts serve for unknown paths, so deep links such as `/app/jobs` reach the router. Under a subpath it first sends visitors of paths outside `WEB_BASE` to the site's start page.
 
-- **GitHub Pages.** `.github/workflows/pages.yml` publishes one site with both web clients on every push to `master` that touches them: the VR portal at https://hzrd149.github.io/napplet-print-portal/ (unchanged) and this website at https://hzrd149.github.io/napplet-print-portal/web/, built with `WEB_BASE=/<repo>/web/`. The website's `404.html` goes to the site root, because Pages serves only one. The job runs the client, VR and website tests, the website lint and both builds (with their type-checks) first.
-- **nsite.** `bun run website:deploy` builds with the root base and publishes `dist/` as the named nsite `print-portal` (`.nsite/config.json`, with `fallback: /index.html` for client-side routes); `bun run --cwd website deploy:dry` previews it. Signing needs a key: link your nsyte bunker once with `nsyte bunker use` in `website/` (it writes `bunkerPubkey` to the config), or pass `--sec`. Like the VR portal, the deploy passes `--skip-secrets-scan`, because the scan flags the bundle's `bunker://` help text and crypto constants.
+- **GitHub Pages.** `.github/workflows/pages.yml` publishes this website as the repository's Pages site, https://hzrd149.github.io/napplet-print-portal/ (the VR station at `…/vr`), on every push to `master` that touches it, built with `WEB_BASE=/<repo>/`; its `404.html` is the SPA fallback. The job runs the client and website tests, the website lint and the type-checks first. Old links keep working: the standalone VR portal used to sit at the root and took `?server=`, which now opens `/vr`, and the website used to live under `/web/`, whose paths now open at the root.
+- **nsite.** `bun run website:deploy` builds with the root base and publishes `dist/` as the named nsite `print-portal` (`.nsite/config.json`, with `fallback: /index.html` for client-side routes); `bun run --cwd website deploy:dry` previews it. Signing needs a key: link your nsyte bunker once with `nsyte bunker use` in `website/` (it writes `bunkerPubkey` to the config), or pass `--sec`. The deploy passes `--skip-secrets-scan`, because the scan flags the bundle's `bunker://` help text and crypto constants.
 
 ## Layout
 
-- `src/routes.tsx`: the route table. `/` (landing) and `/connect#server=<nprofile>` use `layouts/SiteLayout.tsx`; `/app/*` uses `layouts/AppLayout.tsx`.
+- `src/routes.tsx`: the route table. `/` (landing) and `/connect#server=<nprofile>` use `layouts/SiteLayout.tsx`; `/app/*` uses `layouts/AppLayout.tsx`; `/vr` is full screen.
+- `src/vr/`: the VR station. `VrPage.tsx` (the route), `VrGate.tsx` (the 2D gate), `VrStation.tsx` (mounts three.js), `bridge.ts` and `useVrBridge.ts` (the shared state in, the scene's actions out), `scene/` (rendering and input only), `thumbs.ts`, `audio.ts`, `scanner.ts`, `vr.css` (the fonts and neon look, scoped to the route).
 - `src/routes/<feature>/`: one folder per feature: `print`, `jobs` (jobs and usage), `admin` (dashboard, all jobs, printers, audit log, owner-only accounts), `servers`, `settings`, `landing`, `connect`.
 - `src/providers/`: `AppProviders` (TanStack Query, applesauce `EventStore` and accounts, theme, servers, sign-in dialog).
 - `src/lib/`: `nostr.ts` (the one applesauce context, accounts saved under `print-portal-web:*`), `servers.ts` (saved servers), `connections.ts` (one signed-in `PrintClient` per server), `errors.ts` (kind error messages), `theme.ts`.

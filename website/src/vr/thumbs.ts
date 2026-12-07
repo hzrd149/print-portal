@@ -1,20 +1,16 @@
-// Staged documents for the VR portal: the shared staging code from the client
-// package, plus a canvas thumbnail for each document's hologram.
-import type { StagedDoc as BaseDoc } from '@print-portal/client/documents';
-
-export * from '@print-portal/client/documents';
-
-export interface StagedDoc extends BaseDoc {
-  thumb?: HTMLCanvasElement;
-}
+// A page-shaped canvas preview for each staged document's hologram: the first
+// PDF page (through the app's shared pdf.js cache), the image, the first lines
+// of text, or a card with the format's name. It never fails: a document it
+// cannot read gets the card.
+import type { StagedDoc } from '@print-portal/client/documents';
+import { openPdf, renderPage } from '@/lib/print/pdf';
 
 const THUMB = 384;
 
-/** A page-shaped thumbnail: the first PDF page, the image, the first lines of text, or a format card. */
 export async function makeThumb(doc: StagedDoc): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   try {
-    if (doc.format.preview === 'pdf') await pdfThumb(doc.bytes, canvas);
+    if (doc.format.preview === 'pdf') await pdfThumb(doc, canvas);
     else if (doc.format.preview === 'image') await imageThumb(doc, canvas);
     else if (doc.format.mime === 'text/plain') textThumb(doc.bytes, canvas);
     else cardThumb(doc.format.label, canvas);
@@ -25,15 +21,9 @@ export async function makeThumb(doc: StagedDoc): Promise<HTMLCanvasElement> {
   return canvas;
 }
 
-async function pdfThumb(bytes: Uint8Array, canvas: HTMLCanvasElement) {
-  const { openPdf, renderPage } = await import('../../napplet/src/pdf.js');
-  const task = await openPdf(bytes);
-  try {
-    const pdf = await task.promise;
-    await renderPage(pdf, 1, canvas, THUMB / (globalThis.devicePixelRatio || 1), new AbortController().signal);
-  } finally {
-    await task.destroy();
-  }
+async function pdfThumb(doc: StagedDoc, canvas: HTMLCanvasElement) {
+  const pdf = await openPdf(doc.id, doc.bytes);
+  await renderPage(pdf, 1, canvas, THUMB / (globalThis.devicePixelRatio || 1), new AbortController().signal);
 }
 
 async function imageThumb(doc: StagedDoc, canvas: HTMLCanvasElement) {
@@ -63,7 +53,8 @@ function textThumb(bytes: Uint8Array, canvas: HTMLCanvasElement) {
 function cardThumb(label: string, canvas: HTMLCanvasElement) {
   canvas.width = THUMB;
   canvas.height = Math.round(THUMB * 1.414);
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
   ctx.fillStyle = '#e8e4f0';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#3a2a5a';

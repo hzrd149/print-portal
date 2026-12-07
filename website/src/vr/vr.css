@@ -1,0 +1,236 @@
+/* The VR view's own look: a synthwave void with neon type. Everything is
+   scoped under .vr-root, so the rest of the site keeps its print-shop style. */
+.vr-root {
+  --vr-cyan: #00f0ff;
+  --vr-magenta: #ff2a6d;
+  --vr-pink: #ff6ec7;
+  --vr-violet: #9d4edd;
+  --vr-ink: #05010f;
+  --vr-text: #e9e6ff;
+  --vr-dim: #8a80b8;
+  --vr-display: 'Orbitron', 'Share Tech Mono', monospace;
+  --vr-mono: 'Share Tech Mono', ui-monospace, monospace;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--vr-ink);
+  color: var(--vr-text);
+  color-scheme: dark;
+}
+
+.vr-world {
+  position: absolute;
+  inset: 0;
+}
+.vr-world canvas {
+  display: block;
+  touch-action: none;
+}
+
+/* A CSS synthwave horizon until the 3D world is ready. */
+.vr-backdrop {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#05010f 0%, #2a0548 48%, #ff2a6d 50%, #12021f 50.2%, #05010f 100%);
+  transition: opacity 1.2s;
+  pointer-events: none;
+}
+.vr-backdrop.gone {
+  opacity: 0;
+}
+.vr-backdrop .sun {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(40vw, 380px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -100%);
+  border-radius: 50%;
+  background: linear-gradient(#ffd319, #ff2975 70%);
+  mask:
+    repeating-linear-gradient(#000 0 14px, transparent 14px 20px) bottom / 100% 45% no-repeat,
+    linear-gradient(#000, #000) top / 100% 55% no-repeat;
+  filter: drop-shadow(0 0 40px #ff2975);
+}
+.vr-backdrop .grid {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  top: 50%;
+  bottom: -20%;
+  background-image:
+    linear-gradient(var(--vr-magenta) 2px, transparent 2px),
+    linear-gradient(90deg, var(--vr-magenta) 2px, transparent 2px);
+  background-size: 60px 60px;
+  transform: perspective(300px) rotateX(70deg);
+  transform-origin: top;
+  animation: vr-grid 2.5s linear infinite;
+  opacity: 0.55;
+}
+@keyframes vr-grid {
+  to {
+    background-position: 0 60px;
+  }
+}
+
+/* The 2D gate: sign in, pick a server, stage documents, then jack in. */
+.vr-gate {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top)) 16px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  background: radial-gradient(ellipse at center, rgba(5, 1, 15, 0.3), rgba(5, 1, 15, 0.8));
+}
+.vr-logo {
+  margin: 12px 0 0;
+  font-family: var(--vr-display);
+  font-weight: 900;
+  font-size: clamp(28px, 7vw, 60px);
+  letter-spacing: 0.08em;
+  color: #fff;
+  text-align: center;
+  text-shadow:
+    0 0 12px var(--vr-pink),
+    0 0 32px var(--vr-magenta),
+    3px 0 var(--vr-cyan),
+    -3px 0 var(--vr-magenta);
+}
+.vr-logo small {
+  display: block;
+  font-family: var(--vr-mono);
+  font-weight: 400;
+  font-size: 14px;
+  letter-spacing: 0.4em;
+  color: var(--vr-cyan);
+  text-shadow: 0 0 8px var(--vr-cyan);
+}
+.vr-card {
+  width: min(640px, 100%);
+  padding: 18px;
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  background: rgba(12, 4, 34, 0.86);
+  box-shadow:
+    0 0 24px rgba(157, 78, 221, 0.25),
+    inset 0 0 24px rgba(0, 240, 255, 0.05);
+  backdrop-filter: blur(6px);
+}
+.vr-card.done {
+  border-color: rgba(57, 255, 136, 0.55);
+}
+.vr-card h2 {
+  margin: 0 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--vr-display);
+  font-size: 15px;
+  letter-spacing: 0.2em;
+  color: var(--vr-cyan);
+}
+.vr-card h2 b {
+  color: var(--vr-pink);
+}
+.vr-note {
+  font-family: var(--vr-mono);
+  font-size: 13px;
+  color: var(--vr-dim);
+}
+.vr-status {
+  font-family: var(--vr-mono);
+  font-size: 14px;
+  color: var(--vr-cyan);
+}
+.vr-status.error {
+  color: #ff3355;
+}
+.vr-status.ok {
+  color: #39ff88;
+}
+.vr-button {
+  font-family: var(--vr-display);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  font-size: 14px;
+  padding: 10px 16px;
+  color: var(--vr-text);
+  background: rgba(5, 1, 15, 0.7);
+  border: 1px solid var(--vr-violet);
+  cursor: pointer;
+}
+.vr-button:hover:not(:disabled) {
+  box-shadow: 0 0 14px var(--vr-violet);
+}
+.vr-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.vr-button.hot {
+  border-color: var(--vr-pink);
+  color: #fff;
+  background: rgba(255, 42, 109, 0.2);
+}
+.vr-button.go {
+  border-color: var(--vr-cyan);
+  color: var(--vr-cyan);
+}
+.vr-button.big {
+  flex: 1;
+  font-size: 18px;
+  padding: 16px;
+}
+.vr-launch {
+  width: min(640px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.vr-viewfinder video {
+  width: 100%;
+  max-height: 50vh;
+  object-fit: cover;
+  border: 1px solid var(--vr-cyan);
+}
+
+/* The overlay while the station is shown without a headset. */
+.vr-hud {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.vr-hud .vr-button {
+  pointer-events: auto;
+}
+.vr-hint {
+  margin: 0;
+  font-family: var(--vr-mono);
+  color: var(--vr-cyan);
+  text-shadow: 0 0 6px var(--vr-cyan);
+  font-size: 14px;
+  transition: opacity 1.5s;
+}
+.vr-hint.gone {
+  opacity: 0;
+}
+.vr-dropping {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 42, 109, 0.18);
+  border: 3px dashed var(--vr-pink);
+  font-family: var(--vr-display);
+  font-size: 24px;
+  color: #fff;
+  text-shadow: 0 0 12px var(--vr-pink);
+  pointer-events: none;
+}

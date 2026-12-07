@@ -7,8 +7,8 @@ export const DOCKER_GUIDE_URL = `${REPO_URL}#run-with-docker`;
 export const COMPOSE_URL = 'https://raw.githubusercontent.com/hzrd149/napplet-print-portal/master/compose.yaml';
 export const SPEC_URL = `${REPO_URL}/blob/master/specs/cvm-print-portal.md`;
 export const IMAGE = 'ghcr.io/hzrd149/napplet-print-portal';
-/** The VR portal on GitHub Pages (also published as the nsite `print-vr`). */
-export const VR_URL = 'https://hzrd149.github.io/napplet-print-portal/';
+/** The WebXR print station, a route of this site. */
+export const VR_PATH = '/vr';
 /** The published napplet, opened in the hosted Kehto Paja runtime. */
 export const NAPPLET_URL = `${PAJA_URL}?naddr=${NAPPLET_NADDR}`;
 

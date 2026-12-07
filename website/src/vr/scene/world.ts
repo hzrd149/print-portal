@@ -20,7 +20,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { buildEnvironment } from './environment.js';
+import { buildEnvironment } from './environment';
 
 // Landscape screens stand just behind the platform; portrait phones step back to fit the station's width.
 const DESK_EYE = { x: 0, y: 1.45, z: 0.6 };
@@ -151,6 +151,16 @@ export function createWorld(container: HTMLElement) {
     },
     exitVR() {
       return renderer.xr.getSession()?.end();
+    },
+    /** Stop the frame loop and free the GPU resources (when the VR view closes). */
+    dispose() {
+      running = false;
+      renderer.setAnimationLoop(null);
+      window.removeEventListener('resize', resize);
+      void renderer.xr.getSession()?.end();
+      composer.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
     },
   };
 }

@@ -18,11 +18,11 @@ import {
   Vector3,
   type Scene,
 } from 'three';
-import type { Job } from '../../../napplet/src/protocol.js';
-import type { Grabbed, Input, Pointer, Target, Zone } from './input.js';
-import { Panel } from './panel.js';
-import { NEON, statusColor } from './theme.js';
-import { isTerminal, jobOptionsText } from '../session.js';
+import type { Job } from '../../../../napplet/src/protocol';
+import type { Grabbed, Input, Pointer, Target, Zone } from './input';
+import { Panel } from './panel';
+import { NEON, statusColor } from './theme';
+import { isTerminal, jobOptionsText } from '@print-portal/client/jobs';
 
 const START = 16;
 const STEP = 6.5;
@@ -82,7 +82,7 @@ class Card implements Target {
     }
   }
 
-  private draw(p: import('./panel.js').Painter) {
+  private draw(p: import('./panel').Painter) {
     const job = this.job;
     const color = statusColor(job.status);
     p.rect(12, 12, 296, 64, color);

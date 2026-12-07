@@ -19,10 +19,14 @@ import {
   Vector3,
   type Scene,
 } from 'three';
-import type { Grabbed, Input, Pointer, Target, Zone } from './input.js';
-import { Panel } from './panel.js';
-import { NEON, place } from './theme.js';
-import { MAX_STAGED, mib, type StagedDoc } from '../documents.js';
+import type { Grabbed, Input, Pointer, Target, Zone } from './input';
+import { Panel } from './panel';
+import { NEON, place } from './theme';
+import { mib } from '@print-portal/client/documents';
+import type { VrDoc } from '../bridge';
+
+/** The most shards on the shelf; the rest of the tray waits off-shelf. */
+export const SHELF_SLOTS = 12;
 
 const SHARD_W = 0.12;
 
@@ -58,7 +62,7 @@ class Shard implements Target {
   problem = '';
 
   constructor(
-    readonly doc: StagedDoc,
+    readonly doc: VrDoc,
     private readonly actions: TrayActions,
     private readonly scene: Scene,
   ) {
@@ -94,7 +98,7 @@ class Shard implements Target {
       bare: true,
       draw: (p) => {
         p.text(doc.name, 160, 22, { size: 24, align: 'center', max: 310, color: this.problem ? NEON.red : NEON.text });
-        p.text(`${doc.format.label} · ${mib(doc.bytes.length)}`, 160, 54, {
+        p.text(`${doc.format.label} · ${mib(doc.size)}`, 160, 54, {
           size: 20,
           align: 'center',
           color: NEON.dim,
@@ -155,6 +159,7 @@ export class DocTray {
   readonly shelf: Panel;
   private shards = new Map<string, Shard>();
   private count = 0;
+  private shown = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -170,7 +175,12 @@ export class DocTray {
       color: NEON.cyan,
       draw: (p) => {
         p.text('DATA SHARDS', 36, 50, { size: 30, font: 'display', color: NEON.cyan });
-        p.text(`${this.count}/${MAX_STAGED} staged`, 36, 110, { size: 24, color: NEON.dim });
+        p.text(
+          this.count > this.shown ? `${this.count} staged · ${this.shown} shown` : `${this.count} staged`,
+          36,
+          110,
+          { size: 24, color: NEON.dim, max: 460 },
+        );
         p.button('load', 520, 34, 340, 100, '+ LOAD FILE', () => this.actions.pickFiles(), { color: NEON.pink });
       },
     });
@@ -188,14 +198,11 @@ export class DocTray {
     return this.group.localToWorld(out);
   }
 
-  sync(
-    docs: StagedDoc[],
-    loaded: string,
-    problems: (doc: StagedDoc) => string,
-    slot: Vector3,
-    slotRotation: Quaternion,
-  ) {
+  sync(docs: VrDoc[], loaded: string, problems: (doc: VrDoc) => string, slot: Vector3, slotRotation: Quaternion) {
     this.group.updateMatrixWorld(true);
+    const all = docs.length;
+    // The loaded document always shows; the shelf takes the first others that fit.
+    docs = docs.filter((d) => d.id === loaded).concat(docs.filter((d) => d.id !== loaded).slice(0, SHELF_SLOTS));
     for (const [id, shard] of this.shards) {
       if (docs.some((d) => d.id === id)) continue;
       this.input.remove(shard);
@@ -224,8 +231,10 @@ export class DocTray {
         shard.targetRotation.copy(trayRotation);
       }
     }
-    if (this.count !== docs.length) {
-      this.count = docs.length;
+    const shown = docs.filter((d) => d.id !== loaded).length + (docs.some((d) => d.id === loaded) ? 1 : 0);
+    if (this.count !== all || this.shown !== shown) {
+      this.count = all;
+      this.shown = shown;
       this.shelf.invalidate();
     }
   }

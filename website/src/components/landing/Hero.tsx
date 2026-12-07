@@ -1,4 +1,11 @@
-import { ArrowDownIcon, ArrowRightIcon, LockKeyholeIcon, ServerOffIcon, UserCheckIcon } from 'lucide-react';
+import {
+  ArrowDownIcon,
+  ArrowRightIcon,
+  GlassesIcon,
+  LockKeyholeIcon,
+  ServerOffIcon,
+  UserCheckIcon,
+} from 'lucide-react';
 import { LinkButton } from '@/components/app/LinkButton';
 import { InkDots } from '@/components/brand/Logo';
 import { ConnectBox } from './ConnectBox';
@@ -44,6 +51,10 @@ export function Hero() {
             <LinkButton size="lg" variant="outline" to={{ hash: '#connect' }} className="h-11 px-5 text-base">
               Connect to a server
               <ArrowDownIcon />
+            </LinkButton>
+            <LinkButton size="lg" variant="ghost" to="/vr" className="h-11 px-5 text-base">
+              <GlassesIcon />
+              Enter VR
             </LinkButton>
           </div>
           <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">

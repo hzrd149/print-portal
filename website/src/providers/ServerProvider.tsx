@@ -5,6 +5,7 @@ import { toolQueryOptions } from '@/hooks/useTool';
 import { ConnectionPool, type Connector } from '@/lib/connections';
 import { tray } from '@/lib/print/store';
 import { ServerStore, type ServerStorage } from '@/lib/servers';
+import { signing } from '@/lib/signing';
 import { ServerContext } from './server-context';
 
 export interface ServerProviderProps {
@@ -37,7 +38,10 @@ export function ServerProvider({ children, storage, connector }: ServerProviderP
       account
         ? {
             pubkey: account.pubkey,
-            signer: { getPublicKey: async () => account.pubkey, signEvent: (t) => account.signEvent(t) },
+            signer: {
+              getPublicKey: async () => account.pubkey,
+              signEvent: (t) => signing.track(account.signEvent(t)),
+            },
           }
         : undefined,
     );

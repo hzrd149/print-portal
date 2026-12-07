@@ -25,9 +25,9 @@ import {
   Vector3,
   type Intersection,
 } from 'three';
-import type { Pointer, Target, Zone } from './input.js';
-import { Panel } from './panel.js';
-import { NEON, TONE_COLORS, place } from './theme.js';
+import type { Pointer, Target, Zone } from './input';
+import { Panel } from './panel';
+import { NEON, TONE_COLORS, place } from './theme';
 
 export interface PrinterView {
   printer: string;
@@ -186,15 +186,14 @@ export class PrinterMachine {
     this.group.localToWorld(this.slot);
 
     const center = this.intake.getWorldPosition(new Vector3()).add(new Vector3(0, 0.06, 0));
-    const machine = this;
     this.zone = {
       name: 'printer',
       object: this.group,
       center,
       radius: 0.32,
       accepts: (object: Object3D) => object.userData.kind === 'doc',
-      highlight(on: boolean) {
-        machine.zoneLit = on;
+      highlight: (on: boolean) => {
+        this.zoneLit = on;
       },
     };
 
@@ -242,7 +241,7 @@ export class PrinterMachine {
     this.screen.glitch(1);
   }
 
-  private drawScreen(p: import('./panel.js').Painter, time: number) {
+  private drawScreen(p: import('./panel').Painter, time: number) {
     const { width } = p;
     const v = this.view;
     const multi = v.printers > 1;
