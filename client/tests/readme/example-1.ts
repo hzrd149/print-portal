@@ -1,4 +1,4 @@
-import { prepare, type ProofSigner } from '@print-portal/client';
+import { PDF, prepare, type ProofSigner } from '@print-portal/client';
 import { parseServerAddress } from '@print-portal/client/address';
 import { connect } from '@print-portal/client/nostr';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
@@ -12,18 +12,20 @@ const signer: ProofSigner = {
   signEvent: async (template) => finalizeEvent(template, secret),
 };
 
-const server = parseServerAddress(process.env.PRINT_SERVER!); // nprofile1…
+const server = parseServerAddress(process.env.PRINT_SERVER!); // nprofile1… or a hex pubkey
 const client = await connect(server, signer, { clientName: 'my-print-script' });
 try {
   const account = await client.login();
-  console.log('Signed in, printers:', account.printers);
+  console.log('Signed in; granted queues:', account.printers);
 
   const { printers, formats } = await client.printers();
+  const printer = printers[0];
   const doc = await prepare(await readFile('report.pdf'));
-  if (!formats[printers[0]]?.includes(doc.format.mime)) throw Error(`${printers[0]} does not take ${doc.format.label}`);
+  if (!(formats[printer] ?? [PDF]).includes(doc.format.mime))
+    throw Error(`${printer} cannot print ${doc.format.label}`);
 
-  const job = await client.print(doc, { printer: printers[0], options: { copies: 1 } });
+  const job = await client.print(doc, { printer, options: { copies: 1 } });
   for await (const state of client.watch(job.id)) console.log(state.status, state.reason ?? '');
 } finally {
-  await client.logout();
+  await client.logout(); // signs out and closes the relay connections
 }

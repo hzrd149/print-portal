@@ -1,18 +1,19 @@
-import { PrintClient, fromBlob, type ProofSigner } from '@print-portal/client';
-import { parseServerAddress } from '@print-portal/client/address';
-import { blossomUploader } from '@print-portal/client/blossom';
-import { nostrTransport } from '@print-portal/client/nostr';
+import type { ProofSigner } from '@print-portal/client';
+import { decode } from 'nostr-tools/nip19';
+import { BunkerSigner, parseBunkerInput } from 'nostr-tools/nip46';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 
-const nostr = (window as unknown as { nostr: ProofSigner }).nostr;
-const server = parseServerAddress('nprofile1…');
-const client = new PrintClient(server, await nostrTransport(server, { clientName: 'my-web-app' }), nostr);
-await client.login((step) => console.log('login:', step));
+// A local key, from an nsec.
+const nsec = decode(process.env.NOSTR_NSEC!);
+if (nsec.type !== 'nsec') throw Error('Expected an nsec');
+const local: ProofSigner = {
+  getPublicKey: async () => getPublicKey(nsec.data),
+  signEvent: async (template) => finalizeEvent(template, nsec.data),
+};
 
-const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
-const doc = await fromBlob(input.files![0]);
-const job = await client.print(doc, {
-  printer: 'office',
-  // The user's kind-10063 Blossom servers, or any you trust.
-  uploader: blossomUploader({ servers: ['https://blossom.primal.net'], signer: nostr }),
-  onProgress: ({ stage, share }) => console.log(stage, share),
-});
+// A remote signer (NIP-46): the user approves the login proof in their signer app.
+const pointer = await parseBunkerInput(process.env.BUNKER_URL!);
+if (!pointer) throw Error('Expected a bunker:// URL');
+const bunker = BunkerSigner.fromBunker(generateSecretKey(), pointer);
+await bunker.connect();
+const remote: ProofSigner = bunker;

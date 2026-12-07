@@ -3,7 +3,7 @@ import type { PreparedDoc, PrintClient } from '@print-portal/client'; // context
 declare const client: PrintClient; // context
 declare const doc: PreparedDoc; // context
 
-let state: PrintState | undefined;
+let state: PrintState | undefined; // persist this with the document to resume after a restart
 let job: Job | undefined;
 for (let attempt = 0; !job; attempt++) {
   try {
