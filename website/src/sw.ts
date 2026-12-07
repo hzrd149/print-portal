@@ -34,6 +34,29 @@ precacheAndRoute((self as unknown as WorkerScope).__WB_MANIFEST);
 // Every in-app address loads the cached shell; the router takes it from there.
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 
+// The VR station's chunks and fonts are left out of the precache (see globIgnores
+// in vite.config.ts) and cached on first use instead. Their names carry a content
+// hash, so a cached copy never goes stale; one deploy's worth is kept.
+const VR_ASSET = /\/assets\/(world|three\.core|station|jsQR|VrPage|orbitron|share-tech-mono)[-.][^/]*$/;
+const VR_CACHE = 'print-portal-vr';
+registerRoute(
+  ({ url, request }) => request.method === 'GET' && url.origin === location.origin && VR_ASSET.test(url.pathname),
+  async ({ request }) => {
+    const cache = await caches.open(VR_CACHE);
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    const response = await fetch(request);
+    if (response.ok) {
+      // Drop the previous deploy's copy of the same asset.
+      const name = new URL(request.url).pathname.split('/').pop()!.replace(/-[^-.]+(\.\w+)$/, '');
+      for (const old of await cache.keys())
+        if (new URL(old.url).pathname.split('/').pop()!.startsWith(`${name}-`)) await cache.delete(old);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  },
+);
+
 const SHARE_PATH = at('app/share').pathname;
 
 registerRoute(
