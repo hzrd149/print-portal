@@ -240,7 +240,18 @@ export function capabilitiesFrom(a: Record<string, unknown>): PrintCapabilities 
   const keyword = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9._-]{1,64}$/.test(v);
   // Integer lists only: a rangeOfInteger here (some drivers) would need expanding, and 1..16 says little.
   const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 16;
-  const margins = ['bottom', 'left', 'right', 'top'].map((edge) => list(a[`media-${edge}-margin-supported`]));
+  const edges = ['top', 'bottom', 'left', 'right'] as const;
+  const margins = edges.map((side) =>
+    list(a[`media-${side}-margin-supported`]).filter(
+      (v): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0,
+    ),
+  );
+  // The printer's usual strip: the smallest non-zero value, since zero is the borderless mode.
+  const [top, bottom, left, right] = margins.map((m) => {
+    if (!m.length) return null;
+    const usual = Math.min(...m.filter((v) => v > 0));
+    return usual === Infinity ? 0 : usual;
+  });
   return {
     copies: Math.max(1, rangeMax(a['copies-supported'])),
     // `custom_min_…`/`custom_max_…` bound custom sizes; they are not sizes to print on.
@@ -253,6 +264,7 @@ export function capabilitiesFrom(a: Record<string, unknown>): PrintCapabilities 
     numberUp: choice('number-up', count),
     pageRanges: a['page-ranges-supported'] === true,
     borderless: margins.every((m) => m.includes(0)),
+    margins: { top, bottom, left, right },
   };
 }
 

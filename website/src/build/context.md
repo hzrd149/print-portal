@@ -156,7 +156,7 @@ Other user tools: `jobs_list { offset? }` → `{ jobs }` (own jobs, newest first
 
 ### Print options
 
-`options` is optional; leave a key out to use the queue default. Offer only values from `printers_list().options[printer]`, whose `media`, `sides`, `color`, `orientation`, `scaling` and `numberUp` are `{ supported[], default }`, plus `copies` (a maximum), `pageRanges` and `borderless` (booleans).
+`options` is optional; leave a key out to use the queue default. Offer only values from `printers_list().options[printer]`, whose `media`, `sides`, `color`, `orientation`, `scaling` and `numberUp` are `{ supported[], default }`, plus `copies` (a maximum), `pageRanges` and `borderless` (booleans) and, on newer servers, `margins` (`{ top, bottom, left, right }`, the unprintable strip per edge in hundredths of a millimetre, `null` when unknown).
 
 ```ts
 type PrintOptions = {

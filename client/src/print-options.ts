@@ -15,6 +15,19 @@ export interface MediaDimensions {
   y: number;
 }
 
+/**
+ * The narrowest unprintable strip the queue reports on each edge, in
+ * hundredths of a millimetre: the smallest non-zero `media-*-margin-supported`
+ * value (0 when zero is the only one), or null when the queue reports none.
+ * Zero margins for borderless printing are reported by `borderless` instead.
+ */
+export interface MediaMargins {
+  top: number | null;
+  bottom: number | null;
+  left: number | null;
+  right: number | null;
+}
+
 /** Both inclusive intervals belong to one supported paper size collection. */
 export interface MediaSizeRange {
   x: [number, number];
@@ -38,6 +51,7 @@ export interface PrintCapabilities {
   pageRanges: boolean;
   /** The queue accepts zero margins on every edge. */
   borderless: boolean;
+  margins?: MediaMargins; // absent on older servers
 }
 
 /** A job's settings. A missing key leaves that setting to the queue. */
@@ -75,6 +89,7 @@ export const NO_CAPABILITIES: PrintCapabilities = {
   numberUp: { supported: [], default: null },
   pageRanges: false,
   borderless: false,
+  margins: { top: null, bottom: null, left: null, right: null },
 };
 
 /** Parse `1-3, 5, 7-` style page ranges into ascending, non-overlapping pairs. */

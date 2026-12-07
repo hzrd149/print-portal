@@ -135,6 +135,13 @@ interface PrintCapabilities {
   numberUp: Choice<number>; // pages per sheet, e.g. 1, 2, 4, 6, 9, 16
   pageRanges: boolean; // the queue accepts page-ranges
   borderless: boolean; // the queue accepts zero margins on every edge
+  margins?: {
+    // the usual unprintable strip per edge, hundredths of a millimetre; absent on older servers
+    top: number | null; // smallest non-zero media-top-margin-supported, 0 when zero is the only value, null when unreported
+    bottom: number | null;
+    left: number | null;
+    right: number | null;
+  };
 }
 
 interface PrintOptions {
@@ -153,6 +160,8 @@ interface PrintOptions {
 ```
 
 **Custom paper.** `mediaSize` and the named `media` option are mutually exclusive. Both dimensions must be positive IPP integers (at most 2147483647) within the same `mediaSizes` entry. Equal endpoints mean a fixed dimension. For example, 3 × 8.5 inches is `{ x: 7620, y: 21590 }`. An empty or missing list means the queue does not offer explicit dimensions. The server uses IPP `media-size-supported` collections; when absent, a complete pair of CUPS `custom_min_…` and `custom_max_…` keywords can supply one range. It sends explicit dimensions as `media-col.media-size`, adding zero margins only for borderless printing.
+
+**Margins.** `margins` tells a client where a non-borderless job cannot put ink, so it can lay out a page up to the edge without the printer cropping or the driver shrinking it. Each edge is the smallest non-zero value of the queue's `media-<edge>-margin-supported` (zero is reported by `borderless`), `0` when zero is the only value, and `null` when the queue reports nothing for that edge; treat `null` as unknown, not as zero. The values are the same for every paper size the queue offers.
 
 **Page ranges.**
 

@@ -52,16 +52,24 @@ test('reads a queue into the settings it can offer', () => {
     numberUp: { supported: [1, 2, 4, 6, 9, 16], default: 1 },
     pageRanges: true,
     borderless: false,
+    margins: { top: 432, bottom: 432, left: 432, right: 432 },
   });
   expect(capabilitiesFrom({})).toEqual(NO_CAPABILITIES);
-  expect(
-    capabilitiesFrom({
-      'media-left-margin-supported': [0, 300],
-      'media-right-margin-supported': 0,
-      'media-top-margin-supported': 0,
-      'media-bottom-margin-supported': [300, 0],
-    }).borderless,
-  ).toBe(true);
+  const photo = capabilitiesFrom({
+    'media-left-margin-supported': [0, 300],
+    'media-right-margin-supported': 0,
+    'media-top-margin-supported': 0,
+    'media-bottom-margin-supported': [500, 0, 300],
+  });
+  expect(photo.borderless).toBe(true);
+  // The usual strip is the narrowest non-zero margin; zero alone means the edge is always printable.
+  expect(photo.margins).toEqual({ top: 0, bottom: 300, left: 300, right: 0 });
+  expect(capabilitiesFrom({ 'media-top-margin-supported': 500 }).margins).toEqual({
+    top: 500,
+    bottom: null,
+    left: null,
+    right: null,
+  });
   expect(defaultOptions(brother)).toEqual({
     copies: 1,
     media: 'na_letter_8.5x11in',
