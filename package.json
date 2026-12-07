@@ -15,6 +15,7 @@
     "esbuild"
   ],
   "scripts": {
+    "cli": "bun run server:cli",
     "format": "prettier -w .",
     "test:guidance": "bun test tests/guidance.test.mjs",
     "type-check": "bun run --cwd napplet type-check && bun run --cwd server type-check && bun run --cwd client type-check && bun run --cwd vr-portal type-check && bun run --cwd website type-check",
