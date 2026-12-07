@@ -1,6 +1,37 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { intent } from '@napplet/sdk';
+  import BanIcon from '@lucide/svelte/icons/ban';
+  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import CrownIcon from '@lucide/svelte/icons/crown';
+  import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
+  import LogOutIcon from '@lucide/svelte/icons/log-out';
+  import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
+  import PrinterIcon from '@lucide/svelte/icons/printer';
+  import RefreshCcwIcon from '@lucide/svelte/icons/refresh-ccw';
+  import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
+  import ServerIcon from '@lucide/svelte/icons/server';
+  import Share2Icon from '@lucide/svelte/icons/share-2';
+  import ShieldIcon from '@lucide/svelte/icons/shield';
+  import TicketIcon from '@lucide/svelte/icons/ticket';
+  import Trash2Icon from '@lucide/svelte/icons/trash-2';
+  import UserPlusIcon from '@lucide/svelte/icons/user-plus';
+  import UsersIcon from '@lucide/svelte/icons/users';
+  import XIcon from '@lucide/svelte/icons/x';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Label } from '$lib/components/ui/label/index.js';
+  import { NativeSelect } from '$lib/components/ui/native-select/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import { Switch } from '$lib/components/ui/switch/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
+  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+  import { statusInfo } from './job-status.js';
+  import StatusLine from './StatusLine.svelte';
+  import TipButton from './TipButton.svelte';
   import { intentServer, NAPPLET_NADDR, PAJA_URL, pajaIntentLink, PRINT_OPEN, printOpenUri } from '../intent.js';
   import ShareDialog from './ShareDialog.svelte';
   import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
@@ -24,6 +55,8 @@
   let { user }: { user: string } = $props();
   providePaperPresets(untrack(() => user));
   const PAGE = 50;
+  // Cards sit on the frame background with compact padding, roomier from 448px.
+  const CARD = '[--card-spacing:--spacing(3)] @md:[--card-spacing:--spacing(4)]';
   const LOGIN_STEPS = [
     { id: 'contact', label: 'Contact print server', detail: 'Contacting the print server over Nostr…' },
     { id: 'sign', label: 'Sign login proof', detail: 'Signing the login proof. Approve it in your host app if asked.' },
@@ -518,194 +551,259 @@
   }
 </script>
 
-{#snippet printPane()}
-  <fieldset class="group">
-    <legend>Print a document</legend>
-    <p class="dim ellipsis" title={npub(user)}>Printing as {label(user)}</p>
-    {#if me?.invite}<p class="dim">Guest access: {describeInvite(me)}</p>{/if}
-    {#if printers.length}
-      <div class="stack">
-        <label for="printer">Printer:</label>
-        <select id="printer" disabled={attempted} bind:value={printer}>
-          {#each printers as p (p)}<option>{p}</option>{/each}
-        </select>
-      </div>
-      <div class="row">
-        <button onclick={browse}>Browse…</button>
-        <button disabled={attempted} onclick={() => (composing = !composing)}>{composing ? 'Close editor' : 'Quick note'}</button>
-        {#if !fsPicker}
-          <input
-            bind:this={fileInput}
-            type="file"
-            accept={ACCEPT}
-            hidden
-            onchange={(e) => {
-              const input = e.currentTarget;
-              const chosen = input.files?.[0];
-              input.value = '';
-              if (chosen)
-                act(async () => {
-                  file = await readDocumentFile(chosen);
-                  attempted = false;
-                });
-            }}
-          />
-        {/if}
-        <span class="ellipsis grow dim" title={file?.name}>
-          {file ? `${file.name} (${file.bytes.length > 1048576 ? mib(file.bytes.length) : `${Math.ceil(file.bytes.length / 1024)} KB`})` : 'No file selected'}
-        </span>
-      </div>
-      {#if composing}
-        {#key printer}
-          <NoteComposer caps={caps ?? NO_CAPABILITIES} current={jobOptions} onstage={stageNote} />
-        {/key}
-      {/if}
-      {#if !caps && invalidPaper}<p role="alert" class="warn">{invalidPaper}</p>{/if}
-      {#if file}
-        <Preview {file} />
-        {#if unsupported}
-          <p class="warn" role="alert">
-            {printer} cannot print {file.format.label} files. It accepts {describe(accepted)}.
-          </p>
-        {/if}
-        {#if tooLarge}<p class="warn" role="alert">{tooLarge}</p>{/if}
-      {:else}
-        <p class="dim">Accepts {describe(accepted)}, up to {mib(maxFile)}{sizeNote}.</p>
-      {/if}
-      {#if caps}<PrintOptions {caps} bind:options={jobOptions} disabled={attempted} />{/if}
-      {#if progress !== undefined}<progress max="1" value={progress}></progress>{/if}
-      <div class="row">
-        <button disabled={composing || !file || !printer || unsupported || !!tooLarge || pagesInvalid || !!invalidPaper} onclick={() => act(print)}>
-          {attempted ? 'Retry same job' : 'Print'}
-        </button>
-      </div>
-    {:else}
-      <p class="dim">No printer is granted to this account. Ask an administrator for access.</p>
-    {/if}
-  </fieldset>
+{#snippet pager(at: number, count: number, go: (delta: number) => void)}
+  <div class="flex items-center gap-1">
+    <TipButton variant="ghost" size="icon-sm" tip="Previous page" disabled={!at} onclick={() => go(-PAGE)}
+      ><ChevronLeftIcon /></TipButton
+    >
+    <TipButton variant="ghost" size="icon-sm" tip="Next page" disabled={count < PAGE} onclick={() => go(PAGE)}
+      ><ChevronRightIcon /></TipButton
+    >
+  </div>
 {/snippet}
 
-<div class="window xp-fill xp-frameless">
-  <div class="window-body">
-    <fieldset class="busy-gate" disabled={busy}>
-      {#if !me}
-        <div class="connect">
-          {#if recent.length}
-            <fieldset class="group">
-              <legend>Your print servers</legend>
-              <ul class="list servers" aria-label="Recent print servers">
-                {#each recent as row (row.pubkey)}
-                  <li>
-                    <button class="server" title={`Connect to ${row.address}`} onclick={() => act(() => connect(row.address))}>
-                      <span class="ellipsis">Server {short(row.pubkey)}</span>
-                      <span class="meta ellipsis">
-                        {row.printer ? `Last printed on ${row.printer}` : 'No prints yet'} · {ago(row.used)}
-                      </span>
-                    </button>
-                    <button
-                      class="forget"
-                      title="Forget this server"
-                      aria-label={`Forget server ${short(row.pubkey)}`}
-                      onclick={() => keepRecent(forget(recent, row.pubkey))}>✕</button
-                    >
-                  </li>
-                {/each}
-              </ul>
-            </fieldset>
+{#snippet roleBadge(row: Account | PrinterAccess)}
+  {#if row.owner}
+    <Badge variant="warning"><CrownIcon aria-hidden="true" />Owner</Badge>
+  {:else if row.admin}
+    <Badge variant="info"><ShieldIcon aria-hidden="true" />Admin</Badge>
+  {:else if row.invite}
+    <Badge variant="secondary"><TicketIcon aria-hidden="true" />Guest</Badge>
+  {:else}
+    <Badge variant="outline">User</Badge>
+  {/if}
+{/snippet}
+
+{#snippet printPane()}
+  <Card.Root class={CARD} role="group" aria-labelledby="print-title">
+    <Card.Header>
+      <Card.Title id="print-title">Print a document</Card.Title>
+      <Card.Description class="truncate" title={npub(user)}>Printing as {label(user)}</Card.Description>
+    </Card.Header>
+    <Card.Content class="gap-3">
+      {#if me?.invite}
+        <p class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <Badge variant="secondary"><TicketIcon aria-hidden="true" />Guest access</Badge>{describeInvite(me)}
+        </p>
+      {/if}
+      {#if printers.length}
+        <!-- Stacked when narrow; from 896px the document fills the left and the printer and settings the right. -->
+        <div class="grid grid-cols-1 gap-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)] @4xl:grid-rows-[auto_1fr]">
+        <div class="grid min-w-0 content-start gap-1.5 @4xl:col-start-2 @4xl:row-start-1">
+          <Label for="printer">Printer</Label>
+          <NativeSelect id="printer" disabled={attempted} bind:value={printer}>
+            {#each printers as p (p)}<option>{p}</option>{/each}
+          </NativeSelect>
+        </div>
+        <div class="grid min-w-0 content-start gap-3 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <Button variant="outline" onclick={browse}><FolderOpenIcon aria-hidden="true" />Browse…</Button>
+          <Button variant="outline" disabled={attempted} onclick={() => (composing = !composing)}>
+            {#if composing}<XIcon aria-hidden="true" />Close editor{:else}<NotebookPenIcon aria-hidden="true" />Quick note{/if}
+          </Button>
+          {#if !fsPicker}
+            <input
+              bind:this={fileInput}
+              type="file"
+              accept={ACCEPT}
+              hidden
+              onchange={(e) => {
+                const input = e.currentTarget;
+                const chosen = input.files?.[0];
+                input.value = '';
+                if (chosen)
+                  act(async () => {
+                    file = await readDocumentFile(chosen);
+                    attempted = false;
+                  });
+              }}
+            />
           {/if}
-          <fieldset class="group">
-            <legend>{recent.length ? 'Connect to another server' : 'Connect to a print server'}</legend>
-            {#if !recent.length}
-              <p>Paste the print server address that the printer's owner shared with you.</p>
-            {/if}
-            <div class="stack">
-              <label for="server">Server address</label>
-              <div class="row nowrap">
-                <input
-                  id="server"
-                  class="grow"
-                  type="text"
-                  placeholder="nprofile1…"
-                  spellcheck="false"
-                  autocomplete="off"
-                  aria-invalid={addressTouched && !!addressError}
-                  aria-describedby="server-help"
-                  bind:value={address}
-                  onblur={() => (addressTouched = true)}
-                  onkeydown={(e) => e.key === 'Enter' && submitAddress()}
-                />
-                <button disabled={!address.trim() || !!addressError} onclick={submitAddress}>Connect</button>
-              </div>
-            </div>
-            {#if addressTouched && addressError}
-              <p id="server-help" class="warn" role="alert">{addressError}</p>
-            {:else}
-              <p id="server-help" class="dim">
-                Don't have one? Ask the printer's owner to send it from Printers → Share….
-              </p>
-            {/if}
-            <p class="dim ellipsis" title={npub(user)}>
-              Signing in as {label(user)}. Only accounts the owner has added can print.
+          <span class="min-w-0 flex-1 truncate text-muted-foreground" title={file?.name}>
+            {file ? `${file.name} (${file.bytes.length > 1048576 ? mib(file.bytes.length) : `${Math.ceil(file.bytes.length / 1024)} KB`})` : 'No file selected'}
+          </span>
+        </div>
+        {#if composing}
+          {#key printer}
+            <NoteComposer caps={caps ?? NO_CAPABILITIES} current={jobOptions} onstage={stageNote} />
+          {/key}
+        {/if}
+        {#if !caps && invalidPaper}<p role="alert" class="text-xs text-destructive">{invalidPaper}</p>{/if}
+        {#if file}
+          <Preview {file} />
+          {#if unsupported}
+            <p class="text-xs text-destructive" role="alert">
+              {printer} cannot print {file.format.label} files. It accepts {describe(accepted)}.
             </p>
-          </fieldset>
+          {/if}
+          {#if tooLarge}<p class="text-xs text-destructive" role="alert">{tooLarge}</p>{/if}
+        {:else}
+          <p class="text-xs text-muted-foreground">Accepts {describe(accepted)}, up to {mib(maxFile)}{sizeNote}.</p>
+        {/if}
+        </div>
+        <!-- Its own container, so the settings grid sizes to the column, not the frame. -->
+        <div class="@container grid min-w-0 content-start gap-3 @4xl:col-start-2 @4xl:row-start-2">
+        {#if caps}<PrintOptions {caps} bind:options={jobOptions} disabled={attempted} />{/if}
+        {#if progress !== undefined}<Progress max={1} value={progress} aria-label="Upload progress" />{/if}
+        <div>
+          <Button
+            class="px-4"
+            disabled={composing || !file || !printer || unsupported || !!tooLarge || pagesInvalid || !!invalidPaper}
+            onclick={() => act(print)}
+          >
+            <PrinterIcon aria-hidden="true" />{attempted ? 'Retry same job' : 'Print'}
+          </Button>
+        </div>
+        </div>
         </div>
       {:else}
-        <div class="layout">
-          <div class="stack">
-            <div class="tabs">
-              <menu role="tablist">
+        <p class="text-muted-foreground">No printer is granted to this account. Ask an administrator for access.</p>
+      {/if}
+    </Card.Content>
+  </Card.Root>
+{/snippet}
+
+<Tooltip.Provider delayDuration={400}>
+  <div class="flex h-full flex-col">
+    <div class="@container min-h-0 flex-1 overflow-auto p-2 max-[239px]:p-1">
+      <fieldset class="grid grid-cols-1 gap-2 disabled:cursor-progress" disabled={busy}>
+        {#if !me}
+          <div class="grid grid-cols-1 items-start gap-2 @2xl:grid-cols-2">
+            {#if recent.length}
+              <Card.Root class={CARD} role="group" aria-labelledby="recent-title">
+                <Card.Header>
+                  <Card.Title id="recent-title">Your print servers</Card.Title>
+                </Card.Header>
+                <Card.Content class="px-1.5">
+                  <ul class="list max-h-none min-h-0 divide-y-0 rounded-none bg-transparent shadow-none ring-0" aria-label="Recent print servers">
+                    {#each recent as row (row.pubkey)}
+                      <li class="flex items-stretch gap-1 rounded-lg p-0 hover:bg-muted/60">
+                        <button
+                          class="grid min-w-0 flex-1 cursor-pointer gap-0.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                          title={`Connect to ${row.address}`}
+                          onclick={() => act(() => connect(row.address))}
+                        >
+                          <span class="flex min-w-0 items-center gap-2 font-medium">
+                            <ServerIcon class="size-4 shrink-0 text-primary" aria-hidden="true" />
+                            <span class="truncate">Server {short(row.pubkey)}</span>
+                          </span>
+                          <span class="truncate text-xs text-muted-foreground">
+                            {row.printer ? `Last printed on ${row.printer}` : 'No prints yet'} · {ago(row.used)}
+                          </span>
+                        </button>
+                        <TipButton
+                          variant="ghost"
+                          size="icon-sm"
+                          class="self-center text-muted-foreground hover:text-destructive"
+                          tip="Forget this server"
+                          aria-label={`Forget server ${short(row.pubkey)}`}
+                          onclick={() => keepRecent(forget(recent, row.pubkey))}><XIcon /></TipButton
+                        >
+                      </li>
+                    {/each}
+                  </ul>
+                </Card.Content>
+              </Card.Root>
+            {/if}
+            <Card.Root class={CARD} role="group" aria-labelledby="connect-title">
+              <Card.Header>
+                <Card.Title id="connect-title">{recent.length ? 'Connect to another server' : 'Connect to a print server'}</Card.Title>
+                {#if !recent.length}
+                  <Card.Description>Paste the print server address that the printer's owner shared with you.</Card.Description>
+                {/if}
+              </Card.Header>
+              <Card.Content class="gap-2">
+                <div class="grid min-w-0 gap-1.5">
+                  <Label for="server">Server address</Label>
+                  <div class="flex min-w-0 gap-2">
+                    <Input
+                      id="server"
+                      class="flex-1 font-mono"
+                      type="text"
+                      placeholder="nprofile1…"
+                      spellcheck="false"
+                      autocomplete="off"
+                      aria-invalid={addressTouched && !!addressError}
+                      aria-describedby="server-help"
+                      bind:value={address}
+                      onblur={() => (addressTouched = true)}
+                      onkeydown={(e) => e.key === 'Enter' && submitAddress()}
+                    />
+                    <Button disabled={!address.trim() || !!addressError} onclick={submitAddress}>Connect</Button>
+                  </div>
+                </div>
+                {#if addressTouched && addressError}
+                  <p id="server-help" class="text-xs text-destructive" role="alert">{addressError}</p>
+                {:else}
+                  <p id="server-help" class="text-xs text-muted-foreground">
+                    Don't have one? Ask the printer's owner to send it from Printers → Share….
+                  </p>
+                {/if}
+                <p class="truncate text-xs text-muted-foreground" title={npub(user)}>
+                  Signing in as {label(user)}. Only accounts the owner has added can print.
+                </p>
+              </Card.Content>
+            </Card.Root>
+          </div>
+        {:else}
+          <Tabs.Root value={tab} onValueChange={(id) => openTab(id as typeof tab)} class="gap-2">
+            <div class="flex min-w-0 items-center gap-1">
+              <Tabs.List class="no-scrollbar w-auto min-w-0 justify-start overflow-x-auto">
                 {#each tabs as [id, name] (id)}
-                  <button role="tab" aria-selected={tab === id} aria-controls="panel" onclick={() => openTab(id)}>
-                    {name}
-                  </button>
+                  <Tabs.Trigger value={id} class="flex-none px-2.5 max-[239px]:px-1.5">{name}</Tabs.Trigger>
                 {/each}
-              </menu>
-              <div class="tools">
-                <button title="Refresh lists" onclick={() => act(refresh)}>
-                  <span aria-hidden="true">⟳</span><span class="label"> Refresh</span>
-                </button>
-                <button title="Disconnect" onclick={() => act(disconnect)}>
-                  <span aria-hidden="true">⏏</span><span class="label"> Disconnect</span>
-                </button>
+              </Tabs.List>
+              <div class="ml-auto flex shrink-0 gap-0.5">
+                <TipButton variant="ghost" size="sm" tip="Refresh lists" onclick={() => act(refresh)}>
+                  <RotateCwIcon class={busy ? 'animate-spin' : undefined} aria-hidden="true" /><span
+                    class="max-[479px]:sr-only">Refresh</span
+                  >
+                </TipButton>
+                <TipButton variant="ghost" size="sm" tip="Disconnect" onclick={() => act(disconnect)}>
+                  <LogOutIcon aria-hidden="true" /><span class="max-[479px]:sr-only">Disconnect</span>
+                </TipButton>
               </div>
             </div>
-            <div role="tabpanel" id="panel">
+            <Tabs.Content value={tab} class="grid min-w-0 grid-cols-1 gap-2">
               {#if tab === 'print'}
                 {@render printPane()}
               {:else if tab === 'jobs'}
                 {#if me.admin}
-                  <div class="row">
-                    <input
-                      id="all-jobs"
-                      type="checkbox"
-                      checked={all}
-                      onchange={() =>
-                        act(async () => {
-                          all = !all;
-                          jobPrinter = '';
-                          offset = 0;
-                          selectedJob = '';
-                          await listJobs();
-                        })}
-                    />
-                    <label for="all-jobs">Show every user's jobs</label>
-                  </div>
-                  {#if all && jobPrinter}
-                    <div class="row">
-                      <span class="grow ellipsis dim">Printer: {jobPrinter}</span>
-                      <button
+                  <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <div class="flex items-center gap-2">
+                      <Switch
+                        id="all-jobs"
+                        checked={all}
+                        onCheckedChange={() =>
+                          act(async () => {
+                            all = !all;
+                            jobPrinter = '';
+                            offset = 0;
+                            selectedJob = '';
+                            await listJobs();
+                          })}
+                      />
+                      <label for="all-jobs" class="cursor-pointer">Show every user's jobs</label>
+                    </div>
+                    {#if all && jobPrinter}
+                      <Badge variant="info" class="max-w-full"><PrinterIcon aria-hidden="true" /><span class="truncate">{jobPrinter}</span></Badge>
+                      <Button
+                        variant="link"
+                        size="xs"
+                        class="px-0"
                         onclick={() =>
                           act(async () => {
                             jobPrinter = '';
                             offset = 0;
                             await listJobs();
-                          })}>Show all printers</button
+                          })}>Show all printers</Button
                       >
-                    </div>
-                  {/if}
+                    {/if}
+                  </div>
                 {/if}
                 <ul class="list" role="listbox" aria-label="Print jobs">
                   {#each jobs as row (row.id)}
+                    {@const status = statusInfo(row.status)}
                     <li
                       role="option"
                       tabindex="0"
@@ -713,9 +811,12 @@
                       onclick={() => (selectedJob = row.id)}
                       onkeydown={(e) => onEnter(e, () => (selectedJob = row.id))}
                     >
-                      <span class="ellipsis">{row.printer}</span>
-                      <span class="status">{row.status}</span>
-                      <span class="meta ellipsis">
+                      <span class="flex min-w-0 items-center gap-2 font-medium">
+                        <PrinterIcon class="size-4 shrink-0 text-primary" aria-hidden="true" />
+                        <span class="truncate">{row.printer}</span>
+                      </span>
+                      <Badge variant={status.tone} title={row.status}>{status.label}</Badge>
+                      <span class="meta">
                         {when(row.created)}{#if settingsOf(row)}&nbsp;· {settingsOf(row)}{/if}{#if all}&nbsp;· <span
                             title={npub(row.owner)}>{label(row.owner)}</span
                           >{/if}
@@ -726,40 +827,27 @@
                     <li class="empty">No jobs on this page.</li>
                   {/each}
                 </ul>
-                <div class="row">
-                  <button disabled={!job} onclick={() => job && act(() => inspect(job, false))}>Check status</button>
-                  <button
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                  <Button variant="outline" disabled={!job} onclick={() => job && act(() => inspect(job, false))}>
+                    <RefreshCcwIcon aria-hidden="true" />Check status
+                  </Button>
+                  <Button
+                    variant="destructive"
                     disabled={!job || TERMINAL_JOB_STATUSES.includes(job.status)}
-                    onclick={() => job && act(() => inspect(job, true))}>Cancel job</button
+                    onclick={() => job && act(() => inspect(job, true))}><BanIcon aria-hidden="true" />Cancel job</Button
                   >
-                  <span class="grow"></span>
-                  <div class="pager">
-                    <button
-                      title="Previous page"
-                      aria-label="Previous page"
-                      disabled={!offset}
-                      onclick={() =>
-                        act(async () => {
-                          offset -= PAGE;
-                          await listJobs();
-                        })}>‹</button
-                    >
-                    <button
-                      title="Next page"
-                      aria-label="Next page"
-                      disabled={jobs.length < PAGE}
-                      onclick={() =>
-                        act(async () => {
-                          offset += PAGE;
-                          await listJobs();
-                        })}>›</button
-                    >
-                  </div>
+                  <span class="flex-1"></span>
+                  {@render pager(offset, jobs.length, (delta) =>
+                    act(async () => {
+                      offset += delta;
+                      await listJobs();
+                    }),
+                  )}
                 </div>
               {:else if tab === 'printers'}
-                <div class="row">
-                  <span class="grow dim">Invite people with a link that opens this server.</span>
-                  <button onclick={() => (sharing = true)}>Share…</button>
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                  <span class="min-w-0 flex-1 text-muted-foreground">Invite people with a link that opens this server.</span>
+                  <Button variant="outline" onclick={() => (sharing = true)}><Share2Icon aria-hidden="true" />Share…</Button>
                 </div>
                 <ul class="list" role="listbox" aria-label="Printers">
                   {#each stats as row (row.name)}
@@ -770,9 +858,14 @@
                       onclick={() => (selectedPrinter = row.name)}
                       onkeydown={(e) => onEnter(e, () => (selectedPrinter = row.name))}
                     >
-                      <span class="ellipsis">{row.name}</span>
-                      <span class="status" title="Includes jobs whose final status could not be confirmed">{row.active} unfinished</span>
-                      <span class="meta ellipsis">
+                      <span class="flex min-w-0 items-center gap-2 font-medium">
+                        <PrinterIcon class="size-4 shrink-0 text-primary" aria-hidden="true" />
+                        <span class="truncate">{row.name}</span>
+                      </span>
+                      <Badge variant={row.active ? 'info' : 'secondary'} title="Includes jobs whose final status could not be confirmed"
+                        >{row.active} unfinished</Badge
+                      >
+                      <span class="meta">
                         {row.today} today · {access.filter((a) => holds(a, row.name)).length} with access
                       </span>
                     </li>
@@ -782,98 +875,100 @@
                 </ul>
                 {#if queue}
                   {@const granted = access.filter((row) => holds(row, queue.name)).length}
-                  <fieldset class="group">
-                    <legend>Access to {queue.name}</legend>
-                    <div class="row">
-                      <span class="grow dim">
+                  <Card.Root class={CARD} role="group" aria-labelledby="access-title">
+                    <Card.Header>
+                      <Card.Title id="access-title">Access to {queue.name}</Card.Title>
+                      <Card.Description>
                         {granted} of {access.length} account{access.length === 1 ? '' : 's'} can print here
-                      </span>
-                      <button onclick={() => act(() => showJobs(queue.name))}>Show jobs</button>
-                    </div>
-                    <ul class="list access" aria-label="Accounts that can print on {queue.name}">
-                      {#each access as row, i (row.pubkey)}
-                        {@const locked = !!row.owner && !me.owner}
-                        <li class:granted={holds(row, queue.name)}>
-                          <input
-                            id="access-{i}"
-                            type="checkbox"
-                            checked={holds(row, queue.name)}
-                            disabled={locked}
-                            onchange={(e) => {
-                              const box = e.currentTarget;
-                              // The box flips before the call; undo it if the server refuses.
-                              act(() =>
-                                setAccess(row, queue.name, box.checked).catch((err) => {
-                                  box.checked = holds(row, queue.name);
-                                  throw err;
-                                }),
-                              );
-                            }}
-                          />
-                          <label
-                            for="access-{i}"
-                            title={locked ? "Only the server owner can change the owner's printers" : npub(row.pubkey)}
-                          >
-                            <span class="who">{label(row.pubkey)}</span>
-                            {#if row.pubkey === user}<span class="tag">You</span>{/if}
-                            <span class="tag">{roleOf(row)}</span>
-                            {#if !row.enabled}<span class="tag warn">Disabled</span>{/if}
-                          </label>
-                        </li>
-                      {:else}
-                        <li class="empty">No accounts on this page.</li>
-                      {/each}
-                    </ul>
-                    {#if me.owner || accessOffset || access.length >= PAGE}
-                      <div class="row">
-                        {#if me.owner}
-                          <button onclick={() => (tab = 'accounts')}>Manage accounts…</button>
-                        {/if}
-                        <span class="grow"></span>
-                        {#if accessOffset || access.length >= PAGE}
-                          <div class="pager">
-                            <button
-                              title="Previous page"
-                              aria-label="Previous page"
-                              disabled={!accessOffset}
-                              onclick={() =>
-                                act(async () => {
-                                  accessOffset -= PAGE;
-                                  await listPrinters();
-                                })}>‹</button
+                      </Card.Description>
+                      <Card.Action>
+                        <Button variant="outline" onclick={() => act(() => showJobs(queue.name))}>Show jobs</Button>
+                      </Card.Action>
+                    </Card.Header>
+                    <Card.Content class="gap-2">
+                      <ul class="list rounded-lg border bg-transparent shadow-none ring-0" aria-label="Accounts that can print on {queue.name}">
+                        {#each access as row, i (row.pubkey)}
+                          {@const locked = !!row.owner && !me.owner}
+                          <li class="flex gap-2.5 py-0 hover:bg-muted/60">
+                            <input
+                              id="access-{i}"
+                              class="checkbox"
+                              type="checkbox"
+                              checked={holds(row, queue.name)}
+                              disabled={locked}
+                              onchange={(e) => {
+                                const box = e.currentTarget;
+                                // The box flips before the call; undo it if the server refuses.
+                                act(() =>
+                                  setAccess(row, queue.name, box.checked).catch((err) => {
+                                    box.checked = holds(row, queue.name);
+                                    throw err;
+                                  }),
+                                );
+                              }}
+                            />
+                            <label
+                              for="access-{i}"
+                              class={['flex min-w-0 flex-1 items-center gap-1.5 py-2', locked ? 'cursor-not-allowed' : 'cursor-pointer']}
+                              title={locked ? "Only the server owner can change the owner's printers" : npub(row.pubkey)}
                             >
-                            <button
-                              title="Next page"
-                              aria-label="Next page"
-                              disabled={access.length < PAGE}
-                              onclick={() =>
-                                act(async () => {
-                                  accessOffset += PAGE;
-                                  await listPrinters();
-                                })}>›</button
-                            >
-                          </div>
-                        {/if}
-                      </div>
-                    {/if}
-                  </fieldset>
+                              <span class={['min-w-0 truncate', !holds(row, queue.name) && 'text-muted-foreground']}
+                                >{label(row.pubkey)}</span
+                              >
+                              {#if row.pubkey === user}<span class="text-xs text-muted-foreground">(you)</span>{/if}
+                              {@render roleBadge(row)}
+                              {#if !row.enabled}<Badge variant="destructive">Disabled</Badge>{/if}
+                            </label>
+                          </li>
+                        {:else}
+                          <li class="empty">No accounts on this page.</li>
+                        {/each}
+                      </ul>
+                      {#if me.owner || accessOffset || access.length >= PAGE}
+                        <div class="flex min-w-0 flex-wrap items-center gap-2">
+                          {#if me.owner}
+                            <Button variant="outline" onclick={() => (tab = 'accounts')}>
+                              <UsersIcon aria-hidden="true" />Manage accounts…
+                            </Button>
+                          {/if}
+                          <span class="flex-1"></span>
+                          {#if accessOffset || access.length >= PAGE}
+                            {@render pager(accessOffset, access.length, (delta) =>
+                              act(async () => {
+                                accessOffset += delta;
+                                await listPrinters();
+                              }),
+                            )}
+                          {/if}
+                        </div>
+                      {/if}
+                    </Card.Content>
+                  </Card.Root>
                 {/if}
               {:else if tab === 'accounts'}
-                <div class="row kinds" role="group" aria-label="Account type">
-                  {#each [['members', 'Members', counts?.members], ['guests', 'Guests', counts?.guests]] as const as [kind, name, count] (kind)}
-                    <button
-                      aria-pressed={userKind === kind}
-                      onclick={() =>
-                        act(async () => {
-                          userKind = kind;
-                          userOffset = 0;
-                          edit();
-                          await refresh();
-                        })}>{name}{count === undefined ? '' : ` (${count})`}</button
-                    >
-                  {/each}
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                  <div
+                    class="inline-flex h-8 items-center rounded-lg bg-muted p-[3px] text-muted-foreground"
+                    role="group"
+                    aria-label="Account type"
+                  >
+                    {#each [['members', 'Members', counts?.members], ['guests', 'Guests', counts?.guests]] as const as [kind, name, count] (kind)}
+                      <button
+                        class="inline-flex h-full items-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm dark:text-muted-foreground dark:aria-pressed:border-input dark:aria-pressed:bg-input/30 dark:aria-pressed:text-foreground"
+                        aria-pressed={userKind === kind}
+                        onclick={() =>
+                          act(async () => {
+                            userKind = kind;
+                            userOffset = 0;
+                            edit();
+                            await refresh();
+                          })}
+                        >{name}{#if count !== undefined}<span class="text-xs tabular-nums opacity-70"> ({count})</span>{/if}</button
+                      >
+                    {/each}
+                  </div>
                   {#if userKind === 'guests' && counts?.guests}
-                    <span class="dim">{counts.active_guests} active</span>
+                    <span class="text-xs text-muted-foreground">{counts.active_guests} active</span>
                   {/if}
                 </div>
                 <ul class="list" role="listbox" aria-label={userKind === 'guests' ? 'Guests' : 'Members'}>
@@ -882,12 +977,19 @@
                       role="option"
                       tabindex="0"
                       aria-selected={row.pubkey === original?.pubkey}
+                      class={!row.enabled && row.pubkey !== original?.pubkey ? 'bg-muted/40' : undefined}
                       onclick={() => edit(row)}
                       onkeydown={(e) => onEnter(e, () => edit(row))}
                     >
-                      <span class="ellipsis" title={npub(row.pubkey)}>{label(row.pubkey)}{row.pubkey === user ? ' (you)' : ''}</span>
-                      <span>{roleOf(row)}</span>
-                      <span class="meta ellipsis">
+                      <span class="truncate font-medium" title={npub(row.pubkey)}
+                        >{label(row.pubkey)}{#if row.pubkey === user}<span class="ml-1 font-normal text-muted-foreground">(you)</span
+                          >{/if}</span
+                      >
+                      <span class="flex items-center gap-1">
+                        {#if !row.enabled}<Badge variant="secondary">Disabled</Badge>{/if}
+                        {@render roleBadge(row)}
+                      </span>
+                      <span class="meta">
                         {row.enabled ? 'Enabled' : 'Disabled'} · {row.daily_jobs}/day · {row.printers || 'no printers'}{#if row.invite}&nbsp;· {describeInvite(row)}{/if}
                       </span>
                     </li>
@@ -895,155 +997,167 @@
                     <li class="empty">{userKind === 'guests' ? 'No guests. Invite… creates one.' : 'No members on this page.'}</li>
                   {/each}
                 </ul>
-                <div class="row">
-                  <button
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
                     onclick={() => {
                       inviting = false;
                       edit();
-                    }}>New</button
+                    }}><UserPlusIcon aria-hidden="true" />New</Button
                   >
-                  <button onclick={startInvite}>Invite…</button>
-                  <button disabled={!account || !!account.owner || !!account.invite} onclick={() => account && act(() => setRole(account))}>
-                    {account?.admin ? 'Remove admin' : 'Make admin'}
-                  </button>
-                  <span class="grow"></span>
-                  <div class="pager">
-                    <button
-                      title="Previous page"
-                      aria-label="Previous page"
-                      disabled={!userOffset}
-                      onclick={() =>
-                        act(async () => {
-                          userOffset -= PAGE;
-                          await refresh();
-                        })}>‹</button
-                    >
-                    <button
-                      title="Next page"
-                      aria-label="Next page"
-                      disabled={users.length < PAGE}
-                      onclick={() =>
-                        act(async () => {
-                          userOffset += PAGE;
-                          await refresh();
-                        })}>›</button
-                    >
-                  </div>
+                  <Button variant="outline" onclick={startInvite}><TicketIcon aria-hidden="true" />Invite…</Button>
+                  <Button
+                    variant="outline"
+                    disabled={!account || !!account.owner || !!account.invite}
+                    onclick={() => account && act(() => setRole(account))}
+                  >
+                    <ShieldIcon aria-hidden="true" />{account?.admin ? 'Remove admin' : 'Make admin'}
+                  </Button>
+                  <span class="flex-1"></span>
+                  {@render pager(userOffset, users.length, (delta) =>
+                    act(async () => {
+                      userOffset += delta;
+                      await refresh();
+                    }),
+                  )}
                 </div>
                 {#if inviting}
-                <fieldset class="group">
-                  <legend>Invite a guest</legend>
-                  <p class="dim">A one-off account for someone without a Nostr key. The link signs them in on the web app.</p>
-                  {#if queues.length}
-                    <div class="stack">
-                      <span>Printers:</span>
-                      {#each queues as queue, i (queue)}
-                        <div class="row">
-                          <input id="invite-queue-{i}" type="checkbox" value={queue} bind:group={inviteGrants} />
-                          <label for="invite-queue-{i}">{queue}</label>
+                  <Card.Root class={CARD} role="group" aria-labelledby="invite-title">
+                    <Card.Header>
+                      <Card.Title id="invite-title">Invite a guest</Card.Title>
+                      <Card.Description>
+                        A one-off account for someone without a Nostr key. The link signs them in on the web app.
+                      </Card.Description>
+                    </Card.Header>
+                    <Card.Content class="gap-3">
+                      {#if queues.length}
+                        <div class="grid gap-1.5" role="group" aria-labelledby="invite-printers">
+                          <span id="invite-printers" class="font-medium">Printers</span>
+                          <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+                            {#each queues as queue, i (queue)}
+                              <div class="flex items-center gap-2">
+                                <input id="invite-queue-{i}" class="checkbox" type="checkbox" value={queue} bind:group={inviteGrants} />
+                                <label for="invite-queue-{i}" class="cursor-pointer">{queue}</label>
+                              </div>
+                            {/each}
+                          </div>
                         </div>
-                      {/each}
-                    </div>
-                  {/if}
-                  <div class="row">
-                    <label for="invite-days">Expires after:</label>
-                    <select id="invite-days" bind:value={inviteDays}>
-                      {#each INVITE_DAY_PRESETS as n (n)}<option value={String(n)}>{n === 1 ? '1 day' : `${n} days`}</option>{/each}
-                      <option value="custom">Custom</option>
-                      <option value="none">No expiry</option>
-                    </select>
-                    {#if inviteDays === 'custom'}
-                      <input aria-label="Days until it expires" type="number" min="1" max={MAX_INVITE_DAYS} bind:value={customDays} />
-                    {/if}
-                  </div>
-                  <div class="row">
-                    <label for="invite-jobs">Prints in all:</label>
-                    <select id="invite-jobs" bind:value={inviteJobs}>
-                      {#each INVITE_JOB_PRESETS as n (n)}<option value={String(n)}>{n}</option>{/each}
-                      <option value="custom">Custom</option>
-                      <option value="none">No limit</option>
-                    </select>
-                    {#if inviteJobs === 'custom'}
-                      <input aria-label="Prints allowed" type="number" min="1" max={MAX_INVITE_JOBS} bind:value={customJobs} />
-                    {/if}
-                  </div>
-                  <div class="row">
-                    <label for="invite-daily">Jobs per UTC day:</label>
-                    <input id="invite-daily" type="number" min="0" max="10000" bind:value={inviteDaily} />
-                  </div>
-                  <div class="row">
-                    <button disabled={!inviteGrants.length} onclick={() => act(createInvite)}>Create invite</button>
-                    <button onclick={() => (inviting = false)}>Cancel</button>
-                  </div>
-                </fieldset>
+                      {/if}
+                      <div class="option-grid">
+                        <label for="invite-days">Expires after</label>
+                        <div class="flex min-w-0 gap-2">
+                          <NativeSelect id="invite-days" bind:value={inviteDays}>
+                            {#each INVITE_DAY_PRESETS as n (n)}<option value={String(n)}>{n === 1 ? '1 day' : `${n} days`}</option>{/each}
+                            <option value="custom">Custom</option>
+                            <option value="none">No expiry</option>
+                          </NativeSelect>
+                          {#if inviteDays === 'custom'}
+                            <Input class="w-24 shrink-0" aria-label="Days until it expires" type="number" min="1" max={MAX_INVITE_DAYS} bind:value={customDays} />
+                          {/if}
+                        </div>
+                        <label for="invite-jobs">Prints in all</label>
+                        <div class="flex min-w-0 gap-2">
+                          <NativeSelect id="invite-jobs" bind:value={inviteJobs}>
+                            {#each INVITE_JOB_PRESETS as n (n)}<option value={String(n)}>{n}</option>{/each}
+                            <option value="custom">Custom</option>
+                            <option value="none">No limit</option>
+                          </NativeSelect>
+                          {#if inviteJobs === 'custom'}
+                            <Input class="w-24 shrink-0" aria-label="Prints allowed" type="number" min="1" max={MAX_INVITE_JOBS} bind:value={customJobs} />
+                          {/if}
+                        </div>
+                        <label for="invite-daily">Jobs per UTC day</label>
+                        <Input id="invite-daily" class="w-24" type="number" min="0" max="10000" bind:value={inviteDaily} />
+                      </div>
+                      <div class="flex flex-wrap gap-2">
+                        <Button disabled={!inviteGrants.length} onclick={() => act(createInvite)}>Create invite</Button>
+                        <Button variant="ghost" onclick={() => (inviting = false)}>Cancel</Button>
+                      </div>
+                    </Card.Content>
+                  </Card.Root>
                 {:else}
-                <fieldset class="group">
-                  <legend>{editing ? 'Edit account' : 'Add account'}</legend>
-                  <div class="stack">
-                    <label for="target">Nostr account (npub or hex):</label>
-                    <input id="target" type="text" disabled={editing} bind:value={target} />
-                    {#if targetKey && nameOf(targetKey)}
-                      <span class="dim ellipsis" title={npub(targetKey)}>{nameOf(targetKey)}</span>
-                    {/if}
-                  </div>
-                  <div class="row">
-                    <label for="limit">Jobs per UTC day:</label>
-                    <input id="limit" type="number" min="0" max="10000" bind:value={limit} />
-                  </div>
-                  <div class="row">
-                    <input id="enabled" type="checkbox" disabled={!!original?.owner} bind:checked={enabled} />
-                    <label for="enabled">Enabled</label>
-                  </div>
-                  {#if queues.length}
-                    <div class="stack">
-                      <span>Printers:</span>
-                      {#each queues as queue, i (queue)}
-                        <div class="row">
-                          <input id="queue-{i}" type="checkbox" value={queue} bind:group={grants} />
-                          <label for="queue-{i}">{queue}</label>
+                  <Card.Root class={CARD} role="group" aria-labelledby="account-title">
+                    <Card.Header>
+                      <Card.Title id="account-title">{editing ? 'Edit account' : 'Add account'}</Card.Title>
+                      {#if account?.invite}<Card.Description>Guest invite: {describeInvite(account)}</Card.Description>{/if}
+                    </Card.Header>
+                    <Card.Content class="gap-3">
+                      <div class="grid min-w-0 gap-1.5">
+                        <Label for="target">Nostr account (npub or hex)</Label>
+                        <Input id="target" class="font-mono" type="text" disabled={editing} bind:value={target} />
+                        {#if targetKey && nameOf(targetKey)}
+                          <span class="truncate text-xs text-muted-foreground" title={npub(targetKey)}>{nameOf(targetKey)}</span>
+                        {/if}
+                      </div>
+                      <div class="option-grid">
+                        <label for="limit">Jobs per UTC day</label>
+                        <Input id="limit" class="w-24" type="number" min="0" max="10000" bind:value={limit} />
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <Switch id="enabled" disabled={!!original?.owner} bind:checked={enabled} />
+                        <label for="enabled" class="cursor-pointer">Enabled</label>
+                      </div>
+                      {#if queues.length}
+                        <div class="grid gap-1.5" role="group" aria-labelledby="account-printers">
+                          <span id="account-printers" class="font-medium">Printers</span>
+                          <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+                            {#each queues as queue, i (queue)}
+                              <div class="flex items-center gap-2">
+                                <input id="queue-{i}" class="checkbox" type="checkbox" value={queue} bind:group={grants} />
+                                <label for="queue-{i}" class="cursor-pointer">{queue}</label>
+                              </div>
+                            {/each}
+                          </div>
                         </div>
-                      {/each}
-                    </div>
-                  {/if}
-                  <div class="row">
-                    <button disabled={!target} onclick={() => act(save)}>{editing ? 'Save' : 'Add'}</button>
-                    {#if editing}<button onclick={() => edit()}>Cancel</button>{/if}
-                    {#if account?.invite && account.enabled}<button onclick={() => account && act(() => endInvite(account))}>End invite</button>{/if}
-                    {#if account && !account.owner}<button onclick={() => account && act(() => removeAccount(account))}>Remove user</button>{/if}
-                  </div>
-                  {#if account?.invite}<p class="dim">Guest invite: {describeInvite(account)}</p>{/if}
-                </fieldset>
+                      {/if}
+                      <div class="flex flex-wrap gap-2">
+                        <Button disabled={!target} onclick={() => act(save)}>{editing ? 'Save' : 'Add'}</Button>
+                        {#if editing}<Button variant="ghost" onclick={() => edit()}>Cancel</Button>{/if}
+                        {#if account?.invite && account.enabled}<Button
+                            variant="outline"
+                            onclick={() => account && act(() => endInvite(account))}>End invite</Button
+                          >{/if}
+                        {#if account && !account.owner}<Button
+                            variant="destructive"
+                            onclick={() => account && act(() => removeAccount(account))}
+                            ><Trash2Icon aria-hidden="true" />Remove user</Button
+                          >{/if}
+                      </div>
+                    </Card.Content>
+                  </Card.Root>
                 {/if}
               {/if}
-            </div>
-          </div>
-        </div>
-      {/if}
-    </fieldset>
-  </div>
-  {#if sharing && me}
-    <ShareDialog fields={shareFields} onclose={() => (sharing = false)} />
-  {/if}
-  {#if inviteUrl}
-    <ShareDialog
-      title="Invite link"
-      fields={[{ id: 'invite-link', label: 'Invite link', value: inviteUrl }]}
-      note="This link works like a password: anyone with it can print as the guest until the invite ends. It is shown only once; copy it now."
-      onclose={() => (inviteUrl = '')}
+            </Tabs.Content>
+          </Tabs.Root>
+        {/if}
+      </fieldset>
+    </div>
+    {#if sharing && me}
+      <ShareDialog fields={shareFields} onclose={() => (sharing = false)} />
+    {/if}
+    {#if inviteUrl}
+      <ShareDialog
+        title="Invite link"
+        fields={[{ id: 'invite-link', label: 'Invite link', value: inviteUrl }]}
+        note="This link works like a password: anyone with it can print as the guest until the invite ends. It is shown only once; copy it now."
+        onclose={() => (inviteUrl = '')}
+      />
+    {/if}
+    {#if signIn}
+      <ProgressDialog
+        title={signIn.error ? "Couldn't sign in" : 'Signing in'}
+        steps={[...LOGIN_STEPS]}
+        step={signIn.step}
+        error={signIn.error}
+        onclose={() => (signIn = undefined)}
+      />
+    {/if}
+    <StatusLine
+      fields={[
+        message || (busy ? 'Working…' : 'Ready'),
+        me ? roleOf(me) : 'Not connected',
+        ...(me ? [`${printers.length} printer${printers.length === 1 ? '' : 's'}`] : []),
+      ]}
     />
-  {/if}
-  {#if signIn}
-    <ProgressDialog
-      title={signIn.error ? "Couldn't sign in" : "Signing in"}
-      steps={[...LOGIN_STEPS]}
-      step={signIn.step}
-      error={signIn.error}
-      onclose={() => (signIn = undefined)}
-    />
-  {/if}
-  <div class="status-bar">
-    <p class="status-bar-field" aria-live="polite">{message || (busy ? 'Working…' : 'Ready')}</p>
-    <p class="status-bar-field">{me ? roleOf(me) : 'Not connected'}</p>
-    {#if me}<p class="status-bar-field">{printers.length} printer{printers.length === 1 ? '' : 's'}</p>{/if}
   </div>
-</div>
+</Tooltip.Provider>

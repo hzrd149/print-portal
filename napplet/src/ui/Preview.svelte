@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import { Button } from '$lib/components/ui/button/index.js';
   import type { PickedFile } from '../api.js';
   import { openPdf, renderPage, type PdfDocument, type PdfLoad } from '../pdf.js';
 
@@ -69,24 +72,51 @@
   });
 </script>
 
-<div class="preview" bind:clientWidth={width}>
+<!-- A muted well with the page drawn as a sheet of paper inside it. -->
+<div
+  class="grid max-h-[50vh] min-h-16 min-w-0 place-items-center overflow-auto rounded-xl bg-muted p-2 ring-1 ring-foreground/8"
+  bind:clientWidth={width}
+>
   {#if file.format.preview === 'image'}
-    {#if url}<img src={url} alt="Preview of {file.name}" />{/if}
+    {#if url}<img
+        src={url}
+        alt="Preview of {file.name}"
+        class="block h-auto max-h-[calc(50vh-1rem)] w-auto max-w-full rounded-sm bg-white object-contain shadow-paper"
+      />{/if}
   {:else if file.format.preview === 'pdf'}
-    <canvas bind:this={canvas} hidden={!pages || !!status} aria-label="Page {page} of {file.name}"></canvas>
-    {#if status}<p class="dim">{status}</p>{/if}
+    <canvas
+      bind:this={canvas}
+      hidden={!pages || !!status}
+      aria-label="Page {page} of {file.name}"
+      class="block h-auto max-h-[calc(50vh-1rem)] w-auto max-w-full rounded-sm bg-white object-contain shadow-paper"
+    ></canvas>
+    {#if status}<p class="text-center text-muted-foreground">{status}</p>{/if}
   {:else}
-    <p class="dim">No preview for {file.format.label} files.</p>
+    <p class="text-center text-muted-foreground">No preview for {file.format.label} files.</p>
   {/if}
 </div>
 {#if pages}
-  <div class="row pager">
+  <div class="flex items-center justify-center gap-1">
     {#if pages > 1}
-      <button title="Previous page" aria-label="Previous page" disabled={page <= 1} onclick={() => page--}>‹</button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        title="Previous page"
+        aria-label="Previous page"
+        disabled={page <= 1}
+        onclick={() => page--}><ChevronLeftIcon /></Button
+      >
     {/if}
-    <span class="dim" aria-live="polite">Page {page} of {pages}</span>
+    <span class="text-xs text-muted-foreground tabular-nums" aria-live="polite">Page {page} of {pages}</span>
     {#if pages > 1}
-      <button title="Next page" aria-label="Next page" disabled={page >= pages} onclick={() => page++}>›</button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        title="Next page"
+        aria-label="Next page"
+        disabled={page >= pages}
+        onclick={() => page++}><ChevronRightIcon /></Button
+      >
     {/if}
   </div>
 {/if}

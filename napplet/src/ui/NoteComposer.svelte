@@ -1,5 +1,9 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { NativeSelect } from '$lib/components/ui/native-select/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
   import PaperPicker from './PaperPicker.svelte';
   import { stageDocument, type PickedFile } from '../api.js';
   import { CARD_DEFAULTS, cardToPdf, noteToPdf, noteFileName, type CardStyle } from '../note.js';
@@ -43,53 +47,53 @@
   }
 </script>
 
-<fieldset disabled={busy} class="paper-fields">
-  <legend>Quick note</legend>
+<fieldset disabled={busy} class="paper-fields rounded-xl bg-muted/50 p-3 ring-1 ring-foreground/8">
+  <legend class="float-left col-span-full mb-1 w-full font-heading text-sm font-medium">Quick note</legend>
   <label>
-    Layout <select bind:value={card}>
+    Layout <NativeSelect bind:value={card}>
       <option value={false}>Quick note (paginated)</option>
       <option value={true}>Card / slip (one page)</option>
-    </select>
+    </NativeSelect>
   </label>
   <label>
-    Title <input maxlength="120" bind:value={title} placeholder="Optional" />
+    Title <Input maxlength={120} bind:value={title} placeholder="Optional" />
   </label>
   <label class="span">
-    Note <textarea rows="4" bind:value={body}></textarea>
+    Note <Textarea rows={4} class="field-sizing-fixed" bind:value={body} />
   </label>
   <PaperPicker {caps} {paper} onchange={(p) => (paper = p)} />
   {#if card}
     <label>
-      Font <select bind:value={style.font}>
+      Font <NativeSelect bind:value={style.font}>
         <option>Helvetica</option>
         <option>Times-Roman</option>
         <option>Courier</option>
-      </select>
+      </NativeSelect>
     </label>
     <label>
-      Use local font instead <input type="file" accept=".ttf,.otf" bind:files={fonts} />
+      Use local font instead <Input type="file" accept=".ttf,.otf" bind:files={fonts} />
     </label>
     <label>
-      Font size (pt) <input type="number" min="1" bind:value={style.size} />
+      Font size (pt) <Input type="number" min="1" bind:value={style.size} />
     </label>
     <label>
-      Margins (pt) <input type="number" min="0" bind:value={style.margin} />
+      Margins (pt) <Input type="number" min="0" bind:value={style.margin} />
     </label>
     <label>
-      Horizontal <select bind:value={style.horizontal}>
+      Horizontal <NativeSelect bind:value={style.horizontal}>
         <option>left</option>
         <option>center</option>
         <option>right</option>
-      </select>
+      </NativeSelect>
     </label>
     <label>
-      Vertical <select bind:value={style.vertical}>
+      Vertical <NativeSelect bind:value={style.vertical}>
         <option>top</option>
         <option>middle</option>
         <option>bottom</option>
-      </select>
+      </NativeSelect>
     </label>
   {/if}
-  {#if error}<p role="alert" class="warn span">{error}</p>{/if}
-  <button disabled={busy || (!title.trim() && !body.trim())} onclick={stage}>Stage and preview PDF</button>
+  {#if error}<p role="alert" class="span text-xs text-destructive">{error}</p>{/if}
+  <Button class="span justify-self-start" disabled={busy || (!title.trim() && !body.trim())} onclick={stage}>Stage and preview PDF</Button>
 </fieldset>

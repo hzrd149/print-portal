@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { nip5aManifest } from '@napplet/vite-plugin';
 import { PRINT_ARCHETYPE, PRINT_OPEN, PRINT_OPEN_PARAMS } from './src/intent.js';
@@ -25,12 +27,16 @@ function pdfjsWithoutFetch(): Plugin {
 
 export default defineConfig({
   server: { cors: { origin: '*' } },
+  // shadcn-svelte's `$lib/...` imports (components.json): src/lib holds the UI kit.
+  resolve: { alias: { $lib: fileURLToPath(new URL('./src/lib', import.meta.url)) } },
   build: {
     // Vite's module-preload polyfill calls `fetch`; one inlined entry needs no
     // preload graph, and NIP-5D napplet code has no ambient network authority.
     modulePreload: { polyfill: false },
   },
   plugins: [
+    // Tailwind 4 with the website's design tokens (src/styles.css imports website/src/theme*.css).
+    tailwindcss(),
     svelte(),
     pdfjsWithoutFetch(),
     // Produce one self-contained `/index.html` for NIP-5D `srcdoc` loading,

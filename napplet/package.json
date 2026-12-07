@@ -16,12 +16,19 @@
     "test": "bun test ./tests"
   },
   "dependencies": {
+    "@fontsource-variable/fredoka": "^5.2.0",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@lucide/svelte": "^1.88.0",
     "@napplet/sdk": "^0.39.0",
     "@pdf-lib/fontkit": "1.1.1",
+    "bits-ui": "^2.24.0",
+    "clsx": "^2.1.1",
     "nostr-tools": "^2.26.1",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "^6.5.438",
-    "svelte": "^5.60.2"
+    "svelte": "^5.60.2",
+    "tailwind-merge": "^3.7.3",
+    "tailwind-variants": "^3.3.0"
   },
   "devDependencies": {
     "@contextvm/mcp-sdk": "^1.30.0",
@@ -32,7 +39,10 @@
     "@napplet/nap": "^0.45.0",
     "@napplet/vite-plugin": "^0.18.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "svelte-check": "^4.7.9",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.4.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.1"
   }

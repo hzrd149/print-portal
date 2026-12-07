@@ -4,6 +4,9 @@
    * supported is offered, starting from the queue's own defaults; the server
    * checks every value again before it reaches CUPS.
    */
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { NativeSelect } from '$lib/components/ui/native-select/index.js';
+  import { Switch } from '$lib/components/ui/switch/index.js';
   import PaperPicker from './PaperPicker.svelte';
   import { withPaper } from '../paper.js';
   import {
@@ -48,12 +51,13 @@
   const label = (labels: Record<string, string>, value: string | number) => labels[value] ?? String(value);
 </script>
 
-<fieldset class="options" {disabled}>
+<fieldset class="grid gap-2" {disabled}>
   <div class="option-grid">
     {#if maxCopies > 1}
-      <label for="opt-copies">Copies:</label>
-      <input
+      <label for="opt-copies">Copies</label>
+      <Input
         id="opt-copies"
+        class="w-24"
         type="number"
         min="1"
         max={maxCopies}
@@ -68,62 +72,62 @@
       <div class="paper-fields span"><PaperPicker {caps} paper={options} optional onchange={(p) => (options = withPaper(options, p))} /></div>
     {/if}
     {#if caps.sides.supported.length > 1}
-      <label for="opt-sides">Sides:</label>
-      <select id="opt-sides" value={options.sides ?? ''} onchange={(e) => set('sides', e.currentTarget.value || undefined)}>
+      <label for="opt-sides">Sides</label>
+      <NativeSelect id="opt-sides" value={options.sides ?? ''} onchange={(e) => set('sides', e.currentTarget.value || undefined)}>
         {#if caps.sides.default === null}<option value="">Printer default</option>{/if}
         {#each caps.sides.supported as s (s)}<option value={s}>{label(SIDES_LABELS, s)}</option>{/each}
-      </select>
+      </NativeSelect>
     {/if}
     {#if caps.color.supported.length > 1}
-      <label for="opt-color">Color:</label>
-      <select id="opt-color" value={options.color ?? ''} onchange={(e) => set('color', e.currentTarget.value || undefined)}>
+      <label for="opt-color">Color</label>
+      <NativeSelect id="opt-color" value={options.color ?? ''} onchange={(e) => set('color', e.currentTarget.value || undefined)}>
         {#if caps.color.default === null}<option value="">Printer default</option>{/if}
         {#each caps.color.supported as c (c)}<option value={c}>{label(COLOR_LABELS, c)}</option>{/each}
-      </select>
+      </NativeSelect>
     {/if}
     {#if caps.scaling.supported.length}
-      <label for="opt-scaling" title="How each page fits the paper's printable area">Scaling:</label>
-      <select
+      <label for="opt-scaling" title="How each page fits the paper's printable area">Scaling</label>
+      <NativeSelect
         id="opt-scaling"
         value={options.scaling ?? ''}
         onchange={(e) => set('scaling', e.currentTarget.value || undefined)}
       >
         {#if caps.scaling.default === null}<option value="">Printer default</option>{/if}
         {#each caps.scaling.supported as s (s)}<option value={s}>{label(SCALING_LABELS, s)}</option>{/each}
-      </select>
+      </NativeSelect>
     {/if}
     {#if hasMore}
-      <div class="row span">
-        <input id="opt-more" type="checkbox" bind:checked={more} />
-        <label for="opt-more">More settings</label>
+      <div class="span flex items-center gap-2 py-1">
+        <Switch id="opt-more" bind:checked={more} />
+        <label for="opt-more" class="cursor-pointer">More settings</label>
       </div>
     {/if}
     {#if more && hasMore}
       {#if caps.orientation.supported.length}
-        <label for="opt-orientation">Orientation:</label>
-        <select
+        <label for="opt-orientation">Orientation</label>
+        <NativeSelect
           id="opt-orientation"
           value={options.orientation ?? ''}
           onchange={(e) => set('orientation', e.currentTarget.value ? Number(e.currentTarget.value) : undefined)}
         >
           <option value="">Automatic</option>
           {#each caps.orientation.supported as o (o)}<option value={o}>{label(ORIENTATION_LABELS, o)}</option>{/each}
-        </select>
+        </NativeSelect>
       {/if}
       {#if caps.numberUp.supported.length > 1}
-        <label for="opt-up">Pages per sheet:</label>
-        <select
+        <label for="opt-up">Pages per sheet</label>
+        <NativeSelect
           id="opt-up"
           value={options.numberUp ?? ''}
           onchange={(e) => set('numberUp', e.currentTarget.value ? Number(e.currentTarget.value) : undefined)}
         >
           {#if caps.numberUp.default === null}<option value="">Printer default</option>{/if}
           {#each caps.numberUp.supported as n (n)}<option value={n}>{n}</option>{/each}
-        </select>
+        </NativeSelect>
       {/if}
       {#if caps.pageRanges}
-        <label for="opt-pages">Pages:</label>
-        <input
+        <label for="opt-pages">Pages</label>
+        <Input
           id="opt-pages"
           type="text"
           placeholder="All (or e.g. 1-3, 5)"
@@ -135,15 +139,14 @@
         {#if pagesError}<p id="opt-pages-error" class="option-error">{pagesError}</p>{/if}
       {/if}
       {#if caps.borderless}
-        <div class="row span">
-        <input
-          id="opt-borderless"
-          type="checkbox"
-          checked={options.borderless ?? false}
-          onchange={(e) => set('borderless', e.currentTarget.checked || undefined)}
-        />
-        <label for="opt-borderless">Borderless</label>
-      </div>
+        <div class="span flex items-center gap-2 py-1">
+          <Switch
+            id="opt-borderless"
+            checked={options.borderless ?? false}
+            onCheckedChange={(checked) => set('borderless', checked || undefined)}
+          />
+          <label for="opt-borderless" class="cursor-pointer">Borderless</label>
+        </div>
       {/if}
     {/if}
   </div>

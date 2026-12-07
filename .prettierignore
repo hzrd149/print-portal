@@ -5,10 +5,6 @@ bun.lock
 package-lock.json
 pnpm-lock.yaml
 
-# Generated, do-not-edit theme bundles (rebuilt from xp.css sources)
-napplet/src/theme-xp/xp.css
-napplet/src/theme-xp/fonts.css
-
 # Configs written by publishing tools (nsyte, napplet CLI)
 **/.nsite/
 **/.napplet/

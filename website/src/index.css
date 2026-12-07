@@ -48,12 +48,7 @@
   }
 }
 
-@layer components {
-  /* A sheet of paper: rounded, warm, softly lifted. */
-  .paper {
-    @apply rounded-2xl bg-paper shadow-paper ring-1 ring-foreground/8;
-  }
-}
+/* The .paper surface lives in theme.css, shared with the napplet and the gateway. */
 
 @media (prefers-reduced-motion: reduce) {
   *,

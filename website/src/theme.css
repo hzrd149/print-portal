@@ -127,3 +127,10 @@
   --shadow-color: oklch(0.45 0.05 60 / 0.14);
   --grain-opacity: 0.05;
 }
+
+@layer components {
+  /* A sheet of paper: rounded, warm, softly lifted. */
+  .paper {
+    @apply rounded-2xl bg-paper shadow-paper ring-1 ring-foreground/8;
+  }
+}

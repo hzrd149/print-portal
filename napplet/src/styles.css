@@ -1,683 +1,239 @@
 /*
- * Print Portal: Windows XP (Luna) look, modern ergonomics. ./theme-xp supplies
- * the XP chrome (bevels, gradients, tabs, fieldsets, status bar); this file
- * raises it from XP's 11px pixel font and 21px controls to a readable 14px
- * scale with 32px hit targets, and lays the app out in its frame.
+ * Print Portal napplet: the web app's look in an applet frame.
+ * Tailwind 4 with the website's design tokens (warm paper neutrals, CMYK
+ * accents, `shadow-paper`, the `.paper` surface), imported rather than copied
+ * so the website, the gateway and the napplet keep one palette. Components are
+ * shadcn-svelte (style vega, the Svelte twin of the website's base-vega) in
+ * src/lib/components/ui. Light or dark follows NAP-THEME through `.dark` on
+ * <html> (src/theme.ts).
  */
-@import './theme-xp/styles.css';
+@import 'tailwindcss' source('./');
+@import 'tw-animate-css';
+@import '../../website/src/theme.css';
+@import '../../website/src/theme-dark.css';
 
-:root {
-  /* Tahoma was XP's own UI face; the shell's font, when sent, overrides it. */
-  --xp-font-body: Tahoma, 'Segoe UI', system-ui, sans-serif;
-  --font-size: 14px;
-  --font-size-small: 13px;
-  --control-h: 32px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --radius: 4px;
-  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--dialog-blue) 55%, transparent);
+/*
+ * Inter and Fredoka, Latin subset only, inlined into the single-file artifact
+ * (the shell CSP allows `font-src data:` and nothing else).
+ */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Fredoka Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url('@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2') format('woff2-variations');
 }
 
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-  background: var(--surface);
+@custom-variant dark (&:is(.dark *));
+
+/* bits-ui state attributes, as shadcn/tailwind.css maps them for the website. */
+@custom-variant data-open {
+  &:where([data-state='open']),
+  &:where([data-open]:not([data-open='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state='closed']),
+  &:where([data-closed]:not([data-closed='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-checked {
+  &:where([data-state='checked']),
+  &:where([data-checked]:not([data-checked='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-unchecked {
+  &:where([data-state='unchecked']),
+  &:where([data-unchecked]:not([data-unchecked='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-disabled {
+  &:where([data-disabled='true']),
+  &:where([data-disabled]:not([data-disabled='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-active {
+  &:where([data-state='active']),
+  &:where([data-active]:not([data-active='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-horizontal {
+  &:where([data-orientation='horizontal']) {
+    @slot;
+  }
+}
+@custom-variant data-vertical {
+  &:where([data-orientation='vertical']) {
+    @slot;
+  }
 }
 
-body {
-  font-size: var(--font-size);
-  line-height: 1.4;
-  user-select: none;
-  -webkit-font-smoothing: antialiased;
+/* Scrolls without a scrollbar: the tab strip in narrow frames. */
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-input[type='text'],
-[data-select='text'] {
-  user-select: text;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: light;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  /* The applet fills its frame; regions scroll inside it. */
+  html,
+  body,
+  #app {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+  body {
+    @apply bg-background text-sm text-foreground antialiased;
+    user-select: none;
+  }
+  /* The website's faint paper grain over the whole surface. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    opacity: var(--grain-opacity);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.18 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  input,
+  textarea,
+  [data-select='text'] {
+    user-select: text;
+  }
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
 }
 
-/* XP.css pins most controls to an 11px pixel font; follow the body instead. */
-button,
-input,
-select,
-option,
-label,
-legend,
-.status-bar-field {
-  font-family: var(--xp-font-body);
-  font-size: inherit;
-}
+@layer components {
+  /* A native checkbox drawn like the website's shadcn checkbox. */
+  .checkbox {
+    @apply relative size-4 shrink-0 cursor-pointer appearance-none rounded-[4px] border border-input bg-transparent shadow-xs transition-shadow outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30;
+  }
+  .checkbox:checked {
+    @apply border-primary bg-primary;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+    background-size: 0.75rem;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  .dark .checkbox:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23161c24' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
 
-p {
-  margin: 0;
-}
+  /* Selectable rows (role=listbox / option) on a sheet of paper, like the website's lists. */
+  .list {
+    @apply m-0 max-h-[50vh] min-h-16 list-none divide-y divide-border overflow-auto rounded-xl bg-paper p-0 shadow-paper ring-1 ring-foreground/8;
+  }
+  .list > li {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 transition-colors;
+  }
+  .list > li[role='option'] {
+    @apply cursor-pointer outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset;
+  }
+  .list > li[aria-selected='true'] {
+    @apply bg-accent text-accent-foreground hover:bg-accent;
+  }
+  .list > li.empty {
+    @apply block px-3 py-3 text-muted-foreground;
+  }
+  .list .meta {
+    @apply col-span-full truncate text-xs text-muted-foreground;
+  }
+  .list > li[aria-selected='true'] .meta {
+    @apply text-accent-foreground/75;
+  }
+  /* Why a job failed, stopped or was rejected: wraps instead of truncating. */
+  .list .reason {
+    @apply col-span-full text-xs break-words text-destructive;
+  }
 
-/* --- Controls --- */
-
-button {
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: var(--control-h);
-  padding: 0 var(--space-3);
-}
-
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-input[type='text'],
-input[type='number'],
-select {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  height: var(--control-h);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius);
-}
-
-select {
-  padding-right: 28px;
-  background-position: right 6px center;
-  background-size: 18px;
-}
-
-input[type='number'] {
-  width: 100px;
-}
-
-/* XP's checkbox glyph is a fixed 13px SVG; widen the label as the hit target. */
-input[type='checkbox'] + label {
-  padding-block: 4px;
-  line-height: 18px;
-}
-
-/* XP.css pins the box to the label's top edge and the tick 1px below it,
- * which only lines up on its own 13px line. Center both on the taller label:
- * the 15px box (13px + border) at -7px and the 11px tick at -5px, so the tick
- * sits inside the border and both land on whole pixels. */
-input[type='checkbox'] + label::before {
-  top: calc(50% - 7px);
-}
-
-input[type='checkbox']:checked + label::after {
-  top: calc(50% - 5px);
-}
-
-legend {
-  font-size: var(--font-size);
-  font-weight: bold;
-}
-
-progress {
-  box-sizing: border-box;
-  width: 100%;
-  height: 18px;
-}
-
-.dim {
-  color: var(--xp-text-dim);
-}
-
-.ellipsis {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* --- Print settings --- */
-
-/* A bare fieldset so the settings disable as one, without a second frame
- * inside the Print group. Label and control share a row from compact up. */
-fieldset.options {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  display: grid;
-  gap: var(--space-2);
-}
-
-.option-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
-  min-width: 0;
-}
-
-.option-grid > .span {
-  grid-column: 1 / -1;
-}
-
-.option-error {
-  color: #a33;
-  font-size: var(--font-size-small);
-}
-
-@container (min-width: 300px) {
+  /* Label and control share a row from compact up; two pairs a row when wide. */
   .option-grid {
-    grid-template-columns: max-content minmax(0, 1fr);
+    @apply grid min-w-0 grid-cols-1 items-center gap-x-3 gap-y-1.5;
   }
-  .option-grid .option-error {
-    grid-column: 2;
+  .option-grid > .span {
+    @apply col-span-full;
+  }
+  .option-grid > label {
+    @apply font-medium;
+  }
+  .option-error {
+    @apply text-xs text-destructive;
+  }
+  @container (min-width: 300px) {
+    .option-grid {
+      grid-template-columns: max-content minmax(0, 1fr);
+    }
+    .option-grid .option-error {
+      grid-column: 2;
+    }
+  }
+  @container (min-width: 720px) {
+    .option-grid {
+      grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+    }
+    .option-grid .option-error {
+      grid-column: 2 / -1;
+    }
+  }
+
+  /* Paper size and note fields: stacked labels in an auto-fit grid. */
+  .paper-fields {
+    @apply grid min-w-0 gap-2;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+  .paper-fields > label {
+    @apply grid min-w-0 gap-1 font-medium;
+  }
+  .paper-fields > .span {
+    @apply col-span-full;
   }
 }
 
-/* Two label/control pairs per row once there is room for both. */
-@container (min-width: 720px) {
-  .option-grid {
-    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
-  }
-  .option-grid .option-error {
-    grid-column: 2 / -1;
-  }
-}
-
-/* --- Layout --- */
-
-/* The runtime draws the frame and title; we keep XP's surface and status bar.
- * `.window.xp-fill` makes the body the scrolling region. */
-.window.xp-fill.xp-frameless {
-  font-size: var(--font-size);
-  background: var(--surface);
-}
-
-.window.xp-fill > .window-body {
-  container-type: inline-size;
-  margin: 0;
-  padding: var(--space-2);
-}
-
-/* The fieldset that disables every control while a call is in flight. */
-fieldset.busy-gate {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  display: grid;
-  gap: var(--space-2);
-}
-
-fieldset.busy-gate:disabled {
-  cursor: progress;
-}
-
-fieldset.group {
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-2) var(--space-3) var(--space-3);
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  border-radius: var(--radius);
-}
-
-/* --- Unsupported shell notice --- */
-
-.unsupported {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-}
-
-.unsupported p {
-  margin: 0;
-}
-
-.unsupported .warning {
-  color: #a33;
-  font-weight: bold;
-}
-
-ul.naps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--space-2);
-}
-
-ul.naps li {
-  display: grid;
-  grid-template-columns: 1.25em minmax(0, 1fr);
-  gap: var(--space-1);
-  overflow-wrap: anywhere;
-}
-
-ul.naps .mark {
-  font-weight: bold;
-  text-align: center;
-}
-
-ul.naps li.missing .mark,
-ul.naps li.missing b {
-  color: #a33;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.row .grow {
-  flex: 1 1 0;
-}
-
-.stack {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.layout {
-  display: grid;
-  gap: var(--space-3);
-  align-items: start;
-}
-
-/* --- Tabs --- */
-
-.tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.tabs menu[role='tablist'] {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-}
-
-.tabs menu[role='tablist'] button {
-  min-height: 30px;
-  padding: 0 var(--space-3) 2px;
-  white-space: nowrap;
-}
-
-.tabs .tools {
-  display: flex;
-  gap: var(--space-1);
-  padding-bottom: var(--space-1);
-}
-
-.tabs .tools button {
-  min-width: var(--control-h);
-  padding-inline: var(--space-2);
-  white-space: nowrap;
-}
-
-.tabs .tools .label {
-  margin-left: var(--space-1);
-}
-
-/* XP.css paints the panel from `--tab-bg`, which the theme client never maps;
- * follow the selected tab instead so dark shell themes stay readable. */
-[role='tabpanel'] {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3);
-  color: var(--xp-text);
-  background: var(--xp-tab-bg-selected);
-}
-
-/* --- Sunken list views (XP.css 0.2.6 has no table) --- */
-
-.list {
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 64px;
-  max-height: 50vh;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-  color: var(--xp-field-text);
-  background: var(--button-highlight);
-  border: 1px solid var(--xp-treeview-border);
-  border-radius: var(--radius);
-}
-
-.list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  cursor: pointer;
-}
-
-.list li + li {
-  border-top: 1px solid color-mix(in srgb, var(--xp-treeview-border) 35%, transparent);
-}
-
-.list li:hover:not(.empty) {
-  background: color-mix(in srgb, var(--button-highlight) 85%, var(--dialog-blue));
-}
-
-.list li[aria-selected='true'],
-.list li[aria-selected='true']:hover {
-  color: var(--xp-menu-highlight-text);
-  background: var(--xp-menu-highlight);
-}
-
-.list li:focus-visible {
-  outline: 2px solid var(--dialog-blue);
-  outline-offset: -2px;
-}
-
-.list li.empty {
-  display: block;
-  padding: var(--space-3);
-  color: var(--xp-text-dim);
-  cursor: default;
-}
-
-.list .meta {
-  grid-column: 1 / -1;
-  font-size: var(--font-size-small);
-  opacity: 0.8;
-}
-
-/* Why a job failed, stopped or was rejected: wraps instead of truncating. */
-.list .reason {
-  grid-column: 1 / -1;
-  font-size: var(--font-size-small);
-  color: #a33;
-  overflow-wrap: anywhere;
-}
-
-.list li[aria-selected='true'] .reason {
-  color: inherit;
-}
-
-/* Access checklist: one account per row; the whole label toggles the box.
-   XP draws the box as label::before outside the label, so the label must not
-   clip (no overflow: hidden here; only the name inside it truncates). */
-.list.access li {
-  display: flex;
-  align-items: center;
-  padding: 0 var(--space-3);
-  cursor: default;
-}
-
-.list.access li.empty {
-  display: block;
-  padding: var(--space-3);
-}
-
-.list.access li:hover:not(.empty) {
-  background: color-mix(in srgb, var(--button-highlight) 85%, var(--dialog-blue));
-}
-
-.list.access label {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-block: var(--space-2);
-  cursor: pointer;
-}
-
-/* Center XP's box and tick on the padded label instead of its first line. */
-.list.access input[type='checkbox'] + label::before,
-.list.access input[type='checkbox']:checked + label::after {
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.list.access input[type='checkbox']:checked + label::after {
-  left: calc(var(--checkbox-left) + (var(--checkbox-width) - var(--checkmark-width)) / 2);
-}
-
-.list.access input:disabled + label {
-  cursor: not-allowed;
-}
-
-.list.access .who {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: top;
-}
-
-.list.access li:not(.granted) .who {
-  color: var(--xp-text-dim);
-}
-
-/* Signed out: recent servers first, one click each, then the address field. */
-.connect {
-  display: grid;
-  gap: var(--space-2);
-  align-items: start;
-}
-
-.row.nowrap {
-  flex-wrap: nowrap;
-}
-
-.list.servers {
-  min-height: 0;
-}
-
-.list.servers li {
-  display: flex;
-  align-items: stretch;
-  padding: 0;
-  cursor: default;
-}
-
-/* Row buttons read as list rows, not raised XP buttons. */
-.list.servers button {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-}
-
-.list.servers button:focus-visible {
-  outline: 2px solid var(--dialog-blue);
-  outline-offset: -2px;
-}
-
-.list.servers .server {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-  padding: var(--space-2) var(--space-3);
-}
-
-.list.servers .meta {
-  grid-column: auto;
-  grid-row: auto;
-  font-size: var(--font-size-small);
-}
-
-.list.servers .forget {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--control-h);
-  color: var(--xp-text-dim);
-}
-
-.list.servers .forget:hover {
-  color: #a33;
-}
-
-input[aria-invalid='true'] {
-  border-color: #a33;
-}
-
-.tag {
-  display: inline-block;
-  margin-left: var(--space-2);
-  padding: 0 6px;
-  font-size: var(--font-size-small);
-  line-height: 16px;
-  vertical-align: top;
-  color: var(--xp-text-dim);
-  border: 1px solid color-mix(in srgb, var(--xp-treeview-border) 60%, transparent);
-  border-radius: 8px;
-}
-
-.tag.warn {
-  color: #a33;
-  border-color: color-mix(in srgb, #a33 50%, transparent);
-}
-
-.status {
-  font-weight: bold;
-  text-transform: capitalize;
-}
-
-.pager {
-  display: flex;
-  gap: var(--space-1);
-}
-
-/* Members / Guests switch on the Accounts tab. */
-.kinds button[aria-pressed='true'] {
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--xp-menu-highlight);
-}
-
-.pager button {
-  min-width: var(--control-h);
-  padding-inline: var(--space-2);
-}
-
-/* --- Modal progress dialog (native <dialog>, XP chrome) --- */
-
-dialog.progress-dialog,
-dialog.share-dialog {
-  box-sizing: border-box;
-  /* A steady width while the step text changes. Only a frame narrower than
-   * the minimum shrinks it, and then it keeps an 8px margin each side. */
-  width: clamp(320px, 50vw, 420px);
-  min-width: min(320px, calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  margin: auto;
-  padding: 0 0 3px;
-  border: 0;
-  overflow: auto;
-  font-size: var(--font-size);
-  color: var(--xp-text);
-  background: var(--surface);
-}
-
-dialog.progress-dialog::backdrop,
-dialog.share-dialog::backdrop {
-  background: rgb(0 0 0 / 0.3);
-}
-
-dialog.progress-dialog .window-body,
-dialog.share-dialog .window-body {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-3) var(--space-3) var(--space-2);
-}
-
-dialog.progress-dialog .xp-dialog-buttons,
-dialog.share-dialog .xp-dialog-buttons {
-  margin-top: 0;
-}
-
-dialog.progress-dialog .xp-dialog-buttons button,
-dialog.share-dialog .xp-dialog-buttons button {
-  min-width: 80px;
-}
-
-dialog.share-dialog {
-  width: clamp(320px, 70vw, 560px);
-}
-
-.share-field textarea {
-  box-sizing: border-box;
-  width: 100%;
-  resize: none;
-  font-family: monospace;
-  font-size: var(--font-size-small);
-  word-break: break-all;
-}
-
-.steps {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--font-size-small);
-  color: var(--xp-text-dim);
-}
-
-.steps .mark {
-  display: inline-block;
-  width: 1.4em;
-}
-
-.steps .done .mark {
-  color: #2ea02f;
-}
-
-.steps .current {
-  color: var(--xp-text);
-  font-weight: bold;
-}
-
-/* --- Status bar --- */
-
-.status-bar {
-  min-height: 26px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.status-bar-field {
-  font-size: var(--font-size-small);
-  padding: 3px 6px;
-}
-
-/* --- Tiers --- */
-
-/* Wide frames give the lists more height. */
+/* Wide frames: one line per row, details in their own column, taller lists. */
 @container (min-width: 760px) {
   .list {
-    max-height: calc(100vh - 190px);
+    max-height: calc(100vh - 170px);
   }
 }
-
-/* Wide frames put recent servers and the address field side by side. */
-@container (min-width: 640px) {
-  .connect {
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  }
-}
-
-/* Very wide: one line per row, details in their own column. */
 @container (min-width: 900px) {
-  .list li {
+  .list > li {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
   }
-  .list li > :nth-child(2) {
+  .list > li > :nth-child(2) {
     grid-column: 3;
     grid-row: 1;
   }
@@ -688,99 +244,11 @@ dialog.share-dialog {
   }
 }
 
-/* Compact frames keep the tab labels and drop the tool labels to glyphs. */
-@media (max-width: 479px) {
-  .tabs .tools .label {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
-}
-
-/* Tiny frames: tighter padding, one status field. Text stays readable. */
-@media (max-width: 239px), (max-height: 200px) {
-  :root {
-    --font-size: 13px;
-    --control-h: 28px;
-    --space-3: 8px;
-  }
-  .window.xp-fill > .window-body {
-    padding: var(--space-1);
-  }
-  .tabs menu[role='tablist'] button {
-    padding-inline: 6px;
-  }
-  .status-bar .status-bar-field:not(:first-child) {
-    display: none;
-  }
-  .steps {
-    display: none;
-  }
-}
-
-/* --- Print preview --- */
-
-/* A sunken well like the lists, with the page drawn as paper inside it. */
-.preview {
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  min-height: 64px;
-  max-height: 50vh;
-  padding: var(--space-2);
-  overflow: auto;
-  background: color-mix(in srgb, var(--xp-treeview-border) 18%, var(--button-highlight));
-  border: 1px solid var(--xp-treeview-border);
-  border-radius: var(--radius);
-}
-
-.preview img,
-.preview canvas {
-  display: block;
-  box-sizing: border-box;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: calc(50vh - 2 * var(--space-2) - 2px);
-  object-fit: contain;
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
-}
-
-.preview canvas[hidden] {
-  display: none;
-}
-
-.preview p {
-  text-align: center;
-}
-
-.pager {
-  justify-content: center;
-}
-
-.pager button {
-  min-width: var(--control-h);
-  padding-inline: var(--space-2);
-}
-
-p.warn {
-  color: #a33;
-}
-
-.paper-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: var(--space-2);
-  min-width: 0;
-}
-.paper-fields label {
-  display: grid;
-  min-width: 0;
-}
-.paper-fields :is(select, input, textarea) {
-  min-width: 0;
-  max-width: 100%;
-}
-.paper-fields .span {
-  grid-column: 1 / -1;
 }

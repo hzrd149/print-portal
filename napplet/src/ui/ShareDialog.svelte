@@ -5,6 +5,12 @@
    * text the user can select; Copy tries the clipboard and otherwise selects
    * the text for a manual copy.
    */
+  import CopyIcon from '@lucide/svelte/icons/copy';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { Label } from '$lib/components/ui/label/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+
   let {
     fields,
     onclose,
@@ -18,10 +24,6 @@
   } = $props();
   let status = $state('');
 
-  function modal(node: HTMLDialogElement) {
-    node.showModal();
-    return () => node.close();
-  }
   function select(id: string) {
     const area = document.getElementById(id) as HTMLTextAreaElement | null;
     area?.focus();
@@ -38,31 +40,35 @@
   }
 </script>
 
-<dialog
-  class="window xp-dialog share-dialog"
-  aria-labelledby="share-dialog-title"
-  {@attach modal}
-  oncancel={(e) => {
-    e.preventDefault();
-    onclose();
+<Dialog.Root
+  open
+  onOpenChange={(open) => {
+    if (!open) onclose();
   }}
 >
-  <div class="title-bar">
-    <div class="title-bar-text" id="share-dialog-title">{title}</div>
-  </div>
-  <div class="window-body">
+  <Dialog.Content class="gap-4 p-4 sm:max-w-lg" showCloseButton={false} interactOutsideBehavior="ignore">
+    <Dialog.Header>
+      <Dialog.Title>{title}</Dialog.Title>
+    </Dialog.Header>
     {#each fields as field (field.id)}
-      <div class="stack share-field">
-        <label for={field.id}>{field.label}:</label>
-        <textarea id={field.id} readonly rows="3" value={field.value} onfocus={(e) => e.currentTarget.select()}></textarea>
-        <div class="row">
-          <button onclick={() => copy(field)}>Copy</button>
+      <div class="grid min-w-0 gap-1.5">
+        <Label for={field.id}>{field.label}</Label>
+        <Textarea
+          id={field.id}
+          readonly
+          rows={3}
+          value={field.value}
+          class="field-sizing-fixed min-h-0 resize-none font-mono text-xs break-all"
+          onfocus={(e) => e.currentTarget.select()}
+        />
+        <div>
+          <Button variant="outline" onclick={() => copy(field)}><CopyIcon aria-hidden="true" />Copy</Button>
         </div>
       </div>
     {/each}
-    <p class="dim" aria-live="polite">{status || note}</p>
-    <div class="xp-dialog-buttons">
-      <button onclick={onclose}>Close</button>
-    </div>
-  </div>
-</dialog>
+    <p class="text-xs text-muted-foreground" aria-live="polite">{status || note}</p>
+    <Dialog.Footer>
+      <Button variant="secondary" onclick={onclose} class="min-w-20">Close</Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>

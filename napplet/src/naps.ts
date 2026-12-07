@@ -24,7 +24,7 @@ export const OPTIONAL_NAPS: readonly Nap[] = [
     name: 'NAP-FS',
     use: "Opens files through the shell. Without it, the browser's file picker is used.",
   },
-  { domain: 'theme', name: 'NAP-THEME', use: "Follows the shell's colors. Without it, the default look is used." },
+  { domain: 'theme', name: 'NAP-THEME', use: "Follows the shell's light or dark theme. Without it, the system setting is used." },
   {
     domain: 'storage',
     name: 'NAP-STORAGE',
