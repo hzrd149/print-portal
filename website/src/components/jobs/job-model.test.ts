@@ -180,9 +180,30 @@ describe('usage helpers', () => {
     expect(weeks).toHaveLength(13);
     expect(weeks.at(-1)).toMatchObject({ jobs: 7, copies: 14 });
     expect(weeks[0].jobs).toBe(6);
+    expect(weeks.at(-1)?.title).toMatch(/^Week of /);
+    // The first run is 6 days, and says so.
+    expect(weeks[0].title).not.toMatch(/Week of/);
+    expect(weeks[0].title).toMatch(/\(6 days\)/);
     const months = bucketDays(days(365));
     expect(months).toHaveLength(12);
     expect(months[0]).toMatchObject({ start: '2026-01-01', jobs: 31 });
+    expect(months[0].title).not.toMatch(/only/);
+  });
+
+  it('labels a year that spans 13 months with the year, and partial months as such', () => {
+    // 2025-12-08 to 2026-12-07: December twice.
+    const year = Array.from({ length: 365 }, (_, i) => ({
+      day: new Date(Date.UTC(2025, 11, 8) + i * 86400_000).toISOString().slice(0, 10),
+      jobs: 1,
+      copies: 1,
+    }));
+    const months = bucketDays(year);
+    expect(months).toHaveLength(13);
+    expect(new Set(months.map((m) => m.label)).size).toBe(13);
+    expect(months[0]).toMatchObject({ start: '2025-12-08', jobs: 24 });
+    expect(months[0].title).toMatch(/only$/);
+    expect(months.at(-1)?.title).toMatch(/only$/);
+    expect(months[1].title).not.toMatch(/only/);
   });
 
   it('sorts breakdowns and drops zeros', () => {

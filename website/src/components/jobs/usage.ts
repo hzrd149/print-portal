@@ -41,39 +41,50 @@ export function bucketDays(days: DayStats[]): UsageBucket[] {
       jobs: d.jobs,
       copies: d.copies,
     }));
-  const buckets = new Map<string, UsageBucket>();
+  const sum = (run: DayStats[]) => ({
+    jobs: run.reduce((n, d) => n + d.jobs, 0),
+    copies: run.reduce((n, d) => n + d.copies, 0),
+  });
   if (days.length <= 120) {
-    // Group from the end so the last bucket is the current week.
+    // Group from the end so the last bucket is the current week; the first may be shorter.
+    const weeks: UsageBucket[] = [];
     for (let end = days.length; end > 0; end -= 7) {
       const run = days.slice(Math.max(0, end - 7), end);
       const start = run[0].day;
-      buckets.set(start, {
+      const last = run[run.length - 1].day;
+      weeks.unshift({
         start,
         label: short(start),
-        title: `Week of ${short(start)}`,
-        jobs: run.reduce((n, d) => n + d.jobs, 0),
-        copies: run.reduce((n, d) => n + d.copies, 0),
+        title: run.length === 7 ? `Week of ${short(start)}` : `${short(start)} – ${short(last)} (${run.length} days)`,
+        ...sum(run),
       });
     }
-    return [...buckets.values()].reverse();
+    return weeks;
   }
+  const months = new Map<string, DayStats[]>();
   for (const d of days) {
     const month = d.day.slice(0, 7);
-    const b =
-      buckets.get(month) ??
-      buckets
-        .set(month, {
-          start: d.day,
-          label: utc(d.day).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }),
-          title: utc(d.day).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-          jobs: 0,
-          copies: 0,
-        })
-        .get(month)!;
-    b.jobs += d.jobs;
-    b.copies += d.copies;
+    months.set(month, [...(months.get(month) ?? []), d]);
   }
-  return [...buckets.values()];
+  // A year-long window starts and ends in the same month name, so labels carry the year then.
+  const years = new Set([...months.keys()].map((m) => m.slice(0, 4))).size > 1;
+  return [...months.values()].map((run) => {
+    const start = run[0].day;
+    const date = utc(start);
+    const name = date.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const length = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    const partial = run.length < length;
+    return {
+      start,
+      label: date.toLocaleDateString(undefined, {
+        month: 'short',
+        ...(years ? { year: '2-digit' as const } : {}),
+        timeZone: 'UTC',
+      }),
+      title: partial ? `${name}, ${short(start)} – ${short(run[run.length - 1].day)} only` : name,
+      ...sum(run),
+    };
+  });
 }
 
 /** A count map as rows, largest first. */
