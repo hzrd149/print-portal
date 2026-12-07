@@ -65,6 +65,8 @@ Status: done (2026-12-07). React Router 7, the app shell, the friendly print-sho
 
 ### 5. Admin and owner
 
+Status: done (2026-12-07). Dashboard, all jobs with filters and a detail sheet, printers with capabilities, the grant matrix and a share dialog, owner accounts with a follows-aware add palette, and the audit log as sentences; code in `src/routes/admin/` and `src/components/admin/`.
+
 - Dashboard: `admin_stats`, queue cards, active jobs.
 - All jobs (`admin_jobs_*`), printers and per-queue grants (`admin_printers_*`), share dialog (NAP-INTENT link and nprofile).
 - Accounts (owner): add by npub, NIP-05 or profile search (follows first), enable or disable, admin role, profiles shown throughout.
