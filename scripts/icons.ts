@@ -1,5 +1,6 @@
-// Renders every app icon from the master mark, website/src/components/brand/icon.svg.
-// Run `bun scripts/icons.ts` after editing it. Needs Inkscape (SVG to PNG) and ImageMagick (alpha removal).
+// Renders every app icon from the master marks: website/src/components/brand/icon.svg
+// (Print Portal) and letter-forge/assets/icon.svg (Letter Forge).
+// Run `bun scripts/icons.ts` after editing either. Needs Inkscape (SVG to PNG) and ImageMagick (alpha removal).
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,16 +8,20 @@ import { join } from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const master = join(root, 'website/src/components/brand/icon.svg');
 const mark = readFileSync(master, 'utf8');
-// The master's drawing, without its outer <svg> element, to place on a background.
-const inner = mark.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+const letterMark = readFileSync(join(root, 'letter-forge/assets/icon.svg'), 'utf8');
 
 // Warm paper, the website's light background (--background).
 const PAPER = '#faf5ed';
 
+/** A mark's drawing, without its outer <svg> element, to place on a background. */
+function inner(svg: string) {
+  return svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+}
+
 /** The mark scaled by `scale` and centered on a full-bleed background. */
-function onBackground(scale: number) {
+function onBackground(scale: number, svg = mark) {
   const offset = (512 * (1 - scale)) / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="${PAPER}"/><g transform="translate(${offset} ${offset}) scale(${scale})">${inner}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="${PAPER}"/><g transform="translate(${offset} ${offset}) scale(${scale})">${inner(svg)}</g></svg>`;
 }
 
 const work = mkdtempSync(join(tmpdir(), 'icons-'));
@@ -46,6 +51,10 @@ try {
   render(onBackground(0.76), 1920, 'napplet/assets/icon-source.png', true);
   render(onBackground(0.76), 512, 'napplet/assets/icon-512.png', true);
   render(onBackground(0.76), 256, 'napplet/assets/icon-256.png', true);
+  // Letter Forge, the same full-bleed squares from its own mark.
+  render(onBackground(0.8, letterMark), 1920, 'letter-forge/assets/icon-source.png', true);
+  render(onBackground(0.8, letterMark), 512, 'letter-forge/assets/icon-512.png', true);
+  render(onBackground(0.8, letterMark), 256, 'letter-forge/assets/icon-256.png', true);
   // SVG copies: the website favicon and the gateway operator portal's favicon.
   for (const out of ['website/public/icon.svg', 'gateway/src/icon.svg']) {
     copyFileSync(master, join(root, out));

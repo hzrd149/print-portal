@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The Letter Forge mark, master for its icons: run `bun scripts/icons.ts` after editing. -->
+  <!-- The letter, written, sliding into its own envelope. -->
+  <g transform="rotate(-7 256 200)">
+    <rect x="132" y="36" width="248" height="300" rx="22" fill="#fefcf7" stroke="#cfc3b5" stroke-width="10"/>
+    <rect x="168" y="78" width="104" height="22" rx="11" fill="#e0479c"/>
+    <rect x="168" y="126" width="176" height="14" rx="7" fill="#362b24" fill-opacity="0.7"/>
+    <rect x="168" y="160" width="150" height="14" rx="7" fill="#362b24" fill-opacity="0.35"/>
+    <rect x="168" y="194" width="170" height="14" rx="7" fill="#362b24" fill-opacity="0.35"/>
+  </g>
+  <!-- Envelope back. -->
+  <rect x="40" y="214" width="432" height="258" rx="44" fill="#127f97"/>
+  <clipPath id="env"><rect x="40" y="214" width="432" height="258" rx="44"/></clipPath>
+  <g clip-path="url(#env)">
+    <!-- Side flaps folded in. -->
+    <path d="M40 214L262 352L40 472z" fill="#19adcc"/>
+    <path d="M472 214L250 352L472 472z" fill="#19adcc"/>
+    <!-- Bottom flap, lighter, with a highlight. -->
+    <path d="M40 472L256 318L472 472z" fill="#3bc4e0"/>
+    <path d="M40 472L256 318L472 472z" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+  <!-- The seal. -->
+  <circle cx="256" cy="352" r="50" fill="#f7cd3a" stroke="#271d16" stroke-width="10"/>
+  <path d="M256 378l-22-22a14 14 0 0 1 22-18a14 14 0 0 1 22 18z" fill="#e0479c"/>
+</svg>

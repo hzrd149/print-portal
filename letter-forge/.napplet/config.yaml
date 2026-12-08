@@ -37,4 +37,20 @@ metadata:
     - printing
     - stationery
     - contextvm
+zapstore:
+  id: letter-forge
+  name: Letter Forge
+  summary: Write self-folding letters and print them
+  description: >-
+    Write a letter and design both sides of the sheet: the inside holds your words, and the outside folds into its own envelope, with no glue or separate envelope. Pick a fold (tri-fold tuck or diagonal lock), lay out text, pictures, decorations and a QR code on the inside and on each face of the folded envelope, and watch a step-by-step 3D fold preview. Screen and PDF are drawn from one layout at true size, and the printer's margins are shown as no-print zones. Print on your own printer through a private Print Portal server over encrypted ContextVM, with the browser's print dialog, or as a downloaded PDF. Drafts stay in the napplet's own storage, with pictures and fonts encrypted on your Blossom file host.
+  license: MIT
+  icon: ./assets/icon-512.png
+  website: https://print-portal.ink/
+  repository: https://github.com/hzrd149/print-portal
+  tags:
+    - letters
+    - stationery
+    - printing
+    - nostr
+    - napplet
 bunkerPubkey: 266815e0c9210dfa324c6cba3573b14bee49da4209a9456f9484e5106cd408a5
