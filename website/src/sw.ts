@@ -50,7 +50,10 @@ registerRoute(
     const response = await fetch(request);
     if (response.ok) {
       // Drop the previous deploy's copy of the same asset.
-      const name = new URL(request.url).pathname.split('/').pop()!.replace(/-[^-.]+(\.\w+)$/, '');
+      const name = new URL(request.url).pathname
+        .split('/')
+        .pop()!
+        .replace(/-[^-.]+(\.\w+)$/, '');
       for (const old of await cache.keys())
         if (new URL(old.url).pathname.split('/').pop()!.startsWith(`${name}-`)) await cache.delete(old);
       await cache.put(request, response.clone());

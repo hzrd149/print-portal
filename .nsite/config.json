@@ -1,10 +1,21 @@
 {
   "$schema": "https://nsyte.run/schemas/config.schema.json",
-  "relays": ["wss://relay.primal.net", "wss://relay.damus.io", "wss://nsite.run", "wss://relay.nsite.lol"],
-  "servers": ["https://cdn.hzrd149.com", "https://nostr.download", "https://blossom.primal.net", "https://nsite.run"],
+  "relays": [
+    "wss://relay.primal.net",
+    "wss://relay.damus.io",
+    "wss://nsite.run",
+    "wss://relay.nsite.lol"
+  ],
+  "servers": [
+    "https://cdn.hzrd149.com",
+    "https://nostr.download",
+    "https://blossom.primal.net",
+    "https://nsite.run"
+  ],
   "id": "print-portal",
   "title": "Print Portal",
   "description": "Print from anywhere to your own printer, privately: a web app for the Nostr print portal, end-to-end encrypted over ContextVM",
   "source": "https://github.com/hzrd149/print-portal",
-  "fallback": "/index.html"
+  "fallback": "/index.html",
+  "bunkerPubkey": "266815e0c9210dfa324c6cba3573b14bee49da4209a9456f9484e5106cd408a5"
 }

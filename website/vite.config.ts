@@ -124,10 +124,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest}', '**/*latin*.woff2'],
         // The VR station (three.js, the scene, the QR decoder and its fonts) is not
         // precached for every visitor: src/sw.ts caches it on the first visit to /vr.
-        globIgnores: [
-          '**/assets/{world,three.core,station,jsQR,VrPage}-*',
-          '**/assets/{orbitron,share-tech-mono}-*',
-        ],
+        globIgnores: ['**/assets/{world,three.core,station,jsQR,VrPage}-*', '**/assets/{orbitron,share-tech-mono}-*'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       manifest: {

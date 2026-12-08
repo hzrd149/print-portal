@@ -167,7 +167,8 @@ export function createWorld(container: HTMLElement) {
         for (const material of [mesh.material].flat() as ({ dispose(): void; [key: string]: unknown } | undefined)[]) {
           if (!material) continue;
           for (const value of Object.values(material))
-            if (value && typeof value === 'object' && 'isTexture' in value) (value as unknown as { dispose(): void }).dispose();
+            if (value && typeof value === 'object' && 'isTexture' in value)
+              (value as unknown as { dispose(): void }).dispose();
           material.dispose();
         }
       });
