@@ -16,7 +16,7 @@
     "test": "bun test ./tests",
     "type-check": "bun run --bun tsc -p . && bun run --bun tsc -p tests/readme",
     "test:node": "node --test tests/smoke/",
-    "test:deno": "deno test --no-lock --node-modules-dir=none tests/smoke/",
+    "test:deno": "deno test --no-lock --no-npm tests/smoke/",
     "check:jsr": "bunx jsr publish --dry-run --allow-dirty",
     "publish:jsr": "bunx jsr publish"
   },
