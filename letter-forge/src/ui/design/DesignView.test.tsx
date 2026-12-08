@@ -11,7 +11,20 @@ vi.mock('@napplet/sdk', () => ({
   common: { getProfile: vi.fn() },
   resource: { bytes: vi.fn() },
 }));
-vi.mock('../../storage.ts', () => ({ offloadAsset: vi.fn(async (a: unknown) => a) }));
+vi.mock('../../storage.ts', () => {
+  const data = new Map<string, string>();
+  return {
+    offloadAsset: vi.fn(async (a: unknown) => a),
+    storageAvailable: () => true,
+    StorageFullError: class extends Error {},
+    sdkStore: {
+      getItem: async (k: string) => data.get(k) ?? null,
+      setItem: async (k: string, v: string) => void data.set(k, v),
+      removeItem: async (k: string) => void data.delete(k),
+      keys: async () => [...data.keys()],
+    },
+  };
+});
 
 // The canvas maps pointers through the sheet's on-screen box: 2 px per mm at the origin.
 const PX = 2;
@@ -73,6 +86,23 @@ describe('DesignView', () => {
     expect(container.querySelector(`[data-hit="${added.id}"]`)).not.toBeNull();
     const layers = screen.getByRole('listbox', { name: /Layers/ });
     expect(within(layers).getByText('Write something lovely')).toBeInTheDocument();
+  });
+
+  it('keeps an uploaded SVG in my decorations and puts it on the letter, sanitized', async () => {
+    const { user, container } = setup(letterWith());
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>x()</script><circle cx="5" cy="5" r="5" fill="#ff0000"/></svg>';
+    await user.upload(screen.getByTestId('pick-svg'), new File([svg], 'dot.svg', { type: 'image/svg+xml' }));
+    await screen.findByRole('button', { name: 'Add dot' });
+    const [added] = editor.letter.inside.elements;
+    expect(added).toMatchObject({ kind: 'art' });
+    const id = (added as { art: string }).art.replace('asset:', '');
+    expect(editor.letter.assets[id].mime).toBe('image/svg+xml');
+    expect(atob(editor.letter.assets[id].data)).not.toContain('script');
+    expect(container.querySelector(`[data-hit="${added.id}"]`)).not.toBeNull();
+    // A second click on the kept tile adds it again, sharing the one asset.
+    await user.click(screen.getByRole('button', { name: 'Add dot' }));
+    expect(editor.letter.inside.elements).toHaveLength(2);
+    expect(Object.keys(editor.letter.assets)).toHaveLength(1);
   });
 
   it('designs the envelope folded: an address goes on the front, upright, and Back switches face', async () => {

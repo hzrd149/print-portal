@@ -47,7 +47,8 @@ const urls = new WeakMap<Asset, string>();
 function assetUrl(asset: Asset): string {
   let url = urls.get(asset);
   if (!url) {
-    url = `data:${asset.mime};base64,${asset.data}`;
+    // Never an SVG document as an <image>: those are drawn as parsed shapes.
+    url = asset.mime.startsWith('image/svg') ? '' : `data:${asset.mime};base64,${asset.data}`;
     urls.set(asset, url);
   }
   return url;

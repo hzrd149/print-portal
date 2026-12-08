@@ -167,10 +167,10 @@ export type ElementSpec =
   | { kind: 'address'; role: 'recipient' | 'return'; lines?: string[] }
   | { kind: 'image'; asset: Asset; circle?: boolean; maxSide?: number }
   | { kind: 'stamp'; asset?: Asset }
-  | { kind: 'art'; art: string; color?: string }
+  | { kind: 'art'; art: string; color?: string; asset?: Asset }
   | { kind: 'shape'; shape: ShapeKind }
   | { kind: 'pattern'; pattern: string; color?: string }
-  | { kind: 'qr'; data: string };
+  | { kind: 'qr'; data: string; caption?: string };
 
 export interface PlaceContext {
   letter: Letter;
@@ -246,7 +246,8 @@ export function createElement(spec: ElementSpec, ctx: PlaceContext): Element {
       const art = artById(spec.art);
       const category = art?.category ?? 'sticker';
       const size = ART_SIZE[category] ?? 22;
-      const ratio = art ? art.width / art.height : 1;
+      const own = spec.asset && spec.asset.width > 0 && spec.asset.height > 0 ? spec.asset : null;
+      const ratio = art ? art.width / art.height : own ? own.width / own.height : 1;
       const [w, h] = ratio >= 1 ? [size, size / ratio] : [size * ratio, size];
       return { id, kind: 'art', ...place(ctx, w, h), art: spec.art, color: spec.color ?? ART_COLORS[category] ?? INK };
     }
@@ -275,7 +276,15 @@ export function createElement(spec: ElementSpec, ctx: PlaceContext): Element {
       return { id, kind: 'pattern', ...box, pattern: spec.pattern, color, scale };
     }
     case 'qr':
-      return { id, kind: 'qr', ...place(ctx, 24, 24), data: spec.data, color: INK, background: '#ffffff' };
+      return {
+        id,
+        kind: 'qr',
+        ...place(ctx, 24, spec.caption ? 30 : 24),
+        data: spec.data,
+        color: INK,
+        background: '#ffffff',
+        ...(spec.caption ? { caption: spec.caption } : {}),
+      };
   }
 }
 

@@ -36,13 +36,18 @@ import {
 } from '../../edit.ts';
 import { FONTS, userFontId } from '../../fonts.ts';
 import { intrudesSurface } from '../../surface.ts';
-import { plainText, richText, type Align, type Element, type Letter, type TextStyle } from '../../model.ts';
+import { artAsset, plainText, richText, type Align, type ArtElement, type Element, type Letter, type TextStyle } from '../../model.ts';
+import { CheckBox } from '../kit.tsx';
+import { useDecorations } from './library.ts';
+import { base64ToUtf8 } from '../../vector-assets.ts';
 import { DEFAULT_STAMP_LABEL } from '../../render/scene.ts';
 import { useEditor } from '../store.tsx';
 import { fitText, useDesign } from './context.tsx';
 import { ColorField, Field, IconButton, Input, NativeSelect, NumberField, Section, Textarea } from './fields.tsx';
 import { useFilePicker } from './files.tsx';
 import { intrusionText } from './overlays.tsx';
+import { useMe } from './me.ts';
+import { qrPath } from '../../qr.ts';
 
 export function Inspector({ narrow }: { narrow?: boolean }) {
   const { letter, side, selection } = useEditor();
@@ -331,20 +336,24 @@ function KindFields({ element, set }: { element: Element; set: Set }) {
       );
     case 'art':
       return (
-        <Section title="Sticker">
-          <Field label="Design">
-            <NativeSelect aria-label="Sticker design" value={element.art} onChange={(e) => set({ art: e.target.value }, 'art')}>
-              {ART.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.label}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Colour">
-            <ColorField label="Sticker colour" value={element.color} onChange={(color) => color && set({ color }, 'color')} />
-          </Field>
-        </Section>
+        artAsset(element) ? (
+          <OwnDecoration element={element} onTint={(tint) => set({ tint: tint || undefined }, 'tint')} onColor={(color) => set({ color }, 'color')} />
+        ) : (
+          <Section title="Sticker">
+            <Field label="Design">
+              <NativeSelect aria-label="Sticker design" value={element.art} onChange={(e) => set({ art: e.target.value }, 'art')}>
+                {ART.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Colour">
+              <ColorField label="Sticker colour" value={element.color} onChange={(color) => color && set({ color }, 'color')} />
+            </Field>
+          </Section>
+        )
       );
     case 'shape':
       return (
@@ -403,8 +412,15 @@ function KindFields({ element, set }: { element: Element; set: Set }) {
     case 'qr':
       return (
         <Section title="QR code">
-          <Field label="Link">
-            <Input aria-label="QR code content" value={element.data} onChange={(e) => set({ data: e.target.value }, 'data')} />
+          <QrContent data={element.data} onChange={(data) => set({ data }, 'data')} />
+          <Field label="Caption">
+            <Input
+              aria-label="QR caption"
+              placeholder="Optional, printed under the code"
+              maxLength={200}
+              value={element.caption ?? ''}
+              onChange={(e) => set({ caption: e.target.value || undefined }, 'caption')}
+            />
           </Field>
           <Field label="Colour">
             <ColorField label="QR colour" value={element.color} onChange={(color) => color && set({ color }, 'color')} />
@@ -548,5 +564,85 @@ function ReplacePicture({ id, label, as = 'picture' }: { id: string; field: 'ass
         {label}
       </Button>
     </>
+  );
+}
+
+/** What a QR code holds: any text or link, with a shortcut to the signed-in npub. */
+function QrContent({ data, onChange }: { data: string; onChange: (data: string) => void }) {
+  const me = useMe();
+  const tooMuch = (() => {
+    try {
+      qrPath(data);
+      return false;
+    } catch {
+      return true;
+    }
+  })();
+  return (
+    <div className="grid gap-1">
+      <label className="grid gap-1 text-xs text-muted-foreground">
+        Text or link
+        <Textarea
+          aria-label="QR code content"
+          rows={3}
+          maxLength={2048}
+          value={data}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Anything: a link, an npub, a note"
+        />
+      </label>
+      {!data.trim() ? (
+        <p className="m-0 text-xs text-warning-foreground dark:text-warning">An empty QR code prints nothing.</p>
+      ) : tooMuch ? (
+        <p className="m-0 text-xs text-warning-foreground dark:text-warning">Too much text for a QR code: shorten it.</p>
+      ) : null}
+      {me ? (
+        <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => onChange(`nostr:${me.npub}`)}>
+          Use my npub
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A decoration from an SVG: its own colours, or all of it in one colour; and keeping it for other letters. */
+function OwnDecoration({
+  element,
+  onTint,
+  onColor,
+}: {
+  element: ArtElement;
+  onTint: (tint: boolean) => void;
+  onColor: (color: string) => void;
+}) {
+  const { letter } = useEditor();
+  const { notify } = useDesign();
+  const decorations = useDecorations();
+  const asset = letter.assets[artAsset(element) ?? ''];
+  const kept = (decorations.list ?? []).some((d) => d.id === asset?.id);
+  const keep = async () => {
+    if (!asset) return;
+    const file = new File([base64ToUtf8(asset.data)], `${asset.name ?? 'Decoration'}.svg`, { type: 'image/svg+xml' });
+    const { errors } = await decorations.add([file]);
+    notify(errors.length ? errors.join('; ') : 'Kept in your decorations');
+  };
+  return (
+    <Section title={asset?.name ? `Decoration: ${asset.name}` : 'Decoration'}>
+      <label className="flex items-center gap-2 text-sm">
+        <CheckBox checked={Boolean(element.tint)} onChange={(e) => onTint(e.target.checked)} aria-label="All in one colour" />
+        All in one colour
+      </label>
+      <Field label="Colour">
+        <ColorField label="Decoration colour" value={element.color} onChange={(color) => color && onColor(color)} />
+      </Field>
+      <p className="m-0 text-xs text-muted-foreground">
+        {element.tint ? 'Every part is printed in this colour.' : 'Keeps its own colours; parts drawn in currentColor take this one.'}
+      </p>
+      {asset && decorations.available && decorations.list && !kept ? (
+        <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => void keep()}>
+          Keep in my decorations
+        </Button>
+      ) : null}
+    </Section>
   );
 }

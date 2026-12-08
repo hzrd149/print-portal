@@ -88,7 +88,9 @@ describe('parseLetter', () => {
   test('asset checks', () => {
     expect(validAsset(picture)).toBe(true);
     expect(validAsset({ ...picture, mime: 'font/woff', width: 0, height: 0, name: 'Mine' })).toBe(true);
-    expect(validAsset({ ...picture, mime: 'image/svg+xml' })).toBe(false);
+    // An SVG asset is valid (a decoration), but drawn only as parsed shapes, never as a picture.
+    expect(validAsset({ ...picture, mime: 'image/svg+xml' })).toBe(true);
+    expect(validAsset({ ...picture, mime: 'text/html' })).toBe(false);
     expect(validAsset({ ...picture, id: 'a'.repeat(129) })).toBe(false);
     expect(validAsset({ ...picture, remote: { uri: 'https://x', key: 'ab', nonce: 'cd' } })).toBe(false);
     expect(validAsset({ ...picture, remote: { uri: 'blossom:abc', key: 'ab', nonce: 'cd' } })).toBe(true);

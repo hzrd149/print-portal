@@ -13,7 +13,7 @@
 // Caveat, Dancing Script and Fredoka have no italic, user fonts have one face.
 import { allElements, type Asset, type FontId, type Letter, type RichText } from './model.ts';
 import type { FontMetrics, MetricsProvider } from './layout.ts';
-import { BLOCK_STYLES, STAMP_LABEL_STYLE } from './layout.ts';
+import { BLOCK_STYLES, QR_CAPTION_STYLE, STAMP_LABEL_STYLE } from './layout.ts';
 
 export type FontCategory = 'serif' | 'sans' | 'handwriting' | 'script' | 'display';
 
@@ -209,6 +209,9 @@ export function letterFaces(letter: Letter): FaceRef[] {
     if (e.kind === 'text') richFaces(e.text, e.style.font, assets, out);
     else if (e.kind === 'address') {
       const face = resolveFace(e.style.font, false, false, assets);
+      out.set(faceKey(face), face);
+    } else if (e.kind === 'qr' && e.caption?.trim()) {
+      const face = resolveFace(QR_CAPTION_STYLE.font, false, false, assets);
       out.set(faceKey(face), face);
     } else if (e.kind === 'stamp' && !e.asset) {
       const face = resolveFace(STAMP_LABEL_STYLE.font, false, false, assets);

@@ -42,7 +42,7 @@ import { intrudesSurface, SURFACE_NAMES } from '../../surface.ts';
 import { FaceSvg } from '../../render/FaceSvg.tsx';
 import { boxCorners, containsPoint } from '../../folds/geometry.ts';
 import type { Box, DesignSurface, Element, Point, ShapeKind, TextStyle } from '../../model.ts';
-import { plainText, richText } from '../../model.ts';
+import { ART_ASSET, plainText, richText } from '../../model.ts';
 import { MM_PER_PT, type MetricsProvider } from '../../layout.ts';
 import { faceCss } from '../../fonts.ts';
 import { boxMatrix, matrixCss, PATTERNS } from '../../art.ts';
@@ -50,6 +50,9 @@ import { SideSvg } from '../../render/SideSvg.tsx';
 import { cn } from '@/lib/utils';
 import { useEditor } from '../store.tsx';
 import { fitText, useDesign } from './context.tsx';
+import { addSvgDecorations, isSvgFile } from './decorate.ts';
+import { decorationForArt, useDecorations } from './library.ts';
+import { decorationAsset } from '../../decorations.ts';
 import {
   Guides,
   Marquee,
@@ -133,7 +136,8 @@ export function parseDroppedSpec(raw: string): ElementSpec | null {
       return { kind: 'pattern', pattern: o.pattern, ...(o.color !== undefined ? { color: o.color as string } : {}) };
     case 'qr':
       if (!isText(o.data, 2048) || !o.data) return null;
-      return { kind: 'qr', data: o.data };
+      if (o.caption !== undefined && !isText(o.caption, 200)) return null;
+      return { kind: 'qr', data: o.data, ...(o.caption ? { caption: o.caption as string } : {}) };
     default:
       return null;
   }
@@ -165,6 +169,7 @@ export interface CanvasProps {
 
 export function Canvas({ px, interactive, show }: CanvasProps) {
   const editor = useEditor();
+  const decorations = useDecorations();
   const design = useDesign();
   const { letter, side, selection, select, update } = editor;
   const { layout, surface, metrics } = design;
@@ -411,9 +416,15 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
     const raw = e.dataTransfer.getData(SPEC_MIME);
     if (raw) {
       e.preventDefault();
-      const spec = parseDroppedSpec(raw);
+      let spec = parseDroppedSpec(raw);
       try {
         if (!spec) throw Error('not a palette item');
+        // A decoration from the collection brings its SVG into the letter, unless the letter has it already.
+        if (spec.kind === 'art' && spec.art.startsWith(ART_ASSET) && !editor.letter.assets[spec.art.slice(ART_ASSET.length)]) {
+          const kept = decorationForArt(spec.art);
+          if (!kept) throw Error('not in the collection');
+          spec = { ...spec, asset: decorationAsset(kept) };
+        }
         design.add(spec, { at });
       } catch {
         design.notify('That could not be added');
@@ -423,7 +434,10 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
     const files = Array.from(e.dataTransfer.files ?? []);
     if (files.length) {
       e.preventDefault();
-      void design.addPictures(files, { at });
+      const svgs = files.filter(isSvgFile);
+      const pictures = files.filter((f) => !isSvgFile(f));
+      if (pictures.length) void design.addPictures(pictures, { at });
+      if (svgs.length) void addSvgDecorations(svgs, decorations, design, at);
     }
   }
 

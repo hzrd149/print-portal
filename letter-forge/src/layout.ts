@@ -415,6 +415,16 @@ export function layoutAddress(
   return layoutRichText(text, e.style, [region], metrics, { ...options, paragraphSpacing: false });
 }
 
+/** Style of a QR code's caption; its colour is the code's. */
+export const QR_CAPTION_STYLE: TextStyle = { font: 'inter', size: 7, lineHeight: 1.2, color: '#000000' };
+
+/** A centred caption `width` wide, from the top; its `height` is the text's. */
+export function layoutCaption(text: string, style: TextStyle, width: number, metrics: MetricsProvider): TextLayout {
+  const rich: RichText = text.split('\n').map((line) => ({ type: 'p', align: 'center', runs: [{ text: line }] }));
+  const region = { x: 0, y: 0, width, height: 1e4, rotation: 0 };
+  return layoutRichText(rich, style, [region], metrics, { overflow: 'visible', paragraphSpacing: false });
+}
+
 /** A short centred label (a stamp spot's), centred vertically in `width` x `height`. */
 export function layoutLabel(
   text: string,

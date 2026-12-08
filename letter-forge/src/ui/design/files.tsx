@@ -5,11 +5,12 @@ import { fs } from '@napplet/sdk';
 import { useRef, type ReactElement } from 'react';
 import { runtimeHasDomain } from '../../domain-availability.ts';
 
-export type FileKind = 'image' | 'font';
+export type FileKind = 'image' | 'font' | 'svg';
 
 const ACCEPT: Record<FileKind, string> = {
   image: 'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif',
   font: '.ttf,.otf,.woff,font/ttf,font/otf,font/woff',
+  svg: 'image/svg+xml,.svg',
 };
 
 const RULES: Record<FileKind, { mime?: string; extension?: string }[]> = {
@@ -25,6 +26,7 @@ const RULES: Record<FileKind, { mime?: string; extension?: string }[]> = {
     { extension: '.gif' },
   ],
   font: [{ extension: '.ttf' }, { extension: '.otf' }, { extension: '.woff' }],
+  svg: [{ mime: 'image/svg+xml' }, { extension: '.svg' }],
 };
 
 const TYPES: Record<string, string> = {
@@ -36,6 +38,7 @@ const TYPES: Record<string, string> = {
   ttf: 'font/ttf',
   otf: 'font/otf',
   woff: 'font/woff',
+  svg: 'image/svg+xml',
 };
 
 const READ_BYTES = 256 * 1024;
@@ -99,7 +102,7 @@ export function useFilePicker(
       type="file"
       hidden
       accept={ACCEPT[kind]}
-      multiple={kind === 'image'}
+      multiple={kind !== 'font'}
       data-testid={`pick-${kind}`}
       onChange={(e) => {
         const files = Array.from(e.target.files ?? []);

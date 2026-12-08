@@ -6,7 +6,14 @@ import { createContext, use } from 'react';
 import { createElement, addElements, setHeightKeepTop, type ElementSpec } from '../../edit.ts';
 import type { FoldLayout } from '../../folds/types.ts';
 import { imageAsset, fontAsset, IMAGE_SIDES } from '../../images.ts';
-import { layoutAddress, layoutTextElement, MM_PER_PT, type MetricsProvider } from '../../layout.ts';
+import {
+  layoutAddress,
+  layoutCaption,
+  layoutTextElement,
+  MM_PER_PT,
+  QR_CAPTION_STYLE,
+  type MetricsProvider,
+} from '../../layout.ts';
 import type { Asset, Element, Letter, Point } from '../../model.ts';
 import { offloadAsset } from '../../storage.ts';
 import type { Surface } from '../../surface.ts';
@@ -41,8 +48,17 @@ export function useDesign(): Design {
   return d;
 }
 
-/** Grow or shrink a text or address box's height to its laid-out text, keeping its top edge. */
+/**
+ * Grow or shrink a text or address box's height to its laid-out text, and a
+ * QR code's to its square plus caption, keeping the top edge.
+ */
 export function fitText<T extends Element>(e: T, metrics: MetricsProvider | null): T {
+  if (metrics && e.kind === 'qr') {
+    const caption = e.caption?.trim();
+    const extra = caption ? 1 + layoutCaption(caption, QR_CAPTION_STYLE, e.width, metrics).height : 0;
+    const height = Math.round((e.width + extra) * 100) / 100;
+    return Math.abs(height - e.height) < 0.05 ? e : { ...e, ...setHeightKeepTop(e, height) };
+  }
   if (!metrics || (e.kind !== 'text' && e.kind !== 'address')) return e;
   const laid = e.kind === 'text' ? layoutTextElement(e, metrics) : layoutAddress(e, metrics);
   const line = e.style.size * MM_PER_PT * e.style.lineHeight;
@@ -81,7 +97,7 @@ export function makeDesign(
   const add: Design['add'] = (spec, options = {}) => {
     const created = createElement(spec, { letter: editor.letter, surface, at: options.at });
     const element = fitText(created, metrics);
-    const assets = spec.kind === 'image' || (spec.kind === 'stamp' && spec.asset) ? [spec.asset!] : [];
+    const assets = (spec.kind === 'image' || spec.kind === 'stamp' || spec.kind === 'art') && spec.asset ? [spec.asset] : [];
     addMany([element], assets);
     return element;
   };

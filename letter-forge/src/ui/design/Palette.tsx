@@ -1,9 +1,8 @@
 // The element palette: click a tile to add it where it reads well (the
 // envelope front, the address spot, the back panel...), or drag it onto the
 // canvas to drop it in place, turned upright for the panel under it.
-import { common, identity, resource } from '@napplet/sdk';
-import { npubEncode } from 'nostr-tools/nip19';
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { resource } from '@napplet/sdk';
+import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
   ImageIcon,
   MailIcon,
@@ -11,18 +10,22 @@ import {
   StampIcon,
   TypeIcon,
   UserRoundIcon,
-  MessageCircleIcon,
+  UploadIcon,
+  XIcon,
   ReplyIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { ART, PATTERNS } from '../../art.ts';
 import { runtimeHasDomain } from '../../domain-availability.ts';
-import { ART_COLORS, boxAt, createElement, type ElementSpec } from '../../edit.ts';
-import { emptyLetter, type Element, type ShapeKind } from '../../model.ts';
+import { ART_COLORS, createElement, type ElementSpec } from '../../edit.ts';
+import { emptyLetter, type Asset, type Element, type ShapeKind } from '../../model.ts';
+import { decorationAsset, decorationElement, type Decoration } from '../../decorations.ts';
+import { addSvgDecorations } from './decorate.ts';
+import { useDecorations } from './library.ts';
 import { layoutFor } from '../../folds/index.ts';
 import { ElementSvg } from '../../render/SideSvg.tsx';
-import { useEditor } from '../store.tsx';
-import { fitText, useDesign } from './context.tsx';
+import { useDesign } from './context.tsx';
+import { useMe } from './me.ts';
 import { Section } from './fields.tsx';
 import { useFilePicker } from './files.tsx';
 import { SPEC_MIME } from './Canvas.tsx';
@@ -66,10 +69,11 @@ export function Palette() {
               pictures.open();
             }}
           />
-          <Tile label="QR code" icon={QrCodeIcon} spec={{ kind: 'qr', data: 'https://print-portal.ink/' }} onAdd={add} />
+          <Tile label="QR code" icon={QrCodeIcon} spec={{ kind: 'qr', data: 'Your text or link' }} onAdd={add} />
         </div>
       </Section>
       <NostrBits />
+      <MyDecorations />
       <Section title="Stickers and seals">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-1">
           {ART.map((art) => (
@@ -212,11 +216,13 @@ function PreviewTile({
   spec,
   onAdd,
   preview,
+  assets = {},
 }: {
   label: string;
   spec: ElementSpec;
   onAdd: (spec: ElementSpec) => void;
   preview: Element;
+  assets?: Record<string, Asset>;
 }) {
   const pad = Math.max(preview.width, preview.height) * 0.08;
   return (
@@ -226,64 +232,16 @@ function PreviewTile({
         className="size-full max-h-12"
         aria-hidden
       >
-        <ElementSvg element={preview} assets={{}} metrics={null} />
+        <ElementSvg element={preview} assets={assets} metrics={null} />
       </svg>
     </TileButton>
   );
 }
 
-interface Me {
-  npub: string;
-  name?: string;
-  picture?: string;
-}
-
-/** The user's npub (NAP-IDENTITY) and profile (NAP-COMMON), read once. */
-function useMe(): Me | null {
-  const [me, setMe] = useState<Me | null>(null);
-  useEffect(() => {
-    if (!runtimeHasDomain('identity')) return;
-    let live = true;
-    (async () => {
-      const key = await identity.getPublicKey();
-      const npub = key.startsWith('npub1') ? key : npubEncode(key);
-      if (live) setMe({ npub });
-      if (!runtimeHasDomain('common')) return;
-      const result = await common.getProfile(key);
-      const profile = result.ok ? result.profile : null;
-      const name = (profile?.displayName || profile?.name || '').trim().slice(0, 80);
-      if (live) setMe({ npub, name: name || undefined, picture: profile?.picture || undefined });
-    })().catch((e: unknown) => console.warn('Could not read your Nostr profile', e));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return me;
-}
-
 function NostrBits() {
-  const { letter } = useEditor();
   const design = useDesign();
   const me = useMe();
   if (!me) return null;
-  const nostr = `nostr:${me.npub}`;
-
-  const replyCard = () => {
-    const ctx = { letter, surface: design.surface };
-    const qr = createElement({ kind: 'qr', data: nostr }, ctx);
-    const r = (qr.rotation * Math.PI) / 180;
-    const drop = qr.height / 2 + 5;
-    const c = { x: qr.x + qr.width / 2 - Math.sin(r) * drop, y: qr.y + qr.height / 2 + Math.cos(r) * drop };
-    const caption = fitText(
-      {
-        ...createElement({ kind: 'text', text: 'Reply to me on Nostr', style: { font: 'inter', size: 8 } }, ctx),
-        ...boxAt(c, 40, 5, qr.rotation),
-      },
-      design.metrics,
-    );
-    design.addMany([qr, caption]);
-  };
-
   const avatar = async () => {
     if (!me.picture) return;
     try {
@@ -297,8 +255,6 @@ function NostrBits() {
   return (
     <Section title="Nostr">
       <div className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1">
-        <Tile label="My npub QR" icon={QrCodeIcon} spec={{ kind: 'qr', data: nostr }} onAdd={(s) => design.add(s)} />
-        <Tile label="Reply on Nostr" icon={MessageCircleIcon} onClick={replyCard} />
         {me.name ? (
           <Tile
             label="My name"
@@ -309,6 +265,62 @@ function NostrBits() {
         ) : null}
         {me.picture && runtimeHasDomain('resource') ? (
           <Tile label="My picture" icon={UserRoundIcon} onClick={() => void avatar()} />
+        ) : null}
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * The user's own SVG decorations, kept across letters: upload once, add to
+ * any letter. Dragging one onto the sheet works like any palette item; the
+ * canvas brings its SVG into the letter.
+ */
+function MyDecorations() {
+  const design = useDesign();
+  const decorations = useDecorations();
+  const [managing, setManaging] = useState(false);
+  const svgs = useFilePicker('svg', (files) => void addSvgDecorations(files, decorations, design), design.notify);
+  if (!decorations.available) return null;
+  const list = decorations.list ?? [];
+  const add = (d: Decoration) => design.add({ ...decorationElement(d), asset: decorationAsset(d) });
+  const remove = (d: Decoration) =>
+    decorations.remove(d.id).catch((e: unknown) => design.notify(e instanceof Error ? e.message : String(e)));
+  return (
+    <Section title="My decorations">
+      {svgs.input}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-1" data-decorations>
+        <TileButton label="Upload SVG decorations" onClick={svgs.open} compact>
+          <UploadIcon className="size-4 text-muted-foreground" aria-hidden />
+        </TileButton>
+        {list.map((d) => {
+          const asset = decorationAsset(d);
+          const element = decorationElement(d);
+          const preview: Element = { id: d.id, x: 0, y: 0, width: d.width, height: d.height, rotation: 0, ...element };
+          return (
+            <div key={d.id} className="relative">
+              <PreviewTile label={d.name} spec={element} onAdd={() => add(d)} preview={preview} assets={{ [asset.id]: asset }} />
+              {managing ? (
+                <button
+                  type="button"
+                  aria-label={`Remove ${d.name} from my decorations`}
+                  title="Remove from my decorations (letters using it keep it)"
+                  onClick={() => void remove(d)}
+                  className="absolute -top-1 -right-1 grid size-5 cursor-pointer place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-xs hover:text-destructive"
+                >
+                  <XIcon className="size-3" aria-hidden />
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>{list.length ? 'Small SVGs, kept for every letter.' : 'Upload small SVGs to reuse them in every letter.'}</span>
+        {list.length ? (
+          <button type="button" className="cursor-pointer underline-offset-2 hover:underline" onClick={() => setManaging(!managing)}>
+            {managing ? 'Done' : 'Manage'}
+          </button>
         ) : null}
       </div>
     </Section>

@@ -123,10 +123,25 @@ export interface StampElement extends Base {
 }
 
 /** A built-in piece of decorative art (stickers, wax seals, flourishes): see art.ts. */
+/**
+ * A decoration: built-in art (an id from art.ts), or an SVG the user added
+ * (`asset:<asset id>`, an `image/svg+xml` asset holding the sanitized SVG).
+ * `color` paints the parts drawn in `currentColor` (all of built-in art);
+ * with `tint`, every part is painted in it.
+ */
 export interface ArtElement extends Base {
   kind: 'art';
   art: string;
   color: string;
+  tint?: boolean;
+}
+
+/** The prefix of an `ArtElement.art` that names an SVG asset. */
+export const ART_ASSET = 'asset:';
+
+/** The asset id an art element draws, or null for built-in art. */
+export function artAsset(e: ArtElement): string | null {
+  return e.art.startsWith(ART_ASSET) ? e.art.slice(ART_ASSET.length) : null;
 }
 
 export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'heart' | 'star';
@@ -152,11 +167,13 @@ export interface PatternElement extends Base {
 }
 
 /** A QR code, such as an npub or a `nostr:` link. */
+/** A QR code holding any text (a link, an npub, a note), with an optional caption printed under it. */
 export interface QrElement extends Base {
   kind: 'qr';
   data: string;
   color: string;
   background: string | null;
+  caption?: string;
 }
 
 export type Element =
@@ -264,6 +281,10 @@ export function richText(text: string, align: Align = 'left'): RichText {
 export function elementAssets(e: Element): string[] {
   if (e.kind === 'image') return [e.asset];
   if (e.kind === 'stamp' && e.asset) return [e.asset];
+  if (e.kind === 'art') {
+    const id = artAsset(e);
+    return id ? [id] : [];
+  }
   const fonts = e.kind === 'text' || e.kind === 'address' ? [e.style.font] : [];
   return fonts.filter((f) => f.startsWith('user:')).map((f) => f.slice(5));
 }
@@ -291,7 +312,17 @@ const HEX = /^#[0-9a-f]{6}$/i;
 /** Asset ids become storage keys and `user:` font ids. */
 export const ASSET_ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** The only asset types the napplet makes: pictures are re-encoded to PNG or JPEG, fonts are sniffed. */
-export const ASSET_MIMES: readonly string[] = ['image/png', 'image/jpeg', 'font/ttf', 'font/otf', 'font/woff'];
+export const ASSET_MIMES: readonly string[] = [
+  'image/png',
+  'image/jpeg',
+  'image/svg+xml',
+  'font/ttf',
+  'font/otf',
+  'font/woff',
+];
+
+/** An SVG decoration's asset type: its data is the sanitized SVG text (svg-import.ts), base64 encoded. */
+export const SVG_MIME = 'image/svg+xml';
 
 // Caps that keep a crafted draft from exhausting memory or the renderers.
 const MAX_ELEMENTS = 1000;
@@ -302,6 +333,7 @@ const MAX_LINES = 100;
 const MAX_LINE = 1000;
 const MAX_SHORT = 200;
 const MAX_QR = 4096;
+const MAX_CAPTION = 200;
 /** Millimetres; far beyond any sheet, but finite. */
 const MAX_MM = 10_000;
 
@@ -392,7 +424,12 @@ export function validElement(v: unknown): v is Element {
     case 'stamp':
       return optional(v.asset, assetId) && optional(v.label, (l) => str(l)) && hex(v.color);
     case 'art':
-      return str(v.art) && hex(v.color);
+      return (
+        str(v.art) &&
+        hex(v.color) &&
+        optional(v.tint, (t) => typeof t === 'boolean') &&
+        (!v.art.startsWith(ART_ASSET) || assetId(v.art.slice(ART_ASSET.length)))
+      );
     case 'shape':
       return (
         SHAPES.includes(v.shape as string) &&
@@ -404,7 +441,7 @@ export function validElement(v: unknown): v is Element {
     case 'pattern':
       return str(v.pattern) && hex(v.color) && num(v.scale, 0.01, 1000);
     case 'qr':
-      return str(v.data, MAX_QR) && hex(v.color) && hexOrNull(v.background);
+      return str(v.data, MAX_QR) && hex(v.color) && hexOrNull(v.background) && optional(v.caption, (c) => str(c, MAX_CAPTION));
     default:
       return false;
   }

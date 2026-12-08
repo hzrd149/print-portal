@@ -7,7 +7,8 @@
 // Groups carry an affine matrix and an optional clip; leaves carry their own
 // opacity (applied to fill and stroke separately in both renderers, so a
 // stroke over a translucent fill composites the same way in SVG and PDF).
-import type { Asset, Element, Letter, Point, SideId } from '../model.ts';
+import { artAsset, type Asset, type Element, type Letter, type Point, type SideId } from '../model.ts';
+import { assetVector } from '../vector-assets.ts';
 import { envelopeFaces, FACES } from '../envelope.ts';
 import { boxCorners, polygonsIntersect } from '../folds/geometry.ts';
 import type { FoldLayout } from '../folds/types.ts';
@@ -18,6 +19,8 @@ import {
   layoutLabel,
   layoutTextElement,
   STAMP_LABEL_STYLE,
+  QR_CAPTION_STYLE,
+  layoutCaption,
   type MetricsProvider,
   type TextLayout,
 } from '../layout.ts';
@@ -101,6 +104,8 @@ export function fitImage(iw: number, ih: number, w: number, h: number, fit: 'cov
 
 const MISSING: Prim[] = [];
 
+const RASTER = ['image/png', 'image/jpeg'];
+
 function imagePrims(
   asset: Asset | undefined,
   w: number,
@@ -109,7 +114,9 @@ function imagePrims(
   radius: number,
   opacity: number,
 ): Prim[] {
-  if (!asset) return [{ t: 'path', d: rectPath(0, 0, w, h, radius), fill: { color: '#d9d4cc', opacity } }];
+  // Only raster pictures: an SVG asset is drawn as shapes by an art element, never as an image.
+  if (!asset || !RASTER.includes(asset.mime))
+    return [{ t: 'path', d: rectPath(0, 0, w, h, radius), fill: { color: '#d9d4cc', opacity } }];
   const place = fitImage(asset.width, asset.height, w, h, fit);
   const image: Prim = { t: 'image', asset, ...place, opacity };
   // Cover crops to the box; contain only needs a clip to round its corners.
@@ -181,6 +188,30 @@ export function elementContent(e: Element, assets: Record<string, Asset>, metric
       return [frame, { t: 'group', matrix: [1, 0, 0, 1, pad, 0], children: textPrims(label, opacity) }];
     }
     case 'art': {
+      const assetId = artAsset(e);
+      if (assetId) {
+        const asset = assets[assetId];
+        const vector = asset ? assetVector(asset) : null;
+        if (!vector) return MISSING;
+        // Parts drawn in currentColor take the element's colour; with `tint`, every part does.
+        const paint = (p: { color: string; opacity: number }) => ({
+          color: e.tint || p.color === 'current' ? e.color : p.color,
+          opacity: p.opacity * opacity,
+        });
+        const children: Prim[] = vector.parts.map((part) => {
+          const prim: Prim = { t: 'path', d: part.d };
+          if (part.fill) {
+            prim.fill = paint(part.fill);
+            if (part.evenOdd) prim.evenOdd = true;
+          }
+          if (part.stroke) {
+            const s = part.stroke;
+            prim.stroke = { ...paint(s), width: s.width, cap: s.cap, join: s.join, ...(s.dash ? { dash: s.dash } : {}) };
+          }
+          return prim;
+        });
+        return [{ t: 'group', matrix: artFit(vector, w, h), children }];
+      }
       const art = artById(e.art);
       if (!art) return MISSING;
       const children: Prim[] = art.parts.map((part) => {
@@ -221,11 +252,16 @@ export function elementContent(e: Element, assets: Record<string, Asset>, metric
         // Too much data for a QR code: draw nothing rather than break the side.
         return MISSING;
       }
-      const side = Math.min(w, h);
+      // A caption sits under the code; the code takes the square that is left above it.
+      const caption = e.caption?.trim() && metrics ? layoutCaption(e.caption.trim(), { ...QR_CAPTION_STYLE, color: e.color }, w, metrics) : null;
+      const gap = caption ? 1 : 0;
+      const room = Math.max(1, h - (caption ? caption.height + gap : 0));
+      const side = Math.min(w, room);
       const k = side / code.size;
       const ox = (w - side) / 2;
-      const oy = (h - side) / 2;
+      const oy = caption ? Math.max(0, (h - side - gap - caption.height) / 2) : (h - side) / 2;
       const out: Prim[] = [];
+      if (caption) out.push({ t: 'group', matrix: [1, 0, 0, 1, 0, oy + side + gap], children: textPrims(caption, opacity) });
       if (e.background)
         out.push({ t: 'path', d: rectPath(ox, oy, side, side), fill: { color: e.background, opacity } });
       out.push({
