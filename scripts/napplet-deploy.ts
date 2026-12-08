@@ -1,3 +1,6 @@
+// Deploys the napplet in the current directory (its `.napplet/config.yaml`
+// and `dist/`) with the pinned napplet CLI: `bun run napplet:deploy` and
+// `bun run letter-forge:deploy` both run it from their package directory.
 import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 

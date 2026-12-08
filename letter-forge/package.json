@@ -8,6 +8,7 @@
     "dev": "bun scripts/dev.mjs",
     "dev:vite": "bun run --bun vite --host 127.0.0.1",
     "build": "bun run --bun vite build",
+    "deploy": "bun run build && bun ../scripts/napplet-deploy.ts",
     "preview": "bun run --bun vite preview --host 127.0.0.1",
     "test:conformance": "bun run build && bun run --bun napplet-conformance ./dist",
     "type-check": "tsc -p tsconfig.json",

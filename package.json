@@ -28,6 +28,7 @@
     "gateway": "bun gateway/src/cli.ts",
     "gateway:test": "bun run --cwd gateway test",
     "letter-forge:build": "bun run --cwd letter-forge build",
+    "letter-forge:deploy": "bun run --cwd letter-forge deploy",
     "letter-forge:dev": "bun run --cwd letter-forge dev",
     "letter-forge:test": "bun run --cwd letter-forge test",
     "letter-forge:test:conformance": "bun run --cwd letter-forge test:conformance",

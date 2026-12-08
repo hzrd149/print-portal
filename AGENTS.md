@@ -22,6 +22,7 @@ bun install --frozen-lockfile
 bun run napplet:dev                 # napplet in Kehto Paja (live CVM relays; PAJA_RELAYS, VITE_PORT, VITE_PRINT_SERVER, PAJA_NO_OPEN=1)
 bun run server:dev                  # server with bun --watch (needs PRINTERS; pass the owner npub or set OWNER)
 bun run letter-forge:dev            # letter-forge in Kehto Paja on :5174 (like napplet:dev); letter-forge:test, letter-forge:build, letter-forge:test:conformance
+bun run letter-forge:deploy         # build and publish letter-forge (named `letter-forge`, letter-forge/.napplet/config.yaml); napplet:deploy does the same for the print napplet; pass `-- --dry-run` to preview
 bun run website:dev                 # website on :5190 (WEB_BASE sets the public path, VITE_PORT the port; VR_HTTPS=1 and `-- --host` for a headset on the LAN)
 bun run verify                     # guidance and workspace tests, type checks, and napplet and website builds
 bun run napplet:test:conformance     # build, then run napplet-conformance on napplet/dist/ (real Chromium)

@@ -207,7 +207,7 @@ bun run gateway               # IPP gateway
 | `bun run server:test:cups`                                                           | Runs the CUPS client against a private, throwaway `cupsd` with a paused null queue (Linux, CUPS 2.x tools).     |
 | `bun run napplet:test:conformance`                                                   | Builds the napplet and runs napplet-conformance in real Chromium (`:ui` for a live runtime UI).                 |
 | `bun run napplet:build`, `website:build`                                             | Production builds.                                                                                              |
-| `bun run napplet:deploy`, `website:deploy`                                           | Publish the napplet (pass `--dry-run` first) and the website nsite.                                             |
+| `bun run napplet:deploy`, `letter-forge:deploy`, `website:deploy`                    | Publish the napplets (pass `-- --dry-run` first) and the website nsite.                                         |
 | `bun run format`                                                                     | Formats the repository with Prettier.                                                                           |
 
 The server tests run the real tools over an in-memory transport with a fake CUPS; no test prints on a physical queue. The website is published to https://print-portal.ink/ by `.github/workflows/pages.yml`, and `.github/workflows/docker.yml` runs `bun run verify` and publishes the server image.
