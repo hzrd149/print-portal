@@ -5,6 +5,7 @@ import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import { nip5aManifest } from '@napplet/vite-plugin';
+import { codeSplittingOption } from '../website/vite-code-splitting.ts';
 import { domains, OPTIONAL_NAPS, REQUIRED_NAPS } from './src/naps.js';
 
 export default defineConfig({
@@ -25,6 +26,7 @@ export default defineConfig({
     tailwindcss(),
     react(),
     babel({ presets: [reactCompilerPreset()] }),
+    codeSplittingOption(),
     nip5aManifest({
       nappletType: 'letter-forge',
       title: 'Letter Forge',

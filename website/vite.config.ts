@@ -6,6 +6,7 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
+import { codeSplittingOption } from './vite-code-splitting.ts';
 import { CONTEXT_PATH, LLMS_PATH, fullContext, llmsText } from './src/build/prompts.ts';
 
 // WEB_BASE sets the public path for hosting under a subfolder; the site itself
@@ -126,6 +127,8 @@ export default defineConfig({
         // precached for every visitor: src/sw.ts caches it on the first visit to /vr.
         globIgnores: ['**/assets/{world,three.core,station,jsQR,VrPage}-*', '**/assets/{orbitron,share-tech-mono}-*'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // The worker's own Vite build: rewrite its deprecated `inlineDynamicImports`.
+        buildPlugins: { vite: [codeSplittingOption()] },
       },
       manifest: {
         id: `${base}app`,
