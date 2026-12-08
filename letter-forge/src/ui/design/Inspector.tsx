@@ -44,16 +44,6 @@ import { ColorField, Field, IconButton, Input, NativeSelect, NumberField, Sectio
 import { useFilePicker } from './files.tsx';
 import { intrusionText } from './overlays.tsx';
 
-const PAPERS: [string, string][] = [
-  ['#ffffff', 'White'],
-  ['#fbf6ea', 'Cream'],
-  ['#efe4cf', 'Ivory laid'],
-  ['#e3d3b4', 'Kraft'],
-  ['#f8e5e1', 'Blush'],
-  ['#e6eef7', 'Air mail blue'],
-  ['#e7eee0', 'Sage'],
-];
-
 export function Inspector({ narrow }: { narrow?: boolean }) {
   const { letter, side, selection } = useEditor();
   const elements = letter[side].elements.filter((e) => selection.includes(e.id));
@@ -63,33 +53,13 @@ export function Inspector({ narrow }: { narrow?: boolean }) {
 }
 
 function SideProperties() {
-  const { letter, side, update } = useEditor();
-  const background = letter[side].background;
-  const setBackground = (color: string) =>
-    update((l) => ({ ...l, [side]: { ...l[side], background: color } }), `background:${side}`);
+  const { side } = useEditor();
   return (
-    <Section title={side === 'inside' ? 'Inside paper' : 'Envelope paper'}>
+    <Section title={side === 'inside' ? 'Inside' : 'Envelope'}>
       <p className="m-0 text-xs text-muted-foreground">
-        Select something on the sheet to change it, or add from the palette. The paper colour prints edge to edge
-        only as far as the printer reaches.
+        Select something on the sheet to change it, or add from the palette. The paper itself is never printed: its
+        colour is the paper you load, so coloured or kraft paper works without spending ink.
       </p>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Paper colour">
-        {PAPERS.map(([color, name]) => (
-          <button
-            key={color}
-            type="button"
-            title={name}
-            aria-label={name}
-            aria-pressed={background.toLowerCase() === color}
-            onClick={() => setBackground(color)}
-            className="size-7 cursor-pointer rounded-md border border-border shadow-xs outline-none aria-pressed:ring-2 aria-pressed:ring-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            style={{ background: color }}
-          />
-        ))}
-      </div>
-      <Field label="Colour">
-        <ColorField label="Paper colour" value={background} onChange={(c) => c && setBackground(c)} />
-      </Field>
     </Section>
   );
 }

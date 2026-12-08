@@ -383,8 +383,8 @@ function BodyEditor() {
       style={{
         // As wide as the fold's first text column, so lines break about where they will on the page.
         maxWidth: column ? `calc(${column}mm + 2 * clamp(0.75rem, 4cqi, 3rem))` : undefined,
-        // The sheet's own colour in either theme: the ink is chosen for the paper, not the app.
-        background: letter.inside.background,
+        // White paper in either theme: the ink is chosen for the paper, not the app.
+        background: '#ffffff',
         colorScheme: 'light',
       }}
     >

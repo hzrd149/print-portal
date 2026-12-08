@@ -509,7 +509,7 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
     >
       <div
         className="absolute rounded-[2px] shadow-paper ring-1 ring-foreground/10"
-        style={{ left: DESK_PAD, top: DESK_PAD, width: W * px, height: H * px, background: letter[side].background }}
+        style={{ left: DESK_PAD, top: DESK_PAD, width: W * px, height: H * px, background: '#ffffff' }}
       >
         <SideSvg
           letter={letter}

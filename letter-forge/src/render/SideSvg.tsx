@@ -214,10 +214,10 @@ export function SideSvg(props: SideSvgProps) {
   const metrics = props.metrics === undefined ? own : props.metrics;
   const prefix = svgIdPrefix(useId());
   const { width, height } = letter.paper;
-  // Background and body come from the scene; elements are rendered one by one
-  // so the canvas can wrap them. The body stays on top, as in the PDF.
-  const scene = sideScene(letter, fold, side, metrics, { body: props.body, elements: false });
-  const [background, ...body] = scene;
+  // The body comes from the scene; elements are rendered one by one so the
+  // canvas can wrap them. The body stays on top, as in the PDF. The paper is
+  // drawn white on screen and never printed.
+  const body = sideScene(letter, fold, side, metrics, { body: props.body, elements: false });
   const elements = letter[side].elements.map((e) => {
     const rendered = <ElementSvg key={e.id} element={e} assets={letter.assets} metrics={metrics} />;
     return renderElement ? <g key={e.id}>{renderElement(e, rendered)}</g> : rendered;
@@ -237,7 +237,7 @@ export function SideSvg(props: SideSvgProps) {
       aria-hidden={title ? undefined : true}
       data-side={side}
     >
-      {renderPrims([background!], { prefix: prefix + 'b', n: 0 })}
+      <rect width={width} height={height} fill="#ffffff" data-paper />
       {elements}
       {renderPrims(body, { prefix: prefix + 't', n: 0 })}
       {showRegions && side === 'inside'

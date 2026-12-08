@@ -156,8 +156,8 @@ function sampleLetter(paper = LETTER_PAPER): Letter {
       { type: 'h2', align: 'center', runs: [{ text: 'Afterwards' }] },
       { type: 'p', align: 'right', runs: [{ text: lorem.repeat(4), underline: true }] },
     ],
-    inside: { background: '#fffaf0', elements: elements.filter((_, i) => i % 2 === 0) },
-    outside: { background: '#f4efe6', elements: elements.filter((_, i) => i % 2 === 1) },
+    inside: { elements: elements.filter((_, i) => i % 2 === 0) },
+    outside: { elements: elements.filter((_, i) => i % 2 === 1) },
   };
 }
 

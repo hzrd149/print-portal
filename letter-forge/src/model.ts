@@ -184,9 +184,12 @@ export interface AssetRef {
   nonce: string;
 }
 
-/** One printed side: a paper colour and elements, back to front. */
+/**
+ * One printed side: its elements, back to front. The paper itself is never
+ * printed: its colour is whatever paper is in the printer, so the sheet stays
+ * unprinted (white on screen) and no ink is spent on a background.
+ */
 export interface Side {
-  background: string;
   elements: Element[];
 }
 
@@ -225,8 +228,8 @@ export function emptyLetter(paper: Paper = LETTER_PAPER, fold = 'trifold-tuck', 
     fold,
     body: [{ type: 'p', align: 'left', runs: [{ text: '' }] }],
     bodyStyle: { ...DEFAULT_BODY_STYLE },
-    inside: { background: '#ffffff', elements: [] },
-    outside: { background: '#ffffff', elements: [] },
+    inside: { elements: [] },
+    outside: { elements: [] },
     assets: {},
   };
 }
@@ -442,11 +445,12 @@ export function parseLetterReport(value: unknown): ParsedLetter {
   let dropped = 0;
   const sides: Side[] = [];
   for (const side of [l.inside, l.outside]) {
-    if (!isObj(side) || !Array.isArray(side.elements) || !hex(side.background)) throw Error('Letter side is damaged');
+    if (!isObj(side) || !Array.isArray(side.elements)) throw Error('Letter side is damaged');
     if (side.elements.length > MAX_ELEMENTS) throw Error('Letter has too many elements');
     const elements = side.elements.filter(validElement);
     dropped += side.elements.length - elements.length;
-    sides.push({ ...(side as unknown as Side), elements });
+    // Older drafts carried a paper colour; it is dropped, the paper is never printed.
+    sides.push({ elements });
   }
   if (!isObj(l.assets)) throw Error('Letter assets are damaged');
   const assets: Record<string, Asset> = {};

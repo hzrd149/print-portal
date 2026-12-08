@@ -41,6 +41,14 @@ describe('parseLetter', () => {
     expect(parseLetterReport(structuredClone(l))).toEqual({ letter: l, dropped: 0, droppedAssets: [] });
   });
 
+  test("an older draft's paper colour is dropped: the paper is never printed", () => {
+    const l = full();
+    const old = structuredClone(l) as unknown as Record<string, Record<string, unknown>>;
+    old.inside.background = '#e3d3b4';
+    old.outside.background = '#fbf6ea';
+    expect(parseLetter(old)).toEqual(l);
+  });
+
   test('every element kind is accepted', () => {
     for (const e of good) expect(validElement(e)).toBe(true);
   });
@@ -98,8 +106,8 @@ describe('parseLetter', () => {
       ['body is damaged', (l) => (l.body = [{ type: 'p', align: 'left', runs: [{ text: 5 }] }])],
       ['text style is damaged', (l) => (l.bodyStyle = { ...style, color: 'red' })],
       ['text style is damaged', (l) => (l.bodyStyle = { ...style, lineHeight: Infinity })],
-      ['side is damaged', (l) => (l.inside = { background: '#fff', elements: [] })],
-      ['too many elements', (l) => (l.outside = { background: '#ffffff', elements: Array(1001).fill(good[3]) })],
+      ['side is damaged', (l) => (l.inside = { elements: 'none' } as never)],
+      ['too many elements', (l) => (l.outside = { elements: Array(1001).fill(good[3]) })],
       ['assets are damaged', (l) => (l.assets = null)],
     ];
     expect(() => parseLetter(null)).toThrow('Not a letter');

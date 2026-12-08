@@ -249,8 +249,9 @@ export interface SideSceneOptions {
 }
 
 /**
- * A whole side: the paper colour, the elements back to front and, on the
- * inside, the letter body on top of them so decorations never hide words.
+ * A whole side: the elements back to front and, on the inside, the letter
+ * body on top of them so decorations never hide words. The paper is left
+ * unprinted.
  */
 export function sideScene(
   letter: Letter,
@@ -260,8 +261,7 @@ export function sideScene(
   options: SideSceneOptions = {},
 ): Prim[] {
   const s = letter[side];
-  const { width, height } = letter.paper;
-  const out: Prim[] = [{ t: 'path', d: rectPath(0, 0, width, height), fill: { color: s.background, opacity: 1 } }];
+  const out: Prim[] = [];
   if (options.elements !== false) for (const e of s.elements) out.push(elementScene(e, letter.assets, metrics));
   if (side === 'inside' && metrics) out.push(...textPrims(options.body ?? layoutBody(letter, fold, metrics)));
   return out;
