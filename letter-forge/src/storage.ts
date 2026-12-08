@@ -21,6 +21,7 @@
 // the index, which only serves the list), and only when every record could be
 // read. Uploaded blobs are never deleted from the file host: other drafts,
 // duplicates or exported letters may still point at them.
+import { upgradeLetter } from './envelope.ts';
 import { identity, resource, storage, upload } from '@napplet/sdk';
 import { decryptDocument, encryptDocument, formatBlossomUri } from '@print-portal/client/blob';
 import { nappletUploader } from '@print-portal/client/napplet';
@@ -407,7 +408,7 @@ export function createDraftStore(kv: KeyValueStore, options: DraftStoreOptions =
     missing.push(...droppedAssets);
     if (missing.length) options.onMissing?.(missing);
     if (dropped) options.onDropped?.(dropped);
-    return letter;
+    return upgradeLetter(letter);
   }
 
   return {

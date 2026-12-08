@@ -38,14 +38,16 @@ import {
   type Handle,
   type SnapLine,
 } from '../../edit.ts';
-import { intrudes } from '../../margins.ts';
+import { intrudesSurface, SURFACE_NAMES } from '../../surface.ts';
+import { FaceSvg } from '../../render/FaceSvg.tsx';
 import { boxCorners, containsPoint } from '../../folds/geometry.ts';
-import type { Box, Element, Point, ShapeKind, TextStyle } from '../../model.ts';
+import type { Box, DesignSurface, Element, Point, ShapeKind, TextStyle } from '../../model.ts';
 import { plainText, richText } from '../../model.ts';
 import { MM_PER_PT, type MetricsProvider } from '../../layout.ts';
 import { faceCss } from '../../fonts.ts';
 import { boxMatrix, matrixCss, PATTERNS } from '../../art.ts';
 import { SideSvg } from '../../render/SideSvg.tsx';
+import { cn } from '@/lib/utils';
 import { useEditor } from '../store.tsx';
 import { fitText, useDesign } from './context.tsx';
 import {
@@ -165,7 +167,7 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
   const editor = useEditor();
   const design = useDesign();
   const { letter, side, selection, select, update } = editor;
-  const { layout, margins, metrics } = design;
+  const { layout, surface, metrics } = design;
   const prefix = 'lfd' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const stage = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -173,10 +175,10 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
   const [marquee, setMarquee] = useState<Box | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const { width: W, height: H } = letter.paper;
+  const { width: W, height: H } = surface;
   const elements = letter[side].elements;
   const selected = new Set(selection);
-  const panels = layout.panels.filter((p) => p.side === side);
+  const panels = surface.panels;
 
   // Leaving a side or deleting the element ends inline editing.
   const editingElement = elements.find((e) => e.id === editing) ?? null;
@@ -251,8 +253,8 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
     const g = gesture.current;
     const p = toSheet(e.clientX, e.clientY);
     if (!g) {
-      if (interactive && side === 'outside' && e.pointerType === 'mouse') {
-        const panel = panelUnder(layout, side, p);
+      if (interactive && surface.envelope && e.pointerType === 'mouse') {
+        const panel = panelUnder(surface, p);
         const id = panel && panel.role !== 'hidden' ? panel.id : null;
         if (id !== hover) setHover(id);
       }
@@ -267,8 +269,8 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
       const primary = g.boxes.get(g.primary)!;
       let lines: SnapLine[] = [];
       if (!e.altKey) {
-        const targets = snapTargets(letter, layout, side, margins, [...g.boxes.keys()]);
-        const snap = snapBox({ ...primary, x: primary.x + dx, y: primary.y + dy }, targets, threshold, letter.paper);
+        const targets = snapTargets(letter, surface, [...g.boxes.keys()]);
+        const snap = snapBox({ ...primary, x: primary.x + dx, y: primary.y + dy }, targets, threshold, surface);
         dx += snap.dx;
         dy += snap.dy;
         lines = snap.guides;
@@ -289,7 +291,7 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
       let box = resizeBox(g.start, g.handle, p, { keepRatio, min: 2 });
       let lines: SnapLine[] = [];
       if (!e.altKey && !keepRatio) {
-        const snapped = snapResize(box, g.handle, snapTargets(letter, layout, side, margins, [g.id]), threshold);
+        const snapped = snapResize(box, g.handle, snapTargets(letter, surface, [g.id]), threshold);
         box = snapped.box;
         lines = snapped.guides;
       }
@@ -306,7 +308,7 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
       );
     } else if (g.type === 'rotate') {
       const c = { x: g.start.x + g.start.width / 2, y: g.start.y + g.start.height / 2 };
-      const panel = panelUnder(layout, side, c);
+      const panel = panelUnder(surface, c);
       const rotation = snapRotation(angleTo(c, p), panel?.upright ?? 0, { step: e.shiftKey });
       update((l) => updateElements(l, side, [g.id], (x) => ({ ...x, rotation })), g.key);
     } else {
@@ -472,14 +474,14 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
     </g>
   );
 
-  const warnings = elements.map((x) => ({ element: x, edges: intrudes(x, letter.paper, margins) })).filter((w) => w.edges.length);
+  const warnings = elements.map((x) => ({ element: x, edges: intrudesSurface(x, surface) })).filter((w) => w.edges.length);
   const focusPanelId =
     hover ??
-    (side === 'outside' && selection.length === 1
+    (surface.envelope && selection.length === 1
       ? (() => {
           const el = elements.find((x) => x.id === selection[0]);
           if (!el) return null;
-          const p = panelUnder(layout, side, { x: el.x + el.width / 2, y: el.y + el.height / 2 });
+          const p = panelUnder(surface, { x: el.x + el.width / 2, y: el.y + el.height / 2 });
           return p && p.role !== 'hidden' ? p.id : null;
         })()
       : null);
@@ -491,7 +493,7 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
       ref={stage}
       tabIndex={0}
       role="application"
-      aria-label={`${side === 'inside' ? 'Inside' : 'Envelope outside'} design canvas`}
+      aria-label={`${SURFACE_NAMES[side]} design canvas`}
       aria-roledescription="design canvas"
       className="relative shrink-0 outline-none"
       style={{ width: W * px + DESK_PAD * 2, height: H * px + DESK_PAD * 2, touchAction: interactive ? 'none' : 'auto' }}
@@ -508,23 +510,22 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
       data-canvas
     >
       <div
-        className="absolute rounded-[2px] shadow-paper ring-1 ring-foreground/10"
-        style={{ left: DESK_PAD, top: DESK_PAD, width: W * px, height: H * px, background: '#ffffff' }}
+        className={cn('absolute', !surface.envelope && 'rounded-[2px] shadow-paper ring-1 ring-foreground/10')}
+        style={{ left: DESK_PAD, top: DESK_PAD, width: W * px, height: H * px, background: surface.envelope ? undefined : '#ffffff' }}
       >
-        <SideSvg
+        <SurfaceSvg
           letter={letter}
-          side={side}
+          surface={side}
           fold={layout}
           metrics={metrics}
           showFolds={show.folds}
-          showRegions={side === 'inside'}
           renderElement={renderElement}
           className="block size-full"
           style={{ pointerEvents: 'none', overflow: 'visible' }}
         >
-          <OverlayDefs prefix={prefix} px={px} paper={letter.paper} />
-          {side === 'outside' && show.labels ? <PanelOverlay panels={panels} prefix={prefix} px={px} labels /> : null}
-          {show.margins ? <NoPrintOverlay paper={letter.paper} margins={margins} prefix={prefix} /> : null}
+          <OverlayDefs prefix={prefix} px={px} paper={surface} />
+          {surface.envelope && show.labels ? <PanelOverlay panels={panels} prefix={prefix} px={px} labels /> : null}
+          {show.margins ? <NoPrintOverlay zones={surface.zones} prefix={prefix} /> : null}
           {focusPanel && show.labels ? <UprightHint panel={focusPanel} px={px} /> : null}
           <Guides guides={guides} clip={`url(#${prefix}-paper)`} />
           {elements
@@ -554,9 +555,37 @@ export function Canvas({ px, interactive, show }: CanvasProps) {
             />
           ) : null}
           {marquee ? <Marquee rect={marquee} /> : null}
-        </SideSvg>
+        </SurfaceSvg>
       </div>
     </div>
+  );
+}
+
+/** The inside as the sheet (with its creases and text regions), or an envelope face as folded. */
+function SurfaceSvg({
+  surface,
+  children,
+  ...props
+}: Omit<Parameters<typeof SideSvg>[0], 'side'> & { surface: DesignSurface }) {
+  if (surface === 'inside')
+    return (
+      <SideSvg {...props} side="inside" showRegions>
+        {children}
+      </SideSvg>
+    );
+  return (
+    <FaceSvg
+      letter={props.letter}
+      face={surface}
+      fold={props.fold}
+      metrics={props.metrics ?? null}
+      showFolds={props.showFolds}
+      renderElement={props.renderElement}
+      className={props.className}
+      style={props.style}
+    >
+      {children}
+    </FaceSvg>
   );
 }
 

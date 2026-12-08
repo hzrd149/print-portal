@@ -11,7 +11,7 @@
 // browser never synthesizes bold or italic (the PDF could not match that).
 // Missing styles map to the nearest face that exists (see `resolveFace`):
 // Caveat, Dancing Script and Fredoka have no italic, user fonts have one face.
-import type { Asset, FontId, Letter, RichText } from './model.ts';
+import { allElements, type Asset, type FontId, type Letter, type RichText } from './model.ts';
 import type { FontMetrics, MetricsProvider } from './layout.ts';
 import { BLOCK_STYLES, STAMP_LABEL_STYLE } from './layout.ts';
 
@@ -205,7 +205,7 @@ export function letterFaces(letter: Letter): FaceRef[] {
   const out = new Map<string, FaceRef>();
   const { assets } = letter;
   richFaces(letter.body, letter.bodyStyle.font, assets, out);
-  for (const e of [...letter.inside.elements, ...letter.outside.elements]) {
+  for (const e of allElements(letter)) {
     if (e.kind === 'text') richFaces(e.text, e.style.font, assets, out);
     else if (e.kind === 'address') {
       const face = resolveFace(e.style.font, false, false, assets);

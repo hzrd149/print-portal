@@ -7,8 +7,10 @@ import { boxMatrix, matrixCss, num } from '../../art.ts';
 import { HANDLES, handleSpot, readingFrame, type Handle, type SnapLine } from '../../edit.ts';
 import { boxCorners, polygonArea } from '../../folds/geometry.ts';
 import type { Panel, PanelRole } from '../../folds/types.ts';
-import { noPrintZones, type Edge, type SideMargins } from '../../margins.ts';
-import type { Element, Paper } from '../../model.ts';
+import type { Edge } from '../../margins.ts';
+import type { Element } from '../../model.ts';
+import type { ZonePoly } from '../../surface.ts';
+
 
 const NON_SCALING: CSSProperties = { vectorEffect: 'non-scaling-stroke' };
 
@@ -21,7 +23,7 @@ const ROLE_COLOR: Record<PanelRole, string> = {
 };
 
 /** Pattern definitions the overlays share; ids are unique per canvas. */
-export function OverlayDefs({ prefix, px, paper }: { prefix: string; px: number; paper: Paper }) {
+export function OverlayDefs({ prefix, px, paper }: { prefix: string; px: number; paper: { width: number; height: number } }) {
   const s = 6 / px;
   return (
     <defs>
@@ -148,30 +150,19 @@ export function UprightHint({ panel, px }: { panel: Panel; px: number }) {
   );
 }
 
-/** The hatched strips the printer cannot reach, with the printable edge dashed. */
-export function NoPrintOverlay({ paper, margins, prefix }: { paper: Paper; margins: SideMargins; prefix: string }) {
-  const zones = noPrintZones(paper, margins);
+/** The hatched areas the printer cannot reach, outlined with the printable edge dashed. */
+export function NoPrintOverlay({ zones, prefix }: { zones: ZonePoly[]; prefix: string }) {
   return (
     <g aria-hidden data-overlay="no-print">
-      {zones.map((z) => (
-        <rect
-          key={z.edge}
-          x={z.x}
-          y={z.y}
-          width={z.width}
-          height={z.height}
+      {zones.map((z, i) => (
+        <polygon
+          key={i}
+          points={z.polygon.map((q) => `${num(q.x)},${num(q.y)}`).join(' ')}
           fill={`url(#${prefix}-hatch)`}
+          style={{ ...NON_SCALING, stroke: 'var(--color-warning)', strokeDasharray: '4 3', strokeOpacity: 0.6 }}
           data-zone={z.edge}
         />
       ))}
-      <rect
-        x={margins.left}
-        y={margins.top}
-        width={Math.max(0, paper.width - margins.left - margins.right)}
-        height={Math.max(0, paper.height - margins.top - margins.bottom)}
-        fill="none"
-        style={{ ...NON_SCALING, stroke: 'var(--color-warning)', strokeDasharray: '4 3', opacity: 0.8 }}
-      />
     </g>
   );
 }

@@ -157,7 +157,10 @@ function sampleLetter(paper = LETTER_PAPER): Letter {
       { type: 'p', align: 'right', runs: [{ text: lorem.repeat(4), underline: true }] },
     ],
     inside: { elements: elements.filter((_, i) => i % 2 === 0) },
-    outside: { elements: elements.filter((_, i) => i % 2 === 1) },
+    outside: { elements: elements.filter((_, i) => i % 3 === 1) },
+    // The envelope's faces print onto the sheet through each piece's fold, clipped.
+    front: { elements: elements.filter((_, i) => i % 3 === 2).map((e) => ({ ...e, x: 5, y: 5 })) },
+    back: { elements: elements.filter((_, i) => i % 4 === 3).map((e) => ({ ...e, x: 10, y: 8 })) },
   };
 }
 

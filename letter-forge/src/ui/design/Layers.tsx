@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { elementName, setLocked } from '../../edit.ts';
-import { intrudes } from '../../margins.ts';
+import { intrudesSurface } from '../../surface.ts';
 import type { ElementKind } from '../../model.ts';
 import { useEditor } from '../store.tsx';
 import { useDesign } from './context.tsx';
@@ -35,7 +35,7 @@ const ICONS: Record<ElementKind, LucideIcon> = {
 
 export function Layers() {
   const { letter, side, selection, select, update } = useEditor();
-  const { margins } = useDesign();
+  const { surface } = useDesign();
   const elements = [...letter[side].elements].reverse();
   return (
     <Section title="Layers">
@@ -43,7 +43,7 @@ export function Layers() {
         <ul role="listbox" aria-label="Layers, front first" aria-multiselectable className="m-0 grid list-none gap-0.5 p-0">
           {elements.map((e) => {
             const Icon = ICONS[e.kind];
-            const edges = intrudes(e, letter.paper, margins);
+            const edges = intrudesSurface(e, surface);
             const on = selection.includes(e.id);
             return (
               <li

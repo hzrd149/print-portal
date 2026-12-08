@@ -7,7 +7,9 @@
 // Groups carry an affine matrix and an optional clip; leaves carry their own
 // opacity (applied to fill and stroke separately in both renderers, so a
 // stroke over a translucent fill composites the same way in SVG and PDF).
-import type { Asset, Element, Letter, SideId } from '../model.ts';
+import type { Asset, Element, Letter, Point, SideId } from '../model.ts';
+import { envelopeFaces, FACES } from '../envelope.ts';
+import { boxCorners, polygonsIntersect } from '../folds/geometry.ts';
 import type { FoldLayout } from '../folds/types.ts';
 import { faceKey, type FaceRef } from '../fonts.ts';
 import {
@@ -244,8 +246,53 @@ export function elementScene(e: Element, assets: Record<string, Asset>, metrics:
 export interface SideSceneOptions {
   /** The body layout, when the caller already has it (the inside only). */
   body?: TextLayout;
-  /** Leave out the elements (the canvas draws them itself). */
+  /** Leave out the sheet's own elements (the canvas draws them itself). */
   elements?: boolean;
+  /** Leave out what the envelope's faces put on this side (default: included). */
+  envelope?: boolean;
+}
+
+function polygonPath(poly: Point[]): string {
+  return poly.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ') + ' Z';
+}
+
+/**
+ * What the envelope's front and back put on one sheet side: for each piece
+ * of paper seen on a face, that face's elements over it, clipped to the
+ * piece and carried back to the sheet through its fold.
+ */
+export function envelopePrims(
+  letter: Letter,
+  fold: FoldLayout,
+  side: SideId,
+  metrics: MetricsProvider | null,
+): Prim[] {
+  if (!letter.front.elements.length && !letter.back.elements.length) return [];
+  const faces = envelopeFaces(fold);
+  const out: Prim[] = [];
+  for (const id of FACES) {
+    const elements = letter[id].elements;
+    if (!elements.length) continue;
+    // One clip per panel (its visible pieces together), so no hairline shows where pieces meet.
+    const byPanel = new Map<string, (typeof faces)[typeof id]['pieces']>();
+    for (const piece of faces[id].pieces) {
+      if (piece.side !== side) continue;
+      byPanel.set(piece.panel, [...(byPanel.get(piece.panel) ?? []), piece]);
+    }
+    for (const pieces of byPanel.values()) {
+      const over = elements.filter((e) => pieces.some((p) => polygonsIntersect(boxCorners(e), p.polygon)));
+      if (!over.length) continue;
+      out.push({
+        t: 'group',
+        // Every piece of a panel shares the panel's fold, so one map serves them all.
+        matrix: pieces[0].toSheet,
+        clip: { d: pieces.map((p) => polygonPath(p.polygon)).join(' '), evenOdd: false },
+        // No element ids: these are prints of face elements, not the elements the canvas picks.
+        children: over.map((e) => ({ ...elementScene(e, letter.assets, metrics), id: undefined })),
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -263,6 +310,7 @@ export function sideScene(
   const s = letter[side];
   const out: Prim[] = [];
   if (options.elements !== false) for (const e of s.elements) out.push(elementScene(e, letter.assets, metrics));
+  if (options.envelope !== false) out.push(...envelopePrims(letter, fold, side, metrics));
   if (side === 'inside' && metrics) out.push(...textPrims(options.body ?? layoutBody(letter, fold, metrics)));
   return out;
 }

@@ -1,27 +1,28 @@
 // What the design panels share besides the editor store: the fold layout, the
-// side's no-print margins, the loaded font metrics and the actions that add
-// elements (with their pictures and fonts).
+// surface being designed (the inside, or a face of the folded envelope), the
+// loaded font metrics and the actions that add elements (with their pictures
+// and fonts).
 import { createContext, use } from 'react';
 import { createElement, addElements, setHeightKeepTop, type ElementSpec } from '../../edit.ts';
 import type { FoldLayout } from '../../folds/types.ts';
 import { imageAsset, fontAsset, IMAGE_SIDES } from '../../images.ts';
 import { layoutAddress, layoutTextElement, MM_PER_PT, type MetricsProvider } from '../../layout.ts';
-import type { SideMargins } from '../../margins.ts';
-import type { Asset, Element, Letter, Point, SideId } from '../../model.ts';
+import type { Asset, Element, Letter, Point } from '../../model.ts';
 import { offloadAsset } from '../../storage.ts';
+import type { Surface } from '../../surface.ts';
 import type { Editor } from '../store.tsx';
 
 export interface Design {
   layout: FoldLayout;
-  /** The no-print strips of the side being designed. */
-  margins: SideMargins;
+  /** What is being designed: its size, panels, lines and no-print zones. */
+  surface: Surface;
   metrics: MetricsProvider | null;
   /** Show a one-line message in the status strip. */
   notify(message: string): void;
-  /** Add an element from a palette spec (on `side`, default the current one); returns its id. */
-  add(spec: ElementSpec, options?: { at?: Point; side?: SideId; select?: boolean }): Element;
-  /** Add ready-made elements and their assets on the current side, selecting them. */
-  addMany(elements: Element[], assets?: Asset[], side?: SideId): void;
+  /** Add an element from a palette spec to the surface; returns it. */
+  add(spec: ElementSpec, options?: { at?: Point }): Element;
+  /** Add ready-made elements and their assets to the surface, selecting them. */
+  addMany(elements: Element[], assets?: Asset[]): void;
   /** Decode picture files and add them (as pictures, stamps or round avatars). */
   addPictures(files: File[], options?: { at?: Point; as?: 'picture' | 'stamp' | 'avatar' }): Promise<void>;
   /** Add a font file to the letter; returns the asset or null when refused. */
@@ -68,27 +69,25 @@ function offload(editor: Editor, asset: Asset) {
 export function makeDesign(
   editor: Editor,
   layout: FoldLayout,
-  margins: SideMargins,
+  surface: Surface,
   metrics: MetricsProvider | null,
   notify: (message: string) => void,
 ): Design {
-  const addMany: Design['addMany'] = (elements, assets = [], side = editor.side) => {
-    if (side !== editor.side) editor.setSide(side);
-    editor.update((l) => addElements(l, side, elements, assets));
+  const addMany: Design['addMany'] = (elements, assets = []) => {
+    editor.update((l) => addElements(l, surface.id, elements, assets));
     for (const a of assets) offload(editor, a);
     editor.select(elements.map((e) => e.id));
   };
   const add: Design['add'] = (spec, options = {}) => {
-    const side = options.side ?? editor.side;
-    const created = createElement(spec, { letter: editor.letter, layout, side, margins, at: options.at });
+    const created = createElement(spec, { letter: editor.letter, surface, at: options.at });
     const element = fitText(created, metrics);
     const assets = spec.kind === 'image' || (spec.kind === 'stamp' && spec.asset) ? [spec.asset!] : [];
-    addMany([element], assets, side);
+    addMany([element], assets);
     return element;
   };
   return {
     layout,
-    margins,
+    surface,
     metrics,
     notify,
     add,

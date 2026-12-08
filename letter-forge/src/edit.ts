@@ -2,9 +2,9 @@
 // list operations (add, update, remove, duplicate, reorder, nudge, lock) and
 // the snapping the design canvas uses. Pure: no React, no `@napplet/sdk`.
 //
-// Placement understands the fold. On the outside, a new element lands on a
-// visible panel (the envelope front by default) turned by the panel's
-// `upright`, so it reads the right way up once the sheet is folded. Nothing is
+// Placement works on a `Surface` (surface.ts): the inside of the sheet or a
+// face of the folded envelope, where everything already reads upright and a
+// new element lands on the envelope front (or its default spot). Nothing is
 // ever shrunk to fit the printer: margins only offer a snap line (the
 // printable edge), so a design can go exactly as close to the edge as the
 // printer allows.
@@ -21,8 +21,8 @@ import {
   polygonContainsBox,
   polygonsIntersect,
 } from './folds/geometry.ts';
-import type { FoldLayout, Panel } from './folds/types.ts';
-import { DEFAULT_MARGIN, type SideMargins } from './margins.ts';
+import type { Panel } from './folds/types.ts';
+import type { Surface } from './surface.ts';
 import {
   newId,
   plainText,
@@ -33,29 +33,29 @@ import {
   type Letter,
   type Point,
   type ShapeKind,
-  type SideId,
+  type SurfaceId,
   type TextStyle,
 } from './model.ts';
 
 // ---------------------------------------------------------------------------
 // Panels and reading frames
 
-/** Panels of a side that are seen once folded (hidden ones are left out). */
-export function visiblePanels(layout: FoldLayout, side: SideId): Panel[] {
-  return layout.panels.filter((p) => p.side === side && p.role !== 'hidden');
+/** Panels of a surface that are seen once folded (hidden ones are left out). */
+export function visiblePanels(surface: Surface): Panel[] {
+  return surface.panels.filter((p) => p.role !== 'hidden');
 }
 
-/** The panel of a side under a point, preferring visible panels. */
-export function panelUnder(layout: FoldLayout, side: SideId, p: Point): Panel | undefined {
-  return panelAt(visiblePanels(layout, side), p) ?? panelAt(layout.panels.filter((q) => q.side === side), p);
+/** The panel of a surface under a point, preferring visible panels. */
+export function panelUnder(surface: Surface, p: Point): Panel | undefined {
+  return panelAt(visiblePanels(surface), p) ?? panelAt(surface.panels, p);
 }
 
-/** The largest panel of a side with a role, or undefined. */
-export function largestPanel(layout: FoldLayout, side: SideId, role: Panel['role']): Panel | undefined {
+/** The largest panel of a surface with a role, or undefined. */
+export function largestPanel(surface: Surface, role: Panel['role']): Panel | undefined {
   let best: Panel | undefined;
   let area = 0;
-  for (const p of layout.panels) {
-    if (p.side !== side || p.role !== role) continue;
+  for (const p of surface.panels) {
+    if (p.role !== role) continue;
     const b = readingFrame(p);
     if (b.width * b.height > area) {
       area = b.width * b.height;
@@ -143,16 +143,19 @@ export function fitInPanel(
   return boxAt(c, width * k, height * k, frame.rotation);
 }
 
-/** The printable area of a side, sheet mm. */
-export function printableArea(letter: Letter, margins?: SideMargins): Box {
-  const m = margins ?? { top: DEFAULT_MARGIN, bottom: DEFAULT_MARGIN, left: DEFAULT_MARGIN, right: DEFAULT_MARGIN };
-  return {
-    x: m.left,
-    y: m.top,
-    width: Math.max(1, letter.paper.width - m.left - m.right),
-    height: Math.max(1, letter.paper.height - m.top - m.bottom),
-    rotation: 0,
-  };
+/**
+ * The printable area of a surface: inside the margins on the sheet; on an
+ * envelope face, its main panel (the front, or the back) less a small inset.
+ */
+export function printableArea(surface: Surface): Box {
+  if (!surface.envelope) {
+    const [left, right] = surface.marginLines.x;
+    const [top, bottom] = surface.marginLines.y;
+    return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top), rotation: 0 };
+  }
+  const main = largestPanel(surface, surface.id === 'back' ? 'back' : 'front') ?? surface.panels[0];
+  const b = main ? bounds(main.polygon) : { x: 0, y: 0, width: surface.width, height: surface.height };
+  return { ...b, rotation: 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -171,11 +174,8 @@ export type ElementSpec =
 
 export interface PlaceContext {
   letter: Letter;
-  layout: FoldLayout;
-  side: SideId;
-  /** The side's no-print strips (for patterns that fill the printable area). */
-  margins?: SideMargins;
-  /** Where the element was dropped, sheet mm; its centre goes there. */
+  surface: Surface;
+  /** Where the element was dropped, surface mm; its centre goes there. */
   at?: Point;
 }
 
@@ -204,7 +204,8 @@ const SHAPE_SIZE: Record<ShapeKind, [number, number]> = {
 /** A new element from a palette spec, placed sensibly on the side. */
 export function createElement(spec: ElementSpec, ctx: PlaceContext): Element {
   const id = newId();
-  const { layout, side } = ctx;
+  const { surface } = ctx;
+  const { spots } = surface;
   switch (spec.kind) {
     case 'text': {
       const style: TextStyle = { font: 'caveat', size: 16, lineHeight: 1.2, color: INK, ...spec.style };
@@ -217,12 +218,8 @@ export function createElement(spec: ElementSpec, ctx: PlaceContext): Element {
         ? { font: DEFAULT_FONT, size: 11, lineHeight: 1.3, color: INK }
         : { font: 'inter', size: 7.5, lineHeight: 1.25, color: INK };
       let box: Box;
-      if (ctx.at || side === 'inside') box = place(ctx, recipient ? 76 : 56, recipient ? 26 : 14);
-      else if (recipient) box = { ...layout.addressSpot, rotation: normalizeDegrees(layout.addressSpot.rotation) };
-      else {
-        const back = largestPanel(layout, 'outside', 'back');
-        box = back ? fitInPanel(back, 56, 14, 3, printableArea(ctx.letter, ctx.margins)) : place(ctx, 56, 14);
-      }
+      const spot = recipient ? spots.address : spots.returnAddress;
+      box = !ctx.at && spot ? { ...spot } : place(ctx, recipient ? 76 : 56, recipient ? 26 : 14);
       const lines = spec.lines ?? (recipient ? DEFAULT_ADDRESS : DEFAULT_RETURN);
       return { id, kind: 'address', ...box, role: spec.role, lines: [...lines], style, align: 'left' };
     }
@@ -242,11 +239,7 @@ export function createElement(spec: ElementSpec, ctx: PlaceContext): Element {
       };
     }
     case 'stamp': {
-      const spot = layout.stampSpot;
-      const box =
-        ctx.at || side === 'inside'
-          ? place(ctx, spot.width, spot.height)
-          : { ...spot, rotation: normalizeDegrees(spot.rotation) };
+      const box = !ctx.at && spots.stamp ? { ...spots.stamp } : place(ctx, 20, 24);
       return { id, kind: 'stamp', ...box, color: '#6b7280', ...(spec.asset ? { asset: spec.asset.id } : {}) };
     }
     case 'art': {
@@ -278,14 +271,7 @@ export function createElement(spec: ElementSpec, ctx: PlaceContext): Element {
       const color = spec.color ?? (pattern?.category === 'border' ? '#b4432f' : '#c9b79c');
       let box: Box;
       if (ctx.at) box = place(ctx, 60, pattern?.kind === 'edge' ? 8 : 40);
-      else if (side === 'outside') {
-        const front = layout.panels.find((p) => p.side === 'outside' && p.role === 'front');
-        const frame = front ? readingFrame(front) : undefined;
-        box =
-          front && frame
-            ? fitInPanel(front, frame.width, frame.height, 4, printableArea(ctx.letter, ctx.margins))
-            : printableArea(ctx.letter, ctx.margins);
-      } else box = printableArea(ctx.letter, ctx.margins);
+      else box = printableArea(surface);
       return { id, kind: 'pattern', ...box, pattern: spec.pattern, color, scale };
     }
     case 'qr':
@@ -299,52 +285,49 @@ export function createElement(spec: ElementSpec, ctx: PlaceContext): Element {
  * panel under it.
  */
 function place(ctx: PlaceContext, width: number, height: number): Box {
-  const { layout, side } = ctx;
-  if (ctx.at) {
-    const panel = side === 'outside' ? panelUnder(layout, side, ctx.at) : undefined;
-    return boxAt(ctx.at, width, height, panel?.role === 'hidden' ? 0 : (panel?.upright ?? 0));
+  const { surface } = ctx;
+  if (ctx.at) return boxAt(ctx.at, width, height, 0);
+  if (surface.envelope) {
+    const main = largestPanel(surface, surface.id === 'back' ? 'back' : 'front');
+    if (main) return fitInPanel(main, width, height, 4);
   }
-  if (side === 'outside') {
-    const front = layout.panels.find((p) => p.side === 'outside' && p.role === 'front');
-    if (front) return fitInPanel(front, width, height, 4, printableArea(ctx.letter, ctx.margins));
-  }
-  const region = layout.textRegions[0];
+  const region = surface.textRegions[0];
   const center = region
     ? { x: region.x + region.width / 2, y: region.y + region.height / 2 }
-    : { x: ctx.letter.paper.width / 2, y: ctx.letter.paper.height / 2 };
+    : { x: surface.width / 2, y: surface.height / 2 };
   return boxAt(center, width, height, 0);
 }
 
 // ---------------------------------------------------------------------------
 // List operations. Each takes the letter and returns a new one.
 
-export function sideElements(letter: Letter, side: SideId): Element[] {
+export function sideElements(letter: Letter, side: SurfaceId): Element[] {
   return letter[side].elements;
 }
 
-function withElements(letter: Letter, side: SideId, elements: Element[]): Letter {
+function withElements(letter: Letter, side: SurfaceId, elements: Element[]): Letter {
   return { ...letter, [side]: { ...letter[side], elements } };
 }
 
 /** Add elements on top, and any assets they need. */
-export function addElements(letter: Letter, side: SideId, elements: Element[], assets: Asset[] = []): Letter {
+export function addElements(letter: Letter, side: SurfaceId, elements: Element[], assets: Asset[] = []): Letter {
   const next = withElements(letter, side, [...letter[side].elements, ...elements]);
   if (!assets.length) return next;
   return { ...next, assets: { ...next.assets, ...Object.fromEntries(assets.map((a) => [a.id, a])) } };
 }
 
-export function addElement(letter: Letter, side: SideId, element: Element, assets: Asset[] = []): Letter {
+export function addElement(letter: Letter, side: SurfaceId, element: Element, assets: Asset[] = []): Letter {
   return addElements(letter, side, [element], assets);
 }
 
-export function findElement(letter: Letter, side: SideId, id: string): Element | undefined {
+export function findElement(letter: Letter, side: SurfaceId, id: string): Element | undefined {
   return letter[side].elements.find((e) => e.id === id);
 }
 
 /** Change elements by id. The change gets the element and returns its new version. */
 export function updateElements(
   letter: Letter,
-  side: SideId,
+  side: SurfaceId,
   ids: readonly string[],
   change: (e: Element) => Element,
 ): Letter {
@@ -360,11 +343,11 @@ export function updateElements(
 }
 
 /** Merge a patch into one element. The patch must suit the element's kind. */
-export function updateElement(letter: Letter, side: SideId, id: string, patch: Partial<Element>): Letter {
+export function updateElement(letter: Letter, side: SurfaceId, id: string, patch: Partial<Element>): Letter {
   return updateElements(letter, side, [id], (e) => ({ ...e, ...patch }) as Element);
 }
 
-export function removeElements(letter: Letter, side: SideId, ids: readonly string[]): Letter {
+export function removeElements(letter: Letter, side: SurfaceId, ids: readonly string[]): Letter {
   const set = new Set(ids);
   return withElements(
     letter,
@@ -376,7 +359,7 @@ export function removeElements(letter: Letter, side: SideId, ids: readonly strin
 /** Copy elements (unlocked, offset by `offset` mm) on top of everything; returns the copies' ids too. */
 export function duplicateElements(
   letter: Letter,
-  side: SideId,
+  side: SurfaceId,
   ids: readonly string[],
   offset = 4,
 ): { letter: Letter; ids: string[] } {
@@ -394,7 +377,7 @@ export function duplicateElements(
 export type Reorder = 'forward' | 'backward' | 'front' | 'back';
 
 /** Move elements in the stacking order (the list is back to front). Relative order among them is kept. */
-export function reorderElements(letter: Letter, side: SideId, ids: readonly string[], how: Reorder): Letter {
+export function reorderElements(letter: Letter, side: SurfaceId, ids: readonly string[], how: Reorder): Letter {
   const set = new Set(ids);
   const list = letter[side].elements;
   if (!list.some((e) => set.has(e.id))) return letter;
@@ -418,11 +401,11 @@ export function reorderElements(letter: Letter, side: SideId, ids: readonly stri
 }
 
 /** Move unlocked elements by (dx, dy) mm. */
-export function nudgeElements(letter: Letter, side: SideId, ids: readonly string[], dx: number, dy: number): Letter {
+export function nudgeElements(letter: Letter, side: SurfaceId, ids: readonly string[], dx: number, dy: number): Letter {
   return updateElements(letter, side, ids, (e) => (e.locked ? e : { ...e, x: e.x + dx, y: e.y + dy }));
 }
 
-export function setLocked(letter: Letter, side: SideId, ids: readonly string[], locked: boolean): Letter {
+export function setLocked(letter: Letter, side: SurfaceId, ids: readonly string[], locked: boolean): Letter {
   return updateElements(letter, side, ids, (e) => {
     if (Boolean(e.locked) === locked) return e;
     const next = { ...e };
@@ -604,37 +587,21 @@ const AXIS_EPS = 1e-3;
  * printable (margin) edge, the creases, visible panels' edges and centres and
  * the other elements' edges and centres.
  */
-export function snapTargets(
-  letter: Letter,
-  layout: FoldLayout,
-  side: SideId,
-  margins: SideMargins | null,
-  exclude: readonly string[] = [],
-): SnapTargets {
-  const { width: W, height: H } = letter.paper;
+export function snapTargets(letter: Letter, surface: Surface, exclude: readonly string[] = []): SnapTargets {
+  const { width: W, height: H } = surface;
   const t: SnapTargets = { x: [], y: [], slanted: [] };
   t.x.push({ at: 0, source: 'paper' }, { at: W, source: 'paper' }, { at: W / 2, source: 'paper' });
   t.y.push({ at: 0, source: 'paper' }, { at: H, source: 'paper' }, { at: H / 2, source: 'paper' });
-  if (margins) {
-    t.x.push({ at: margins.left, source: 'margin' }, { at: W - margins.right, source: 'margin' });
-    t.y.push({ at: margins.top, source: 'margin' }, { at: H - margins.bottom, source: 'margin' });
-  }
+  for (const at of surface.marginLines.x) t.x.push({ at, source: 'margin' });
+  for (const at of surface.marginLines.y) t.y.push({ at, source: 'margin' });
   const line = (a: Point, b: Point, source: SnapSource) => {
     if (Math.abs(a.x - b.x) < AXIS_EPS) t.x.push({ at: a.x, source });
     else if (Math.abs(a.y - b.y) < AXIS_EPS) t.y.push({ at: a.y, source });
     else t.slanted.push({ a, b, source });
   };
-  for (const f of layout.folds) {
-    const map = (p: Point) =>
-      side === 'inside'
-        ? p
-        : layout.flip === 'long-edge'
-          ? { x: W - p.x, y: p.y }
-          : { x: p.x, y: H - p.y };
-    line(map(f.a), map(f.b), 'crease');
-  }
-  for (const p of visiblePanels(layout, side)) {
-    if (side === 'inside') continue; // inside panels are only the creases' pieces
+  for (const f of surface.lines) line(f.a, f.b, 'crease');
+  for (const p of visiblePanels(surface)) {
+    if (!surface.envelope) continue; // inside panels are only the creases' pieces
     const frame = readingFrame(p);
     const r = (frame.rotation * Math.PI) / 180;
     // The panel centre lines along its reading axes.
@@ -645,7 +612,7 @@ export function snapTargets(
     line(c, { x: c.x + down.x * 10, y: c.y + down.y * 10 }, 'panel');
   }
   const skip = new Set(exclude);
-  for (const e of letter[side].elements) {
+  for (const e of letter[surface.id].elements) {
     if (skip.has(e.id)) continue;
     const b = bounds(boxCorners(e));
     t.x.push(

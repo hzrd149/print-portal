@@ -35,7 +35,7 @@ import {
   type Reorder,
 } from '../../edit.ts';
 import { FONTS, userFontId } from '../../fonts.ts';
-import { intrudes } from '../../margins.ts';
+import { intrudesSurface } from '../../surface.ts';
 import { plainText, richText, type Align, type Element, type Letter, type TextStyle } from '../../model.ts';
 import { DEFAULT_STAMP_LABEL } from '../../render/scene.ts';
 import { useEditor } from '../store.tsx';
@@ -54,11 +54,15 @@ export function Inspector({ narrow }: { narrow?: boolean }) {
 
 function SideProperties() {
   const { side } = useEditor();
+  const envelope = side !== 'inside';
   return (
-    <Section title={side === 'inside' ? 'Inside' : 'Envelope'}>
+    <Section title={envelope ? `Envelope ${side}` : 'Inside'}>
       <p className="m-0 text-xs text-muted-foreground">
-        Select something on the sheet to change it, or add from the palette. The paper itself is never printed: its
-        colour is the paper you load, so coloured or kraft paper works without spending ink.
+        {envelope
+          ? 'This is the envelope as it looks folded, the right way up. Anything you place may run across seams and flap edges: it prints onto each piece of paper it covers and lines up once folded. Faint parts hang over a gap and do not print.'
+          : 'Select something on the sheet to change it, or add from the palette.'}{' '}
+        The paper itself is never printed: its colour is the paper you load, so coloured or kraft paper works without
+        spending ink.
       </p>
     </Section>
   );
@@ -67,13 +71,13 @@ function SideProperties() {
 /** Order, lock, duplicate and delete for one or more elements. */
 function Arrange({ ids, locked, single }: { ids: string[]; locked: boolean; single?: Element }) {
   const { letter, side, update, select } = useEditor();
-  const { layout } = useDesign();
+  const { surface } = useDesign();
   const order = (how: Reorder) => update((l) => reorderElements(l, side, ids, how));
   const center = () =>
     update((l) =>
       updateElements(l, side, ids, (e) => {
         if (e.locked) return e;
-        const panel = panelUnder(layout, side, { x: e.x + e.width / 2, y: e.y + e.height / 2 });
+        const panel = panelUnder(surface, { x: e.x + e.width / 2, y: e.y + e.height / 2 });
         return panel ? { ...e, ...alignToPanel(e, panel) } : e;
       }),
     );
@@ -134,15 +138,15 @@ function ManyProperties({ count, ids }: { count: number; ids: string[] }) {
 }
 
 function ElementProperties({ element, narrow }: { element: Element; narrow?: boolean }) {
-  const { letter, side, update } = useEditor();
-  const { metrics, margins } = useDesign();
+  const { side, update } = useEditor();
+  const { metrics, surface } = useDesign();
   const id = element.id;
   const set = (patch: Partial<Element>, field: string) =>
     update(
       (l) => updateElements(l, side, [id], (e) => fitText({ ...e, ...patch } as Element, metrics)),
       `prop:${id}:${field}`,
     );
-  const edges = intrudes(element, letter.paper, margins);
+  const edges = intrudesSurface(element, surface);
   const locked = Boolean(element.locked);
 
   return (

@@ -11,6 +11,16 @@ export const LETTER_VERSION = 1;
 
 export type SideId = 'inside' | 'outside';
 
+/**
+ * Where elements live: on a sheet side (`inside`, and `outside` for paper
+ * that is hidden once folded, kept from older drafts) or on a face of the
+ * folded envelope (`front`, `back`; see envelope.ts), each upright.
+ */
+export type SurfaceId = SideId | 'front' | 'back';
+
+/** The surfaces the designer edits, in order. */
+export type DesignSurface = 'inside' | 'front' | 'back';
+
 /** A paper size, always portrait (`width <= height`). */
 export interface Paper {
   /** An IPP media keyword (`na_letter_8.5x11in`), or `custom`. */
@@ -207,7 +217,11 @@ export interface Letter {
   body: RichText;
   bodyStyle: TextStyle;
   inside: Side;
+  /** Sheet-space outside elements; new drafts design the envelope on `front` and `back` instead. */
   outside: Side;
+  /** The folded envelope's front and back, in face mm, upright (envelope.ts). */
+  front: Side;
+  back: Side;
   assets: Record<string, Asset>;
 }
 
@@ -230,6 +244,8 @@ export function emptyLetter(paper: Paper = LETTER_PAPER, fold = 'trifold-tuck', 
     bodyStyle: { ...DEFAULT_BODY_STYLE },
     inside: { elements: [] },
     outside: { elements: [] },
+    front: { elements: [] },
+    back: { elements: [] },
     assets: {},
   };
 }
@@ -252,9 +268,14 @@ export function elementAssets(e: Element): string[] {
   return fonts.filter((f) => f.startsWith('user:')).map((f) => f.slice(5));
 }
 
+/** Every element on every surface. */
+export function allElements(letter: Pick<Letter, SurfaceId>): Element[] {
+  return [...letter.inside.elements, ...letter.outside.elements, ...letter.front.elements, ...letter.back.elements];
+}
+
 /** Ids of the assets the letter's elements and body style refer to, whether or not `letter.assets` holds them. */
-export function usedAssetIds(letter: Pick<Letter, 'inside' | 'outside' | 'bodyStyle'>): Set<string> {
-  const used = new Set([...letter.inside.elements, ...letter.outside.elements].flatMap(elementAssets));
+export function usedAssetIds(letter: Pick<Letter, SurfaceId | 'bodyStyle'>): Set<string> {
+  const used = new Set(allElements(letter).flatMap(elementAssets));
   if (letter.bodyStyle.font.startsWith('user:')) used.add(letter.bodyStyle.font.slice(5));
   return used;
 }
@@ -444,7 +465,8 @@ export function parseLetterReport(value: unknown): ParsedLetter {
   if (!validTextStyle(l.bodyStyle)) throw Error('Letter text style is damaged');
   let dropped = 0;
   const sides: Side[] = [];
-  for (const side of [l.inside, l.outside]) {
+  // Drafts from before the envelope was designed folded have no faces yet.
+  for (const side of [l.inside, l.outside, l.front ?? { elements: [] }, l.back ?? { elements: [] }]) {
     if (!isObj(side) || !Array.isArray(side.elements)) throw Error('Letter side is damaged');
     if (side.elements.length > MAX_ELEMENTS) throw Error('Letter has too many elements');
     const elements = side.elements.filter(validElement);
@@ -459,7 +481,7 @@ export function parseLetterReport(value: unknown): ParsedLetter {
     if (validAsset(asset) && asset.id === id) assets[id] = asset;
     else droppedAssets.push(id);
   }
-  const letter = { ...(l as unknown as Letter), inside: sides[0], outside: sides[1], assets };
+  const letter = { ...(l as unknown as Letter), inside: sides[0], outside: sides[1], front: sides[2], back: sides[3], assets };
   return { letter, dropped, droppedAssets };
 }
 

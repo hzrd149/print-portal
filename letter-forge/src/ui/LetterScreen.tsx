@@ -8,6 +8,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CloudUploadIcon,
+  MailIcon,
   MailOpenIcon,
   PaletteIcon,
   PencilLineIcon,
@@ -28,7 +29,7 @@ import {
 import { cn } from '@/lib/utils';
 import { foldById, layoutFor } from '../folds/index.ts';
 import type { MetricsProvider } from '../layout.ts';
-import type { Letter } from '../model.ts';
+import type { DesignSurface, Letter } from '../model.ts';
 import { useLetterMetrics } from '../render/SideSvg.tsx';
 import {
   autosaver,
@@ -49,11 +50,15 @@ import { letterThumbnail } from './thumbnail';
 import { TipButton } from './TipButton';
 import { WriteView } from './WriteView';
 
-type Section = 'write' | 'design' | 'fold' | 'print';
+const INSIDE: DesignSurface[] = ['inside'];
+const ENVELOPE: DesignSurface[] = ['front', 'back'];
+
+type Section = 'write' | 'inside' | 'envelope' | 'fold' | 'print';
 
 const SECTIONS: [Section, string, LucideIcon][] = [
   ['write', 'Write', PencilLineIcon],
-  ['design', 'Design', PaletteIcon],
+  ['inside', 'Inside', PaletteIcon],
+  ['envelope', 'Envelope', MailIcon],
   ['fold', 'Fold', MailOpenIcon],
   ['print', 'Print', PrinterIcon],
 ];
@@ -149,7 +154,10 @@ export function LetterScreen({ notice, onClose }: { notice?: string; onClose: ()
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  function open(next: Section) {
+  function open(next: Section, surface?: DesignSurface) {
+    // Each design section edits its own surfaces: the inside, or the envelope's front and back.
+    if (next === 'inside') editor.setSide('inside');
+    else if (next === 'envelope') editor.setSide(surface ?? (editor.side === 'inside' ? 'front' : editor.side));
     setSection(next);
     if (next === 'print') setPrintSeen(true);
   }
@@ -245,7 +253,8 @@ export function LetterScreen({ notice, onClose }: { notice?: string; onClose: ()
           </nav>
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
             {section === 'write' && <WriteView />}
-            {section === 'design' && <DesignView />}
+            {section === 'inside' && <DesignView surfaces={INSIDE} />}
+            {section === 'envelope' && <DesignView surfaces={ENVELOPE} />}
             {section === 'fold' && (
               <div className="desk h-full min-h-0 overflow-auto p-2">
                 <FoldPreview letter={letter} fold={fold} />
@@ -254,7 +263,7 @@ export function LetterScreen({ notice, onClose }: { notice?: string; onClose: ()
             {/* Kept mounted once opened, so a print server session survives a trip to Design. */}
             {printSeen && (
               <div className={cn('h-full', section !== 'print' && 'hidden')}>
-                <PrintView onDesign={() => open('design')} />
+                <PrintView onDesign={(surface) => open(surface === 'inside' ? 'inside' : 'envelope', surface)} />
               </div>
             )}
           </div>

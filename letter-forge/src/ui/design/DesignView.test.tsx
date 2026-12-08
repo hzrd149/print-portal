@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { emptyLetter, LETTER_PAPER, type Element, type Letter } from '../../model.ts';
+import { emptyLetter, LETTER_PAPER, type DesignSurface, type Element, type Letter } from '../../model.ts';
 import { EditorProvider, useEditor, type Editor } from '../store.tsx';
 import { DesignView } from './DesignView.tsx';
 
@@ -32,12 +32,12 @@ function Probe() {
   return null;
 }
 
-function setup(letter: Letter) {
+function setup(letter: Letter, surfaces: DesignSurface[] = ['inside']) {
   const user = userEvent.setup();
   const utils = render(
     <EditorProvider initial={letter}>
       <Probe />
-      <DesignView />
+      <DesignView surfaces={surfaces} />
     </EditorProvider>,
   );
   return { user, ...utils };
@@ -75,12 +75,17 @@ describe('DesignView', () => {
     expect(within(layers).getByText('Write something lovely')).toBeInTheDocument();
   });
 
-  it('puts an address on the envelope outside at the address spot', async () => {
-    const { user } = setup(letterWith());
+  it('designs the envelope folded: an address goes on the front, upright, and Back switches face', async () => {
+    const { user, container } = setup(letterWith(), ['front', 'back']);
+    expect(editor.side).toBe('front');
+    expect(screen.getByRole('button', { name: 'Front' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: /^Address/ }));
-    expect(editor.side).toBe('outside');
-    expect(editor.letter.outside.elements[0]).toMatchObject({ kind: 'address', role: 'recipient' });
-    expect(screen.getByRole('button', { name: 'Envelope outside' })).toHaveAttribute('aria-pressed', 'true');
+    expect(editor.letter.front.elements[0]).toMatchObject({ kind: 'address', role: 'recipient', rotation: 0 });
+    expect(container.querySelector('svg[data-face="front"]')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(editor.side).toBe('back');
+    expect(container.querySelector('svg[data-face="back"]')).not.toBeNull();
+    expect(editor.selection).toEqual([]);
   });
 
   it('drags an element and makes the whole drag one undo step', () => {
@@ -141,19 +146,26 @@ describe('DesignView', () => {
 
   it('uses the printer margins as reported for the outside and hedged for the inside', () => {
     const edge = { ...shape, id: 'edge', x: 4 };
-    const { container } = setup(letterWith(edge));
-    act(() =>
-      editor.setTarget({
-        label: 'Office',
-        caps: { margins: { top: 300, bottom: 500, left: 300, right: 1200 } } as never,
-      }),
-    );
+    const office = () =>
+      act(() =>
+        editor.setTarget({
+          label: 'Office',
+          caps: { margins: { top: 300, bottom: 500, left: 300, right: 1200 } } as never,
+        }),
+      );
+    const { container, unmount } = setup(letterWith(edge));
+    office();
     // The inside is the back: it may print either way round, so each pair takes its larger margin.
     expect(container.querySelector('[data-warning="edge"]')).not.toBeNull();
     expect(screen.getByText(/Office: no-print zone top 5, right 12, bottom 5, left 12 mm/)).toBeInTheDocument();
-    act(() => editor.setSide('outside'));
-    // The outside is printed first, upright: the margins as the printer reports them.
+    unmount();
+    // The envelope is on the outside, printed first, upright: the margins as the printer reports them.
+    const envelope = setup(letterWith(), ['front', 'back']);
+    office();
     expect(screen.getByText(/Office: no-print zone top 3, right 12, bottom 5, left 3 mm/)).toBeInTheDocument();
+    // The back shows the sheet's edges (the flaps), so it has no-print zones.
+    act(() => editor.setSide('back'));
+    expect(envelope.container.querySelector('[data-overlay="no-print"] [data-zone]')).not.toBeNull();
   });
 
   it('marquee-selects and shift-click toggles', () => {

@@ -18,7 +18,7 @@ import {
 import { ART, PATTERNS } from '../../art.ts';
 import { runtimeHasDomain } from '../../domain-availability.ts';
 import { ART_COLORS, boxAt, createElement, type ElementSpec } from '../../edit.ts';
-import { emptyLetter, type Element, type ShapeKind, type SideId } from '../../model.ts';
+import { emptyLetter, type Element, type ShapeKind } from '../../model.ts';
 import { layoutFor } from '../../folds/index.ts';
 import { ElementSvg } from '../../render/SideSvg.tsx';
 import { useEditor } from '../store.tsx';
@@ -26,15 +26,10 @@ import { fitText, useDesign } from './context.tsx';
 import { Section } from './fields.tsx';
 import { useFilePicker } from './files.tsx';
 import { SPEC_MIME } from './Canvas.tsx';
-
-/** Specs that belong on the envelope's outside when clicked. */
-function homeSide(spec: ElementSpec, current: SideId): SideId {
-  if (spec.kind === 'address' || spec.kind === 'stamp') return 'outside';
-  return current;
-}
+import { insideSurface } from '../../surface.ts';
+import { resolveMargins } from '../../margins.ts';
 
 export function Palette() {
-  const { side } = useEditor();
   const design = useDesign();
   // Whether the picture being picked becomes a stamp (a ref: the shell picker answers later).
   const stampPicture = useRef(false);
@@ -44,7 +39,7 @@ export function Palette() {
     design.notify,
   );
 
-  const add = (spec: ElementSpec) => design.add(spec, { side: homeSide(spec, side) });
+  const add = (spec: ElementSpec) => design.add(spec);
 
   return (
     <div className="grid" data-palette>
@@ -144,7 +139,10 @@ export function Palette() {
 
 // A context for building preview elements (sizes only; placement is ignored).
 const PREVIEW_LETTER = emptyLetter(undefined, undefined, 0);
-const PREVIEW_CTX = { letter: PREVIEW_LETTER, layout: layoutFor(PREVIEW_LETTER), side: 'inside' as const };
+const PREVIEW_CTX = {
+  letter: PREVIEW_LETTER,
+  surface: insideSurface(layoutFor(PREVIEW_LETTER), resolveMargins(undefined, 'inside')),
+};
 
 function dragStart(spec: ElementSpec) {
   return (e: DragEvent) => {
@@ -264,14 +262,14 @@ function useMe(): Me | null {
 }
 
 function NostrBits() {
-  const { side, letter } = useEditor();
+  const { letter } = useEditor();
   const design = useDesign();
   const me = useMe();
   if (!me) return null;
   const nostr = `nostr:${me.npub}`;
 
   const replyCard = () => {
-    const ctx = { letter, layout: design.layout, side, margins: design.margins };
+    const ctx = { letter, surface: design.surface };
     const qr = createElement({ kind: 'qr', data: nostr }, ctx);
     const r = (qr.rotation * Math.PI) / 180;
     const drop = qr.height / 2 + 5;

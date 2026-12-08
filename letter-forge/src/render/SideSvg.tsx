@@ -168,6 +168,8 @@ export interface SideSvgProps {
   showRegions?: boolean;
   /** Draw the fold creases (screen only). */
   showFolds?: boolean;
+  /** Include what the envelope's faces print on this side (default true). */
+  envelope?: boolean;
   /**
    * Wrap each element (the design canvas adds handles and pointer handlers).
    * Gets the element and its rendered `<ElementSvg>`.
@@ -217,7 +219,11 @@ export function SideSvg(props: SideSvgProps) {
   // The body comes from the scene; elements are rendered one by one so the
   // canvas can wrap them. The body stays on top, as in the PDF. The paper is
   // drawn white on screen and never printed.
-  const body = sideScene(letter, fold, side, metrics, { body: props.body, elements: false });
+  const body = sideScene(letter, fold, side, metrics, {
+    body: props.body,
+    elements: false,
+    envelope: props.envelope,
+  });
   const elements = letter[side].elements.map((e) => {
     const rendered = <ElementSvg key={e.id} element={e} assets={letter.assets} metrics={metrics} />;
     return renderElement ? <g key={e.id}>{renderElement(e, rendered)}</g> : rendered;

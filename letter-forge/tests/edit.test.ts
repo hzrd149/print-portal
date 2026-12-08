@@ -22,9 +22,10 @@ import {
   snapTargets,
   updateElement,
 } from '../src/edit.ts';
-import { boxCorners, centroid, polygonContainsBox } from '../src/folds/geometry.ts';
+import { boxCorners, polygonContainsBox } from '../src/folds/geometry.ts';
 import { layoutFor } from '../src/folds/index.ts';
-import { intrudes, resolveMargins } from '../src/margins.ts';
+import { resolveMargins } from '../src/margins.ts';
+import { insideSurface, intrudesSurface, surfaceFor } from '../src/surface.ts';
 import { emptyLetter, LETTER_PAPER, type Box, type Element, type Letter } from '../src/model.ts';
 
 const letter = emptyLetter(LETTER_PAPER, 'trifold-tuck', 0);
@@ -40,62 +41,65 @@ function centre(b: Box) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
+const NO_MARGINS = { top: 0, bottom: 0, left: 0, right: 0, known: true };
+const insideOf = (lay = layout, margins = NO_MARGINS) => insideSurface(lay, margins);
+const faceOf = (lay: typeof layout, id: 'front' | 'back') => surfaceFor(lay, id, undefined);
+
 describe('createElement', () => {
-  test('a recipient address goes at the address spot, turned to read upright', () => {
-    const e = createElement({ kind: 'address', role: 'recipient' }, { letter, layout, side: 'outside' });
-    expect(e.kind).toBe('address');
-    close(e.x, layout.addressSpot.x);
-    close(e.y, layout.addressSpot.y);
-    expect(e.rotation).toBe(layout.addressSpot.rotation % 360);
+  for (const [name, l, lay] of [
+    ['trifold', letter, layout],
+    ['diagonal', diagonal, diagonalLayout],
+  ] as const) {
+    test(`${name}: a recipient address and a stamp go at the front's spots, upright`, () => {
+      const front = faceOf(lay, 'front');
+      const address = createElement({ kind: 'address', role: 'recipient' }, { letter: l, surface: front });
+      expect(address).toMatchObject({ ...front.spots.address, kind: 'address' });
+      const stamp = createElement({ kind: 'stamp' }, { letter: l, surface: front });
+      expect(stamp).toMatchObject({ ...front.spots.stamp, rotation: 0 });
+      // Both land on paper, clear of the assumed no-print zone.
+      for (const e of [address, stamp]) {
+        expect(front.panels.some((p) => polygonContainsBox(p.polygon, e))).toBe(true);
+        expect(intrudesSurface(e, front)).toEqual([]);
+      }
+    });
+
+    test(`${name}: a return address goes on the back, upright, on paper`, () => {
+      const back = faceOf(lay, 'back');
+      const e = createElement({ kind: 'address', role: 'return' }, { letter: l, surface: back });
+      expect(e.rotation).toBe(0);
+      expect(back.panels.some((p) => polygonContainsBox(p.polygon, e))).toBe(true);
+      expect(intrudesSurface(e, back)).toEqual([]);
+    });
+  }
+
+  test('other elements land on the envelope front, upright', () => {
+    const front = faceOf(layout, 'front');
+    const panel = largestPanel(front, 'front')!;
+    const e = createElement({ kind: 'art', art: 'wax-seal' }, { letter, surface: front });
+    expect(e.rotation).toBe(0);
+    expect(polygonContainsBox(panel.polygon, e)).toBe(true);
   });
 
-  test('a stamp goes at the stamp spot', () => {
-    const e = createElement({ kind: 'stamp' }, { letter: diagonal, layout: diagonalLayout, side: 'outside' });
-    close(e.x, diagonalLayout.stampSpot.x);
-    expect(e.rotation).toBe(45);
-  });
-
-  test('a return address sits inside the largest back panel, upright for it', () => {
-    for (const [l, lay] of [
-      [letter, layout],
-      [diagonal, diagonalLayout],
-    ] as const) {
-      const back = largestPanel(lay, 'outside', 'back')!;
-      const e = createElement({ kind: 'address', role: 'return' }, { letter: l, layout: lay, side: 'outside' });
-      expect(e.rotation).toBe(back.upright);
-      expect(polygonContainsBox(back.polygon, e)).toBe(true);
-      // Clear of the (assumed) no-print zone where the back panel meets the paper edge.
-      expect(intrudes(e, l.paper, resolveMargins(undefined, 'outside'))).toEqual([]);
-    }
-  });
-
-  test('other elements land on the envelope front of the outside, upright', () => {
-    const front = layout.panels.find((p) => p.side === 'outside' && p.role === 'front')!;
-    const e = createElement({ kind: 'art', art: 'wax-seal' }, { letter, layout, side: 'outside' });
-    expect(e.rotation).toBe(front.upright);
-    expect(polygonContainsBox(front.polygon, e)).toBe(true);
-  });
-
-  test('dropped elements centre on the drop point and take the panel upright there', () => {
-    const back = largestPanel(layout, 'outside', 'back')!;
-    const at = centroid(back.polygon);
-    const e = createElement({ kind: 'qr', data: 'nostr:npub1x' }, { letter, layout, side: 'outside', at });
+  test('dropped elements centre on the drop point', () => {
+    const back = faceOf(layout, 'back');
+    const at = { x: 30, y: 20 };
+    const e = createElement({ kind: 'qr', data: 'nostr:npub1x' }, { letter, surface: back, at });
     close(centre(e).x, at.x);
     close(centre(e).y, at.y);
-    expect(e.rotation).toBe(back.upright);
+    expect(e.rotation).toBe(0);
   });
 
   test('a border pattern fills the inside printable area', () => {
     const margins = resolveMargins({ top: 300, bottom: 300, left: 300, right: 300 }, 'inside');
-    const e = createElement({ kind: 'pattern', pattern: 'airmail-border' }, { letter, layout, side: 'inside', margins });
+    const e = createElement({ kind: 'pattern', pattern: 'airmail-border' }, { letter, surface: insideOf(layout, margins) });
     expect(e).toMatchObject({ x: 3, y: 3, width: LETTER_PAPER.width - 6, height: LETTER_PAPER.height - 6 });
   });
 
   test('pictures keep their proportions', () => {
     const asset = { id: 'a', mime: 'image/png', data: '', width: 400, height: 200 };
-    const e = createElement({ kind: 'image', asset }, { letter, layout, side: 'inside' });
+    const e = createElement({ kind: 'image', asset }, { letter, surface: insideOf() });
     close(e.width / e.height, 2);
-    const circle = createElement({ kind: 'image', asset, circle: true }, { letter, layout, side: 'inside' });
+    const circle = createElement({ kind: 'image', asset, circle: true }, { letter, surface: insideOf() });
     expect(circle.kind === 'image' && circle.radius).toBe(circle.width / 2);
   });
 
@@ -112,7 +116,7 @@ function withThree(): { l: Letter; ids: string[] } {
   let l = letter;
   const ids: string[] = [];
   for (const shape of ['rect', 'ellipse', 'star'] as const) {
-    const e = createElement({ kind: 'shape', shape }, { letter: l, layout, side: 'inside' });
+    const e = createElement({ kind: 'shape', shape }, { letter: l, surface: insideOf() });
     ids.push(e.id);
     l = addElement(l, 'inside', e);
   }
@@ -168,7 +172,7 @@ describe('list operations', () => {
   });
 
   test('names', () => {
-    const e = createElement({ kind: 'address', role: 'return' }, { letter, layout, side: 'outside' });
+    const e = createElement({ kind: 'address', role: 'return' }, { letter, surface: faceOf(layout, 'back') });
     expect(elementName(e)).toBe('Return address: Your name');
   });
 });
@@ -226,7 +230,7 @@ describe('snapping', () => {
   const margins = resolveMargins({ top: 420, bottom: 420, left: 300, right: 300 }, 'inside');
 
   test('snaps to the printable edge ahead of the paper edge', () => {
-    const t = snapTargets(letter, layout, 'inside', margins);
+    const t = snapTargets(letter, insideOf(layout, margins));
     const r = snapBox({ x: 4, y: 100, width: 20, height: 10, rotation: 0 }, t, 2, letter.paper);
     expect(r.dx).toBeCloseTo(-1);
     expect(r.guides[0].source).toBe('margin');
@@ -234,7 +238,7 @@ describe('snapping', () => {
 
   test('snaps to creases and other elements', () => {
     const { l, ids } = withThree();
-    const t = snapTargets(l, layout, 'inside', null, [ids[0]]);
+    const t = snapTargets(l, insideOf(), [ids[0]]);
     const crease = layout.folds.find((f) => Math.abs(f.a.y - f.b.y) < 1e-6)!;
     const r = snapBox({ x: 100, y: crease.a.y + 1.2, width: 10, height: 10, rotation: 0 }, t, 1.5, letter.paper);
     expect(r.dy).toBeCloseTo(-1.2);
@@ -244,7 +248,7 @@ describe('snapping', () => {
   });
 
   test('slanted creases pull the nearest corner onto them', () => {
-    const t = snapTargets(diagonal, diagonalLayout, 'inside', null);
+    const t = snapTargets(diagonal, insideOf(diagonalLayout));
     t.x = [];
     t.y = [];
     const line = t.slanted[0];
@@ -255,13 +259,13 @@ describe('snapping', () => {
   });
 
   test('resize snaps the dragged edge to the margin', () => {
-    const t = snapTargets(letter, layout, 'inside', margins);
+    const t = snapTargets(letter, insideOf(layout, margins));
     const r = snapResize({ x: 50, y: 50, width: 161.5, height: 20, rotation: 0 }, 'e', t, 2);
     expect(r.box.width).toBeCloseTo(letter.paper.width - 3 - 50);
   });
 
   test('unused snaps leave the box alone', () => {
-    const t = snapTargets(letter, layout, 'inside', null);
+    const t = snapTargets(letter, insideOf());
     const r = snapBox({ x: 50.3, y: 120.7, width: 10.1, height: 10.1, rotation: 0 }, t, 0.1, letter.paper);
     expect(r).toEqual({ dx: 0, dy: 0, guides: [] });
   });

@@ -3,7 +3,7 @@
 // printer the letter is laid out for (its margins draw the no-print zone).
 import type { PrintCapabilities } from '@print-portal/client/print-options';
 import { createContext, use, useState, type ReactNode } from 'react';
-import type { Letter, SideId } from '../model.ts';
+import type { DesignSurface, Letter } from '../model.ts';
 
 const HISTORY = 100;
 
@@ -42,8 +42,9 @@ export interface Editor {
   canRedo: boolean;
   selection: string[];
   select(ids: string[]): void;
-  side: SideId;
-  setSide(side: SideId): void;
+  /** The surface being designed: the inside, or the envelope's front or back. */
+  side: DesignSurface;
+  setSide(side: DesignSurface): void;
   target: Target | null;
   setTarget(target: Target | null): void;
 }
@@ -53,7 +54,7 @@ const EditorContext = createContext<Editor | null>(null);
 export function EditorProvider({ initial, children }: { initial: Letter; children: ReactNode }) {
   const [history, setHistory] = useState<History>({ past: [], present: initial, future: [], key: null });
   const [selection, select] = useState<string[]>([]);
-  const [side, setSide] = useState<SideId>('inside');
+  const [side, setSide] = useState<DesignSurface>('inside');
   const [target, setTarget] = useState<Target | null>(null);
 
   const editor: Editor = {

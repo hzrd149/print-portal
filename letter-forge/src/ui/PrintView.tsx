@@ -6,8 +6,9 @@ import { DownloadIcon, PrinterIcon, ServerIcon, TriangleAlertIcon } from 'lucide
 import { errorText } from '@print-portal/client/jobs';
 import { Button } from '@/components/ui/button';
 import { layoutFor } from '../folds/index.ts';
-import { DEFAULT_MARGIN, intrudes, noPrintZones, resolveMargins, type Edge } from '../margins.ts';
-import { plainText, type Element, type SideId } from '../model.ts';
+import { DEFAULT_MARGIN, noPrintZones, resolveMargins, type Edge } from '../margins.ts';
+import { plainText, type DesignSurface, type Element, type SideId } from '../model.ts';
+import { DESIGN_SURFACES, intrudesSurface, surfaceFor, SURFACE_NAMES } from '../surface.ts';
 import { letterPdf } from '../pdf.ts';
 import { printLetter } from '../printview.tsx';
 import { downloadPdf, serverPrintingAvailable } from '../print-target.ts';
@@ -56,7 +57,7 @@ function Section({ icon, title, children }: { icon: ReactNode; title: string; ch
   );
 }
 
-export function PrintView({ onDesign }: { onDesign: () => void }) {
+export function PrintView({ onDesign }: { onDesign: (surface: DesignSurface) => void }) {
   const { letter, target, select, setSide } = useEditor();
   const fold = layoutFor(letter);
   const metrics = useLetterMetrics(letter);
@@ -81,10 +82,10 @@ export function PrintView({ onDesign }: { onDesign: () => void }) {
   }
 
   const caps = target?.caps ?? null;
-  const intruding = (['outside', 'inside'] as SideId[]).flatMap((side) => {
-    const margins = resolveMargins(caps?.margins, side);
+  const intruding = DESIGN_SURFACES.flatMap((side) => {
+    const surface = surfaceFor(fold, side, caps?.margins);
     return letter[side].elements
-      .map((element) => ({ side, element, edges: intrudes(element, letter.paper, margins) }))
+      .map((element) => ({ side, element, edges: intrudesSurface(element, surface) }))
       .filter((row) => row.edges.length);
   });
   const known = resolveMargins(caps?.margins, 'inside').known;
@@ -108,13 +109,13 @@ export function PrintView({ onDesign }: { onDesign: () => void }) {
                     onClick={() => {
                       setSide(side);
                       select([element.id]);
-                      onDesign();
+                      onDesign(side);
                     }}
                   >
                     {elementName(element)}
                   </button>{' '}
                   <span className="text-muted-foreground">
-                    — {SIDE_NAMES[side]}, {edges.map((e: Edge) => e).join(', ')} edge
+                    — {SURFACE_NAMES[side]}, {edges.map((e: Edge) => e).join(', ')} edge
                   </span>
                 </li>
               ))}

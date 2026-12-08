@@ -1,5 +1,6 @@
-// Design mode: decorate both sides of the sheet. A toolbar (side, overlays,
-// zoom), the canvas on the desk, and the palette, inspector and layers. From
+// Design mode: decorate the inside of the sheet, or the envelope as it looks
+// folded (its front and back, upright). A toolbar (face, overlays, zoom), the
+// canvas on the desk, and the palette, inspector and layers. From
 // 768 px wide the panels flank the canvas and elements are dragged directly;
 // narrower, the canvas sits above a tabbed property sheet (Add, Edit, Layers)
 // and a tap selects.
@@ -15,8 +16,9 @@ import {
   TagIcon,
 } from 'lucide-react';
 import { layoutFor } from '../../folds/index.ts';
-import { DEFAULT_MARGIN, intrudes, resolveMargins } from '../../margins.ts';
-import type { SideId } from '../../model.ts';
+import { DEFAULT_MARGIN, resolveMargins } from '../../margins.ts';
+import type { DesignSurface } from '../../model.ts';
+import { intrudesSurface, surfaceFor } from '../../surface.ts';
 import { useLetterMetrics } from '../../render/SideSvg.tsx';
 import { useEditor } from '../store.tsx';
 import { cn } from '@/lib/utils';
@@ -37,11 +39,20 @@ const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3, 4];
 
 type Tab = 'add' | 'edit' | 'layers';
 
-export function DesignView() {
+const FACE_LABELS: Partial<Record<DesignSurface, string>> = { front: 'Front', back: 'Back' };
+
+/** Design one or more surfaces: `['inside']`, or the envelope's `['front', 'back']`. */
+export function DesignView({ surfaces }: { surfaces: DesignSurface[] }) {
   const editor = useEditor();
-  const { letter, side, setSide, selection, target } = editor;
+  const { letter, setSide, selection, target } = editor;
+  // The section decides what is designed: another section's surface switches to this one's first.
+  const side = surfaces.includes(editor.side) ? editor.side : surfaces[0];
+  useEffect(() => {
+    if (!surfaces.includes(editor.side)) setSide(surfaces[0]);
+  }, [editor.side, surfaces, setSide]);
   const layout = layoutFor(letter);
-  const margins = resolveMargins(target?.caps?.margins, side);
+  const margins = resolveMargins(target?.caps?.margins, side === 'inside' ? 'inside' : 'outside');
+  const surface = surfaceFor(layout, side, target?.caps?.margins);
   const metrics = useLetterMetrics(letter);
   const [status, setStatus] = useState('');
   const [show, setShow] = useState({ folds: true, labels: true, margins: true });
@@ -80,7 +91,7 @@ export function DesignView() {
   }, [selected]);
 
   // Ctrl/Cmd + wheel zooms (a native listener: React's wheel listener is passive).
-  const fitPx = fitScale(wellSize, letter.paper);
+  const fitPx = fitScale(wellSize, surface);
   const px = zoom === 'fit' ? fitPx : zoom * PHYSICAL_PX;
   const pxRef = useRef(px);
   useEffect(() => {
@@ -99,16 +110,16 @@ export function DesignView() {
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  const design = makeDesign(editor, layout, margins, metrics, setStatus);
+  const design = makeDesign({ ...editor, side }, layout, surface, metrics, setStatus);
   const percent = Math.round((px / PHYSICAL_PX) * 100);
-  const warnings = letter[side].elements.filter((e) => intrudes(e, letter.paper, margins).length).length;
+  const warnings = letter[side].elements.filter((e) => intrudesSurface(e, surface).length).length;
   const marginNote = target
     ? margins.known
       ? `${target.label}: no-print zone top ${fmt(margins.top)}, right ${fmt(margins.right)}, bottom ${fmt(margins.bottom)}, left ${fmt(margins.left)} mm`
       : `${target.label}: printer margins unknown, assuming ${DEFAULT_MARGIN} mm`
     : `No printer chosen: margins unknown, assuming ${DEFAULT_MARGIN} mm`;
 
-  const switchSide = (s: SideId) => {
+  const switchSide = (s: DesignSurface) => {
     if (s === side) return;
     editor.select([]);
     setSide(s);
@@ -122,26 +133,23 @@ export function DesignView() {
 
   const toolbar = (
     <div className="flex min-w-0 flex-wrap items-center gap-1 border-b border-border/70 bg-background/70 px-2 py-1">
-      <div role="group" aria-label="Side" className="flex shrink-0 rounded-lg bg-muted p-[3px]">
-        {(
-          [
-            ['inside', 'Inside'],
-            ['outside', 'Envelope outside'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={side === id}
-            onClick={() => switchSide(id)}
-            className="h-[26px] cursor-pointer rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-foreground/60 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-          >
-            {id === 'outside' && !wide ? 'Outside' : label}
-          </button>
-        ))}
-      </div>
+      {surfaces.length > 1 ? (
+        <div role="group" aria-label="Envelope face" className="flex shrink-0 rounded-lg bg-muted p-[3px]">
+          {surfaces.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={side === id}
+              onClick={() => switchSide(id)}
+              className="h-[26px] cursor-pointer rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-foreground/60 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+            >
+              {FACE_LABELS[id] ?? id}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div role="group" aria-label="Show" className="flex items-center">
-        <ToggleIcon label="Fold lines" on={show.folds} onClick={() => setShow({ ...show, folds: !show.folds })}>
+        <ToggleIcon label={surface.envelope ? 'Seams' : 'Fold lines'} on={show.folds} onClick={() => setShow({ ...show, folds: !show.folds })}>
           <FoldVerticalIcon aria-hidden />
         </ToggleIcon>
         <ToggleIcon label="Panel labels" on={show.labels} onClick={() => setShow({ ...show, labels: !show.labels })}>

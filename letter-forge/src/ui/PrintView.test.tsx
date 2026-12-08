@@ -19,7 +19,7 @@ const { PrintView } = await import('./PrintView');
 describe('PrintView', () => {
   it('offers the browser and Download PDF, but no print server without NAP-CVM', () => {
     const letter = emptyLetter();
-    letter.outside.elements.push({
+    letter.inside.elements.push({
       id: 'qr1',
       kind: 'qr',
       data: 'nostr:npub1',

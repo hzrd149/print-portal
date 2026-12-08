@@ -16,7 +16,9 @@ const WIDTH = 120;
 
 /** The side that says most about the letter: the outside once it is decorated, else the words. */
 export function thumbnailSide(letter: Letter): SideId {
-  return letter.outside.elements.length ? 'outside' : 'inside';
+  return letter.front.elements.length || letter.back.elements.length || letter.outside.elements.length
+    ? 'outside'
+    : 'inside';
 }
 
 function serialize(letter: Letter, fold: FoldLayout, side: SideId, metrics: MetricsProvider | null): string {
