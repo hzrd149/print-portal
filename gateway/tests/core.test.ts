@@ -10,7 +10,7 @@ import { BunkerSigner } from 'nostr-tools/nip46';
 import { Identity } from '../src/identity';
 import type { Job } from '@print-portal/client/protocol';
 import type { PrintClient } from '@print-portal/client';
-import { GatewayCore } from '../src/core';
+import { GatewayCore, remoteConnector } from '../src/core';
 
 const dirs: string[] = [];
 const cores = new Set<GatewayCore>();
@@ -437,4 +437,38 @@ test('cancel after a timeout drops the bytes but reconciles a delayed remote row
   expect(core.getJob(id)?.status).toBe('cancelled');
   expect(cancels).toBe(1);
   expect(sends).toBe(1);
+});
+
+test('signs in to a remote server with CEP-75, authorizing with the gateway identity signer', async () => {
+  const signer = {
+    getPublicKey: async () => first,
+    signEvent: async () => {
+      throw Error('unused');
+    },
+  };
+  const calls: string[] = [];
+  let options: unknown;
+  let authorized = false;
+  const account = { pubkey: first, admin: 0, owner: 0, enabled: 1, printers: 'office', daily_jobs: 10 };
+  const connect = remoteConnector(async (_server, opts) => {
+    options = opts;
+    return {
+      session: second,
+      authorization: () => 'optional' as const,
+      authorize: async () => (authorized = true),
+      call: async (name: string) => {
+        calls.push(name);
+        if (name === 'auth_account' && !authorized)
+          return { isError: true, content: [{ type: 'text' as const, text: 'Sign in again' }] };
+        if (name === 'auth_account') return { structuredContent: account, content: [] };
+        return { structuredContent: {}, content: [] };
+      },
+      close: async () => {},
+    };
+  });
+  const remote = await connect({ pubkey: 'c'.repeat(64), relays: ['wss://relay.invalid'] }, signer);
+  expect(options).toEqual({ clientName: 'print-portal-gateway', authorization: { signer } });
+  expect(authorized).toBe(true);
+  expect(calls).toEqual(['auth_account', 'auth_account']);
+  expect(await remote.pubkey()).toBe(first);
 });

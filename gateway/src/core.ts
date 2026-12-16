@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { npubEncode } from 'nostr-tools/nip19';
-import { PrintClient, print, type PrintState, type ProofSigner } from '@print-portal/client';
-import { nostrTransport } from '@print-portal/client/nostr';
+import { PrintClient, print, type PrintState, type ProofSigner, type Transport } from '@print-portal/client';
+import { nostrTransport, type NostrTransportOptions } from '@print-portal/client/nostr';
 import { blossomUploader } from '@print-portal/client/blossom';
 import { parseServerAddress, type ServerRef } from '@print-portal/client/address';
 import { sniffFormat } from '@print-portal/client/formats';
@@ -27,17 +27,31 @@ interface Connection {
   retired: boolean;
 }
 
-const connect: Connect = async (server, signer) => {
-  const transport = await nostrTransport(server, { clientName: 'print-portal-gateway' });
-  const client = new PrintClient(server, transport, signer);
-  try {
-    await client.login();
-  } catch (error) {
-    await transport.close().catch(() => {});
-    throw error;
-  }
-  return Object.assign(client, { close: () => client.logout() });
-};
+/**
+ * Signs in to a remote server as the gateway identity: CEP-75 with that same
+ * signer when the server supports it, else the legacy login proof. `open`
+ * defaults to `nostrTransport`; tests pass a fake.
+ */
+export function remoteConnector(
+  open: (
+    server: ServerRef,
+    options: NostrTransportOptions,
+  ) => Promise<Omit<Transport, 'close'> & { close(): Promise<void> }> = nostrTransport,
+): Connect {
+  return async (server, signer) => {
+    const transport = await open(server, { clientName: 'print-portal-gateway', authorization: { signer } });
+    const client = new PrintClient(server, transport, signer);
+    try {
+      await client.login();
+    } catch (error) {
+      await transport.close().catch(() => {});
+      throw error;
+    }
+    return Object.assign(client, { close: () => client.logout() });
+  };
+}
+
+const connect: Connect = remoteConnector();
 
 export interface GatewayJob {
   id: number;
