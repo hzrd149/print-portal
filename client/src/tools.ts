@@ -72,9 +72,11 @@ export interface Tools {
   auth_challenge: { args: Empty; result: { session: string; challenge: string; server: string } };
   /** (public) Bind this session to the user with a signed proof, for one hour. */
   login: { args: { proof: ProofEvent }; result: Account };
-  /** (public) Forget this session's sign in. */
+  /** (public) Forget this session's sign in, legacy or CEP-75. */
   logout: { args: Empty; result: Empty };
   // Printing (user)
+  /** (user) The caller's account: how a CEP-75 client, which never calls `login`, learns its roles. */
+  auth_account: { args: Empty; result: Account };
   /** (user) The queues you may print to, their formats, capabilities and limits. */
   printers_list: { args: Empty; result: PrintersList };
   /** (user) Start or resume an upload; documents over 2 MiB pass `blob` instead of chunks. */

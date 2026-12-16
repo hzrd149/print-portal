@@ -1,8 +1,9 @@
 // The print portal protocol client, independent of how tool calls travel: a
 // `Transport` carries them (ContextVM over relays in `./nostr`, NAP-CVM in
 // `./napplet`, an in-memory MCP link in tests). The user's own signer signs
-// exactly one event per sign in: the kind-21316 login proof that binds the
-// transport's session to the user. Pure: WebCrypto only.
+// exactly one event per sign in: a CEP-75 authorization (kind 27519) when the
+// transport and server support it, else the kind-21316 login proof. Either
+// binds the transport's session key to the user. Pure: WebCrypto only.
 // Keep this file to erasable TypeScript (no parameter properties or enums):
 // Node runs it with type stripping.
 import { CHUNK_BYTES, MAX_BYTES, PROOF_KIND, type Account, type Job, type ServerRef } from './protocol.ts';
@@ -38,7 +39,7 @@ export interface SignedEvent extends EventTemplate {
 export interface ProofSigner {
   /** The user's hex pubkey. */
   getPublicKey(): Promise<string>;
-  /** Sign an event as the user (here: the kind-21316 login proof). */
+  /** Sign an event as the user: the CEP-75 authorization (kind 27519) or the kind-21316 login proof. */
   signEvent(template: EventTemplate): Promise<SignedEvent>;
 }
 
@@ -64,6 +65,17 @@ export interface Transport {
   call(name: string, args: Record<string, unknown>, opts: { timeoutMs: number }): Promise<ToolCallResult>;
   /** Close the connection, if the transport owns one. */
   close?(): void | Promise<void>;
+  /**
+   * The server's CEP-75 advertisement (`support_authorization`), when the
+   * transport speaks CEP-75 and has heard it; `login` then authorizes the
+   * transport key instead of sending the legacy proof.
+   */
+  authorization?(): 'required' | 'optional' | undefined;
+  /**
+   * Ask the user's signer to authorize this transport key for the server
+   * (CEP-75) and present it. Resolves true once the server accepted it.
+   */
+  authorize?(): Promise<boolean>;
 }
 
 /** Per-call options for `PrintClient.call`. */
@@ -103,6 +115,9 @@ export type Upload = { kind: 'chunks'; bytes: Uint8Array } | { kind: 'blob'; blo
 /** The server's answer when a session is unknown or expired. */
 export const SESSION_EXPIRED = 'Sign in again';
 
+/** What `login` throws when the user's signer declined (or failed) to authorize the connection (CEP-75). */
+export const AUTHORIZATION_DECLINED = 'The signer did not authorize this connection';
+
 /** The print portal tools, with sign in, automatic re-login and the upload loop. */
 export class PrintClient {
   /** The signed-in account, set by `login()` and cleared by `logout()`. */
@@ -120,7 +135,7 @@ export class PrintClient {
    *
    * @param server The print server's pubkey and relays (see `parseServerAddress` in `./address`).
    * @param transport Carries the tool calls: `nostrTransport` from `./nostr`, `nappletTransport` from `./napplet`, or your own.
-   * @param signer The user's signer; it signs only the kind-21316 login proof.
+   * @param signer The user's signer; it signs only the sign in: the CEP-75 authorization or the kind-21316 login proof.
    */
   constructor(server: ServerRef, transport: Transport, signer: ProofSigner) {
     this.server = server;
@@ -157,8 +172,14 @@ export class PrintClient {
     return result.structuredContent ?? JSON.parse(text ?? 'null');
   }
 
-  /** Sign in; `onStep` hears each phase as it starts. */
+  /**
+   * Sign in; `onStep` hears each phase as it starts. Uses CEP-75 when the
+   * transport reports that the server supports it (the signer signs one
+   * kind-27519 authorization), else the legacy kind-21316 proof.
+   */
   async login(onStep?: (step: LoginStep) => void): Promise<Account> {
+    const { transport } = this;
+    if (transport.authorize && transport.authorization?.()) return this.authorize(transport.authorize, onStep);
     onStep?.('contact');
     const user = await this.pubkey();
     const c = await this.call('auth_challenge', {}, { timeoutMs: 30_000, retry: false });
@@ -181,6 +202,28 @@ export class PrintClient {
     onStep?.('verify');
     this.account = await this.call('login', { proof }, { retry: false });
     return this.account;
+  }
+
+  /** CEP-75 sign in: authorize the transport key, then ask the server who that made us. */
+  private async authorize(authorize: () => Promise<boolean>, onStep?: (step: LoginStep) => void): Promise<Account> {
+    onStep?.('contact');
+    const user = await this.pubkey();
+    // A binding the server still holds, or a session key that is the user's own
+    // (a direct identity), needs no signer prompt.
+    let current: Account | undefined;
+    try {
+      current = await this.call('auth_account', {}, { timeoutMs: 30_000, retry: false });
+    } catch (error) {
+      if ((error as Error).message !== SESSION_EXPIRED) throw error;
+    }
+    if (current?.pubkey === user) return (this.account = current);
+    onStep?.('sign');
+    if (!(await authorize.call(this.transport))) throw Error(AUTHORIZATION_DECLINED);
+    onStep?.('verify');
+    const account = await this.call('auth_account', {}, { retry: false });
+    if (account.pubkey !== user) throw Error('The signer signed with a different key');
+    this.account = account;
+    return account;
   }
 
   /** The queues the user may print to, with their formats, capabilities and the blob limit. */

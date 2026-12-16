@@ -1,6 +1,6 @@
 {
   "name": "@print-portal/client",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "The print portal's client library: typed tools, safe printing, and ContextVM, napplet and Blossom adapters",
   "private": true,
   "type": "module",

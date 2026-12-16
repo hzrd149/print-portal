@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  AUTHORIZATION_DECLINED,
   CHUNK_BYTES,
   PROOF_KIND,
   PrintClient,
@@ -20,8 +21,12 @@ const SERVER = 'a'.repeat(64);
 const USER = 'b'.repeat(64);
 const SESSION = 'c'.repeat(64);
 
-/** Just enough of a print server: the tools `login`, `print` and `watch` use. */
-function fakeServer() {
+/**
+ * Just enough of a print server: the tools `login`, `print` and `watch` use.
+ * With `cep75`, the transport advertises CEP-75 and its `authorize()` accepts
+ * or declines, standing in for the user's signer and the server.
+ */
+function fakeServer(cep75?: 'accept' | 'decline') {
   const uploads = new Map<string, { size: number; chunks: Map<number, string> }>();
   const jobs = new Map<string, Job>();
   let loggedIn = false;
@@ -30,6 +35,7 @@ function fakeServer() {
     structuredContent: value,
     content: [{ type: 'text', text: JSON.stringify(value) }],
   });
+  const account = (pubkey: string) => ({ pubkey, admin: 0, owner: 0, enabled: 1, printers: 'office', daily_jobs: 10 });
   const fail = (text: string): ToolCallResult => ({ isError: true, content: [{ type: 'text', text }] });
   const tools: Record<string, (args: Record<string, any>) => ToolCallResult> = {
     auth_challenge: () => ok({ session: SESSION, challenge: 'nonce', server: SERVER }),
@@ -43,8 +49,9 @@ function fakeServer() {
       )
         return fail('Invalid proof');
       loggedIn = true;
-      return ok({ pubkey: proof.pubkey, admin: 0, owner: 0, enabled: 1, printers: 'office', daily_jobs: 10 });
+      return ok(account(proof.pubkey));
     },
+    auth_account: () => ok(account(USER)),
     uploads_begin: ({ id, size }) => {
       const upload = uploads.get(id) ?? { size, chunks: new Map() };
       uploads.set(id, upload);
@@ -85,6 +92,12 @@ function fakeServer() {
       const tool = tools[name];
       return tool ? tool(args) : fail(`Unknown tool ${name}`);
     },
+    ...(cep75
+      ? {
+          authorization: () => 'optional' as const,
+          authorize: async () => (loggedIn = cep75 === 'accept'),
+        }
+      : {}),
   };
   return { transport, uploads, jobs };
 }
@@ -135,4 +148,24 @@ test('a refused submit is a PrintError', async () => {
     assert.equal(e.kind, 'refused');
     return true;
   });
+});
+
+test('signs in with CEP-75 when the transport reports server support', async () => {
+  const kinds: number[] = [];
+  const counting: ProofSigner = {
+    ...signer,
+    signEvent: (template) => (kinds.push(template.kind), signer.signEvent(template)),
+  };
+  const server = fakeServer('accept');
+  const client = new PrintClient({ pubkey: SERVER }, server.transport, counting);
+  const steps: string[] = [];
+  const account = await client.login((step) => steps.push(step));
+  assert.equal(account.pubkey, USER);
+  assert.deepEqual(steps, ['contact', 'sign', 'verify']);
+  assert.deepEqual(kinds, []); // The transport's authorize() asks the signer, not the client.
+  assert.equal(client.account?.pubkey, USER);
+
+  const declined = new PrintClient({ pubkey: SERVER }, fakeServer('decline').transport, counting);
+  await assert.rejects(declined.login(), { message: AUTHORIZATION_DECLINED });
+  assert.deepEqual(kinds, []);
 });

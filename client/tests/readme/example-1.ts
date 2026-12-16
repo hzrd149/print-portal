@@ -5,7 +5,7 @@ import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import { hexToBytes } from 'nostr-tools/utils';
 import { readFile } from 'node:fs/promises';
 
-// The user's key signs only the login proof; the transport uses a throwaway session key.
+// The user's key signs only the sign in; the transport uses a throwaway session key.
 const secret = hexToBytes(process.env.NOSTR_SECRET_HEX!);
 const signer: ProofSigner = {
   getPublicKey: async () => getPublicKey(secret),

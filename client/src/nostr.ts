@@ -11,7 +11,7 @@
  *
  * const server = parseServerAddress("nprofile1…");
  * const client = await connect(server, signer); // signer: { getPublicKey, signEvent }
- * await client.login();
+ * await client.login(); // CEP-75 when the server supports it, else the legacy proof
  * const job = await client.print(await prepare(bytes), { printer: "office" });
  * for await (const state of client.watch(job.id)) console.log(state.status);
  * await client.logout();
@@ -22,6 +22,7 @@
 import type { Client } from '@contextvm/mcp-sdk/client/index.js';
 import type { Transport as McpTransport } from '@contextvm/mcp-sdk/shared/transport.js';
 import type { NostrSigner, RelayHandler } from '@contextvm/sdk/core';
+import { npubEncode } from 'nostr-tools/nip19';
 import { PrintClient, type ProofSigner, type ToolCallResult, type Transport } from './client.ts';
 import type { ServerRef } from './protocol.ts';
 
@@ -38,7 +39,25 @@ export interface NostrTransportOptions {
   clientName?: string;
   /** The MCP client version; defaults to this package's version. */
   clientVersion?: string;
+  /**
+   * CEP-75: the user's signer authorizes the session key for the server (one
+   * kind-27519 event), and the transport renews it in the background. Without
+   * it, or against a server that does not advertise CEP-75, `PrintClient.login`
+   * sends the legacy kind-21316 proof. `connect` sets it to its signer.
+   */
+  authorization?: AuthorizationOptions;
 }
+
+/** CEP-75 options for `nostrTransport`. */
+export interface AuthorizationOptions {
+  /** The user's signer; here it signs only kind-27519 authorizations. */
+  signer: ProofSigner;
+  /** How long one authorization lasts, in seconds (the server may cap it); 24 hours by default. */
+  lifetimeSeconds?: number;
+}
+
+/** How long a CEP-75 authorization asks to last: 24 hours, the print server's maximum. */
+export const AUTHORIZATION_LIFETIME_SECONDS = 86_400;
 
 /** A transport over an MCP client whose session key is known. */
 export interface NostrTransport extends Transport {
@@ -48,6 +67,16 @@ export interface NostrTransport extends Transport {
   readonly client: McpClient;
   /** Close the MCP client and its relay connections. */
   close(): Promise<void>;
+}
+
+/** The text the user's signer shows for a CEP-75 authorization. */
+function describeAuthorization(ctx: { serverPubkey: string; serverName?: string; exp: number }): string {
+  const npub = npubEncode(ctx.serverPubkey);
+  const server = ctx.serverName
+    ? `"${ctx.serverName}" (${npub.slice(0, 12)}…${npub.slice(-6)})`
+    : `${npub.slice(0, 12)}…${npub.slice(-6)}`;
+  const until = new Date(ctx.exp * 1000).toISOString().replace('T', ' ').slice(0, 16);
+  return `Sign in to Print Portal on print server ${server} until ${until} UTC`;
 }
 
 /** The part of an MCP `Client` the transport uses. */
@@ -90,20 +119,42 @@ export async function nostrTransport(server: ServerRef, options: NostrTransportO
     serverPubkey: server.pubkey,
     encryptionMode: EncryptionMode.REQUIRED,
     logLevel: 'error',
+    ...(options.authorization
+      ? {
+          authorization: {
+            signer: options.authorization.signer,
+            lifetimeSeconds: options.authorization.lifetimeSeconds ?? AUTHORIZATION_LIFETIME_SECONDS,
+            describe: describeAuthorization,
+          },
+        }
+      : {}),
   });
   const client = new Client({
     name: options.clientName ?? 'print-portal-client',
-    version: options.clientVersion ?? '0.3.1',
+    version: options.clientVersion ?? '0.4.0',
   });
   await client.connect(transport as McpTransport);
-  return mcpTransport(client, await signer.getPublicKey());
+  const base = mcpTransport(client, await signer.getPublicKey());
+  if (!options.authorization) return base;
+  return {
+    ...base,
+    // Learned from the server's reply to `initialize`, so known by now.
+    authorization: () => transport.getServerAuthorizationSupport(),
+    authorize: () => transport.authorize(),
+  };
 }
 
-/** Connect over Nostr and wrap the transport in a `PrintClient` (not signed in yet: call `login()`). */
+/**
+ * Connect over Nostr and wrap the transport in a `PrintClient` (not signed in
+ * yet: call `login()`). CEP-75 is on, with `signer` as the authorization
+ * signer, unless `options.authorization` replaces it (pass `undefined` for the
+ * legacy proof only).
+ */
 export async function connect(
   server: ServerRef,
   signer: ProofSigner,
-  options?: NostrTransportOptions,
+  options: NostrTransportOptions = {},
 ): Promise<PrintClient> {
-  return new PrintClient(server, await nostrTransport(server, options), signer);
+  const transport = await nostrTransport(server, { authorization: { signer }, ...options });
+  return new PrintClient(server, transport, signer);
 }

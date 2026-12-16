@@ -48,7 +48,7 @@ import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import { hexToBytes } from 'nostr-tools/utils';
 import { readFile } from 'node:fs/promises';
 
-// The user's key signs only the login proof; the transport uses a throwaway session key.
+// The user's key signs only the sign in; the transport uses a throwaway session key.
 const secret = hexToBytes(process.env.NOSTR_SECRET_HEX!);
 const signer: ProofSigner = {
   getPublicKey: async () => getPublicKey(secret),
@@ -74,7 +74,7 @@ try {
 }
 ```
 
-`connect(server, signer, options)` is shorthand for `new PrintClient(server, await nostrTransport(server, options), signer)`.
+`connect(server, signer, options)` is shorthand for `new PrintClient(server, await nostrTransport(server, { authorization: { signer }, ...options }), signer)`: CEP-75 sign in is on by default (see below).
 
 ## Concepts
 
@@ -87,9 +87,14 @@ try {
 Two keys are involved, and they are usually different:
 
 - The **session key** signs and encrypts the ContextVM messages. `nostrTransport` makes a throwaway one per connection (or takes yours as `sessionSigner`); in a napplet the shell owns it.
-- The **user key** is the allowlisted npub. It signs exactly one event per sign in: a kind-21316 login proof that binds the session to the user.
+- The **user key** is the allowlisted npub. It signs exactly one event per sign in, which binds the session key to the user: a CEP-75 authorization (ContextVM's transport key authorization, kind 27519) when the server supports it, else the legacy kind-21316 login proof.
 
-`client.login(onStep?)` asks the server for a challenge, checks that the answer names the expected server (and session, when the transport knows it), has the user sign the proof, and returns the `Account`. `onStep` hears `'contact'`, `'sign'` and `'verify'` as each starts, which is handy when a remote signer must approve the proof. The server keeps sessions in memory for one hour, and a restart drops them. When any call answers `Sign in again`, `call()` signs in once more and retries the call once; parallel calls share that one sign in. This happens only after a successful `login()`, and costs the user another signature.
+`client.login(onStep?)` picks the sign in by what the transport reports, and returns the `Account`:
+
+- **CEP-75** (Bun, Deno, Node and browsers through `connect`, or `nostrTransport` with `authorization: { signer }`), when the server advertised `support_authorization` in its reply to `initialize`: the client first asks `auth_account`, so a binding the server still holds or a session key that is itself the user's account (a direct identity) needs no prompt. Otherwise the user's signer signs one kind-27519 authorization naming the server, the session key and an expiry (24 hours, the server's maximum, by default; `authorization.lifetimeSeconds` changes it), the transport presents it, and `auth_account` returns the account. The transport renews it in the background before it expires. When the signer declines or fails, `login()` throws `AUTHORIZATION_DECLINED` (`The signer did not authorize this connection`).
+- **Legacy proof** otherwise (older servers, `mcpTransport`, and napplets, whose shell owns the transport): the client asks the server for a challenge, checks that the answer names the expected server (and session, when the transport knows it), has the user sign the kind-21316 proof and calls `login`. Such a session lasts one hour.
+
+`onStep` hears `'contact'`, `'sign'` and `'verify'` as each starts, which is handy when a remote signer must approve. The server keeps sign ins in memory, and a restart drops them. When any call answers `Sign in again`, `call()` signs in once more and retries the call once; parallel calls share that one sign in. This happens only after a successful `login()`, and costs the user another signature. `logout()` ends either kind of sign in on the server.
 
 ### Signers
 
@@ -109,7 +114,7 @@ const local: ProofSigner = {
   signEvent: async (template) => finalizeEvent(template, nsec.data),
 };
 
-// A remote signer (NIP-46): the user approves the login proof in their signer app.
+// A remote signer (NIP-46): the user approves the sign in in their signer app.
 const pointer = await parseBunkerInput(process.env.BUNKER_URL!);
 if (!pointer) throw Error('Expected a bunker:// URL');
 const bunker = BunkerSigner.fromBunker(generateSecretKey(), pointer);
@@ -117,7 +122,7 @@ await bunker.connect();
 const remote: ProofSigner = bunker;
 ```
 
-The library checks that the signed proof carries the pubkey `getPublicKey()` reported, and fails with `The signer signed with a different key` otherwise.
+The library checks that the signed proof (or the account CEP-75 bound) carries the pubkey `getPublicKey()` reported, and fails with `The signer signed with a different key` otherwise.
 
 ## Printing
 
@@ -329,7 +334,7 @@ The server checks the caller's role on every call; the `Account` from `login()` 
 | Level    | Who                               | Tools                                                                                                                                                |
 | -------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `public` | Any session                       | `auth_challenge`, `login`, `logout`                                                                                                                  |
-| `user`   | A signed-in, enabled account      | `printers_list`, `uploads_begin`, `uploads_put`, `jobs_submit`, `jobs_list`, `jobs_get`, `jobs_cancel`, `jobs_stats`                                 |
+| `user`   | A signed-in, enabled account      | `auth_account`, `printers_list`, `uploads_begin`, `uploads_put`, `jobs_submit`, `jobs_list`, `jobs_get`, `jobs_cancel`, `jobs_stats`                 |
 | `admin`  | An account with `admin = 1`       | `admin_jobs_list`, `admin_jobs_get`, `admin_jobs_cancel`, `admin_printers_list`, `admin_printers_grant`, `admin_stats`, `admin_audit_list`           |
 | `owner`  | The server owner (one per server) | `admin_users_list`, `admin_users_get`, `admin_users_add`, `admin_users_update`, `admin_users_set_role`, `admin_users_remove`, `admin_invites_create` |
 
@@ -404,14 +409,16 @@ const job = await new PrintClient(server, fake, signer).job('5c0f…');
 - `call(name, args, { timeoutMs })` resolves to an MCP `CallToolResult` (`ToolCallResult`): the result object in `structuredContent` (or as JSON in the first text item), or `isError: true` with the message as the first text item. Reject only on transport failures; messages that mention a timeout, connection, relay, network, closing or aborting count as `unanswered`.
 - `session`, if set, is the session pubkey the server sees; `login()` then checks that the server's challenge names it.
 - `close()`, if present, is called by `logout()`.
+- `authorization()` and `authorize()`, if both are present and `authorization()` returns `'required'` or `'optional'`, make `login()` use CEP-75: `authorize()` has the user's signer authorize the transport key and resolves `true` once the server accepted it.
 
-`mcpTransport(client, session)` from `/nostr` carries calls over an MCP `Client` you have already connected (any object with `callTool` and `close`), given the session pubkey that client signs with. This package's own tests use it over an in-memory MCP link.
+`mcpTransport(client, session)` from `/nostr` carries calls over an MCP `Client` you have already connected (any object with `callTool` and `close`), given the session pubkey that client signs with; it always uses the legacy proof. This package's own tests use it over an in-memory MCP link.
 
 ## Limits and constants
 
 | Name                                              | Value                                | Meaning                                                                      |
 | ------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------- |
-| `PROOF_KIND`                                      | 21316                                | Kind of the login proof                                                      |
+| `PROOF_KIND`                                      | 21316                                | Kind of the legacy login proof                                               |
+| `AUTHORIZATION_LIFETIME_SECONDS` (`/nostr`)       | 86 400 (24 h)                        | How long a CEP-75 authorization asks to last                                 |
 | `CHUNK_BYTES`                                     | 12 KiB                               | Size of each `uploads_put` chunk                                             |
 | `MAX_BYTES`                                       | 2 MiB                                | Largest document sent in chunks; larger ones need a `BlobUploader`           |
 | `maxBlobBytes` (`printers_list().max_blob_bytes`) | set by the operator (default 50 MiB) | Largest blob the server downloads; 0 = none                                  |
@@ -423,16 +430,17 @@ const job = await new PrintClient(server, fake, signer).job('5c0f…');
 | `MAX_INVITE_DAYS`, `MAX_INVITE_JOBS`              | 90, 100                              | Invite expiry and job cap limits                                             |
 | `SUBMIT_SETTLE_MS`                                | 240 000 (4 min)                      | How long an unanswered submit may still land                                 |
 
-Server-side lifetimes: a session lasts one hour, a login challenge 300 s, and an unfinished upload 15 minutes from `uploads_begin`. The number of unfinished uploads a user may hold is `printers_list().max_pending_uploads` (read it with `client.call('printers_list')`); begin no more than that before submitting.
+Server-side lifetimes: a CEP-75 authorization lasts up to 24 hours, a legacy session one hour, a login challenge 300 s, and an unfinished upload 15 minutes from `uploads_begin`. The number of unfinished uploads a user may hold is `printers_list().max_pending_uploads` (read it with `client.call('printers_list')`); begin no more than that before submitting.
 
-Timeouts the client uses: 20 s per tool call (`CallOptions.timeoutMs`), 30 s for `auth_challenge`, 5 s for `logout`, and 200 s for `jobs_submit` of a blob, because the server downloads and decrypts it first. `client.watch` polls every 3 s and `nappletUploader` every 1 s by default.
+Timeouts the client uses: 20 s per tool call (`CallOptions.timeoutMs`), 30 s for `auth_challenge` and the first `auth_account`, 5 s for `logout`, and 200 s for `jobs_submit` of a blob, because the server downloads and decrypts it first. `client.watch` polls every 3 s and `nappletUploader` every 1 s by default.
 
 ## Compatibility and versions
 
-The package version follows the Print Portal server version whose protocol it implements: `0.3.1` speaks to server `0.3.1`, and both move in lockstep. Within that:
+The package version follows the Print Portal server version whose protocol it implements: `0.4.0` speaks to server `0.4.0`, and both move in lockstep. Within that:
 
 - Results are passed through as the server sends them. A newer server may add result fields and tools; the types describe the known fields, and `call<T>(name, args)` reaches tools this version does not know yet.
 - Older servers omit newer fields. `printers()` fills in defaults (`formats` and `options` default to `{}` and `maxBlobBytes` to 0); the types mark the others optional (`max_pending_uploads`, the invite fields on `Account` and `JobStats`, `counts` from `admin_users_list`, `Job.reason`).
+- Servers before 0.4.0 do not advertise CEP-75 and have no `auth_account`; `login()` then signs in with the legacy proof.
 - A compatible server rejects unknown `options` keys rather than ignoring them, so a setting the user chose is never silently dropped.
 
 See [§7 of the spec](https://github.com/hzrd149/print-portal/blob/master/specs/cvm-print-portal.md#7-compatibility) for the full rules.

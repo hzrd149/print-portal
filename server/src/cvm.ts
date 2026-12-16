@@ -76,9 +76,7 @@ export function makeServer(portal: Portal, serverKey: string, auth?: AuthHooks) 
           if (authorized.success && announced.get(session) !== actor) {
             if (announced.size >= 4096) announced.clear();
             announced.set(session, actor);
-            console.log(
-              `Login: ${who(actor)} (${role(account)}, ${actor === session ? 'direct identity' : 'CEP-75'})`,
-            );
+            console.log(`Login: ${who(actor)} (${role(account)}, ${actor === session ? 'direct identity' : 'CEP-75'})`);
           }
           if (access === 'admin' && !account.admin) throw Error('Administrator required');
           if (access === 'owner' && !account.owner) throw Error('Server owner required');

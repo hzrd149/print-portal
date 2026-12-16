@@ -11,7 +11,7 @@ const local: ProofSigner = {
   signEvent: async (template) => finalizeEvent(template, nsec.data),
 };
 
-// A remote signer (NIP-46): the user approves the login proof in their signer app.
+// A remote signer (NIP-46): the user approves the sign in in their signer app.
 const pointer = await parseBunkerInput(process.env.BUNKER_URL!);
 if (!pointer) throw Error('Expected a bunker:// URL');
 const bunker = BunkerSigner.fromBunker(generateSecretKey(), pointer);
