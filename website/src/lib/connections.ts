@@ -47,8 +47,12 @@ export interface PoolSnapshot {
   connections: ReadonlyMap<string, Connection>;
 }
 
-/** Opens a transport to a print server; tests pass an in-memory one. */
-export type Connector = (server: ServerRef) => Promise<Transport>;
+/**
+ * Opens a transport to a print server for `user`; tests pass an in-memory one.
+ * The default turns on CEP-75 with `user.signer`, the same signer the
+ * `PrintClient` gets, so background renewals count as pending signer requests too.
+ */
+export type Connector = (server: ServerRef, user: PoolUser) => Transport | Promise<Transport>;
 
 const STEP_STATUS: Record<LoginStep, ConnectionStatus> = {
   contact: 'connecting',
@@ -65,7 +69,8 @@ export type AfterLogin = (client: PrintClient, server: string, user: string) => 
 
 const defaultAfterLogin: AfterLogin = (client) => client.call('printers_list');
 
-const defaultConnector: Connector = (server) => nostrTransport(server, { clientName: CLIENT_NAME });
+const defaultConnector: Connector = (server, user) =>
+  nostrTransport(server, { clientName: CLIENT_NAME, authorization: { signer: user.signer } });
 
 export class ConnectionPool {
   private connections = new Map<string, Connection>();
@@ -147,7 +152,7 @@ export class ConnectionPool {
     let transport: Transport | undefined;
     let client: PrintClient | undefined;
     try {
-      transport = await this.connector(server);
+      transport = await this.connector(server, user);
       if (!current()) throw new Stale();
       client = new PrintClient(server, transport, user.signer);
       const account = await client.login((step) => {

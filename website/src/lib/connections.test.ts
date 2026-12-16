@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProofSigner, SignedEvent } from '@print-portal/client';
+import { AUTHORIZATION_DECLINED, type ProofSigner, type SignedEvent } from '@print-portal/client';
 import { ConnectionPool, type Connector } from './connections';
+import { describeProblem } from './errors';
 
 const server = { pubkey: 'c'.repeat(64), relays: ['wss://relay.example.com'] };
 const session = 'd'.repeat(64);
@@ -90,6 +91,43 @@ describe('ConnectionPool', () => {
     expect(conn.status).toBe('error');
     expect(conn.problem?.kind).toBe('allowlist');
     expect(conn.problem?.title).toMatch(/allowlist/);
+  });
+
+  it('hands the connector the user and its signer', async () => {
+    const { connector } = fakeConnector(ok);
+    const spy = vi.fn(connector);
+    const pool = new ConnectionPool(spy);
+    pool.setUser({ pubkey: user, signer });
+    pool.ensure(server);
+    await settle(pool, server.pubkey);
+    expect(spy).toHaveBeenCalledWith(server, { pubkey: user, signer });
+  });
+
+  it('signs in with CEP-75 when the transport supports it, and explains a declined authorization', async () => {
+    const { connector, calls } = fakeConnector({ ...ok, auth_account: Error('Sign in again') });
+    const authorize = vi.fn(async () => false);
+    const cep75: Connector = async (ref, u) => ({
+      ...(await connector(ref, u)),
+      authorization: () => 'optional',
+      authorize,
+    });
+    const pool = new ConnectionPool(cep75);
+    pool.setUser({ pubkey: user, signer });
+    pool.ensure(server);
+    const conn = await settle(pool, server.pubkey);
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(calls[0]).toBe('auth_account');
+    expect(calls).not.toContain('login');
+    expect(conn.status).toBe('error');
+    expect(conn.problem?.kind).toBe('signer');
+    expect(conn.problem?.title).toBe("Your signer didn't authorize this connection");
+    expect(conn.problem?.detail).toBe(AUTHORIZATION_DECLINED);
+  });
+
+  it('words a CEP-75 Authorization Required error like a declined authorization', () => {
+    expect(describeProblem(Error('MCP error -32044: Authorization Required')).title).toBe(
+      "Your signer didn't authorize this connection",
+    );
   });
 
   it('closes every connection when the account changes', async () => {

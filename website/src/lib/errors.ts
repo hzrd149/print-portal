@@ -46,6 +46,14 @@ const rules: [RegExp, ProblemKind, string, string][] = [
     'It may be offline, or its relays may be busy. Check the address and try again in a moment.',
   ],
   [
+    // CEP-75: AUTHORIZATION_DECLINED from the client, or the server's -32044
+    // "Authorization Required" when a renewal was declined mid-session.
+    /did not authorize this connection|authorization required|-32044/i,
+    'signer',
+    "Your signer didn't authorize this connection",
+    'Approve the Print Portal sign-in request in your signer, then try again.',
+  ],
+  [
     /signer|reject|denied|cancel|user canceled|abort|extension/i,
     'signer',
     "Your signer didn't sign the login",
