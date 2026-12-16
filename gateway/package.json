@@ -1,5 +1,5 @@
 {
-  "name": "@napplet-print-portal/gateway",
+  "name": "@print-portal/gateway",
   "version": "0.3.1",
   "private": true,
   "type": "module",

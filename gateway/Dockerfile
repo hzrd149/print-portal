@@ -9,7 +9,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY client/package.json client/
 COPY gateway/package.json gateway/
-RUN bun install --frozen-lockfile --production --linker hoisted --filter @napplet-print-portal/gateway \
+RUN bun install --frozen-lockfile --production --linker hoisted --filter @print-portal/gateway \
   && bun pm cache rm
 COPY gateway/src gateway/src
 COPY client/src client/src

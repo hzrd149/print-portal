@@ -6,7 +6,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY client/package.json client/
 COPY server/package.json server/
-RUN bun install --frozen-lockfile --production --linker hoisted --filter @napplet-print-portal/server
+RUN bun install --frozen-lockfile --production --linker hoisted --filter @print-portal/server
 
 FROM oven/bun:${BUN_VERSION}-debian
 # Install the full CUPS package for driverless raster conversion (rastertopwg).

@@ -1,5 +1,5 @@
 {
-  "name": "letter-forge",
+  "name": "@print-portal/letter-forge",
   "version": "0.1.0",
   "description": "Write and design self-folding letters, then print them",
   "private": true,
