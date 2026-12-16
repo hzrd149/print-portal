@@ -99,7 +99,7 @@ async function pickText() {
   await waitFor(() => expect(screen.getByLabelText('Sides')).toHaveValue('one-sided'));
   const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
   const file = new File([TEXT], 'hello.txt', { type: 'text/plain' });
-  // jsdom's File has no arrayBuffer().
+  // The test DOM's File may have no arrayBuffer().
   file.arrayBuffer ??= async () => new TextEncoder().encode(TEXT).buffer;
   await user.upload(input, file);
   await screen.findByText(/hello\.txt/);

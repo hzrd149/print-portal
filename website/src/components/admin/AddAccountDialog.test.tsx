@@ -7,7 +7,7 @@ import { EventStoreProvider } from 'applesauce-react/providers';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AddAccountDialog } from './AddAccountDialog';
 
-// cmdk measures its list and scrolls items into view; jsdom has neither.
+// cmdk measures its list and scrolls items into view; the test DOM may have neither.
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}

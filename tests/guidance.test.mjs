@@ -3,8 +3,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, relative } from 'node:path';
 import { test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const textExtensions = new Set(['.css', '.html', '.json', '.md', '.mjs', '.ts', '.tsx']);
@@ -175,13 +173,8 @@ test('keeps deferred domains out of active package surfaces', () => {
 });
 
 test('treats injected optional-domain absence as a normal state', async () => {
-  const helperSource = await readFile(join(root, 'napplet/src/domain-availability.ts'), 'utf8');
-  const compiled = ts.transpileModule(helperSource, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const module = { exports: {} };
-  runInNewContext(compiled, { module, exports: module.exports });
-  const { hasDomain } = module.exports;
+  // Bun runs the TypeScript helper directly (TypeScript 7 has no JS transpile API).
+  const { hasDomain } = await import(join(root, 'napplet/src/domain-availability.ts'));
 
   assert.equal(hasDomain(undefined, 'outbox'), false);
   assert.equal(hasDomain({}, 'outbox'), false);
@@ -287,7 +280,9 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
   }
   // Aliased packages (`@contextvm/sdk@npm:@hzrd149/contextvm-sdk@<version>`) carry the whole spec.
   for (const text of [guide, prompts]) {
-    for (const [, name, spec] of text.matchAll(/(@?[a-z0-9-]+(?:\/[a-z0-9-]+)?)@(npm:@?[a-z0-9-]+(?:\/[a-z0-9-]+)?@[\w.^~-]+)/g)) {
+    for (const [, name, spec] of text.matchAll(
+      /(@?[a-z0-9-]+(?:\/[a-z0-9-]+)?)@(npm:@?[a-z0-9-]+(?:\/[a-z0-9-]+)?@[\w.^~-]+)/g,
+    )) {
       assert.equal(spec, clientDeps[name], `${name} alias in the guide or prompts`);
     }
   }

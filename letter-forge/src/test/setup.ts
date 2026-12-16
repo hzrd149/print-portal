@@ -6,7 +6,7 @@ afterEach(() => {
   cleanup();
 });
 
-// jsdom lacks ResizeObserver (the preview measures its well) and matchMedia (the theme).
+// The test DOM may lack ResizeObserver (the preview measures its well) and matchMedia (the theme).
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}

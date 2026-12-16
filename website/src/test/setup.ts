@@ -10,7 +10,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// jsdom lacks matchMedia, which the theme and the sidebar's mobile check use.
+// The test DOM may lack matchMedia, which the theme and the sidebar's mobile check use.
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({

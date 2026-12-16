@@ -102,7 +102,7 @@ export function decorationForArt(art: string): Decoration | undefined {
   return cached.find((d) => d.id === id);
 }
 
-/** A file's text (FileReader where `Blob.text` is missing, as in older engines and jsdom). */
+/** A file's text (FileReader where `Blob.text` is missing, as in older engines and some test DOMs). */
 function readText(file: Blob): Promise<string> {
   if (typeof file.text === 'function') return file.text();
   return new Promise((resolve, reject) => {

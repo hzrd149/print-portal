@@ -16,7 +16,7 @@ import type { Account } from '@print-portal/client/protocol';
 import { parseInvite } from '@/lib/invite';
 import { FakeServer, storageWith } from './fake-server';
 
-// cmdk measures its list; jsdom has no ResizeObserver.
+// cmdk measures its list; the test DOM may have no ResizeObserver.
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}

@@ -19,7 +19,7 @@ const SESSION = 'd'.repeat(64);
 const JOB = '0b6c1f0e-4f8e-4b1e-9d55-1f0b8c3c2a11';
 
 beforeAll(() => {
-  // jsdom's Blob cannot read itself as an ArrayBuffer; browsers can.
+  // The test DOM's Blob may not read itself as an ArrayBuffer; browsers can.
   if (!Blob.prototype.arrayBuffer)
     Blob.prototype.arrayBuffer = function (this: Blob) {
       return new Promise<ArrayBuffer>((resolve, reject) => {

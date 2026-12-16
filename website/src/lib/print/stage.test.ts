@@ -4,7 +4,7 @@ import { Library } from '@/lib/library';
 import { putShare, shareFromForm, takeShare } from './shared';
 import { loadReprint, parseReprint, pastedName, reprintSearch, stageFiles } from './stage';
 
-// jsdom's Blob cannot read itself as an ArrayBuffer; browsers can.
+// The test DOM's Blob may not read itself as an ArrayBuffer; browsers can.
 if (!Blob.prototype.arrayBuffer)
   Blob.prototype.arrayBuffer = function (this: Blob) {
     return new Promise<ArrayBuffer>((resolve, reject) => {

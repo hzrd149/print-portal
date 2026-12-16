@@ -1,6 +1,6 @@
 // The /vr route: the 2D gate signed out and signed in, the shared print tray
 // and jobs reaching the station's bridge, and old VR portal links. The
-// three.js station itself is replaced by a stub (jsdom has no WebGL); the
+// three.js station itself is replaced by a stub (the test DOM has no WebGL); the
 // scene is checked in a real browser instead.
 import 'fake-indexeddb/auto';
 import { useEffect } from 'react';

@@ -8,7 +8,7 @@ The public landing site, the full Print Portal web app (print, follow your jobs 
 bun install                  # at the repository root
 bun run website:dev              # http://localhost:5190
 bun run website:build            # website/dist/
-bun run website:test             # Vitest (jsdom) and Testing Library, on Bun
+bun run website:test             # Vitest (happy-dom) and Testing Library, on Bun
 bun run --cwd website lint   # oxlint
 VR_HTTPS=1 bun run website:dev -- --host   # HTTPS on the LAN, for a VR headset
 ```
