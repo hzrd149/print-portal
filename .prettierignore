@@ -2,8 +2,6 @@
 
 # Lockfiles
 bun.lock
-package-lock.json
-pnpm-lock.yaml
 
 # Configs written by publishing tools (nsyte, napplet CLI)
 **/.nsite/
