@@ -47,7 +47,7 @@ ${CONTEXT_URL_PLACEHOLDER}
 
 The app should:
 - let me sign in with Nostr: reuse the project's existing Nostr login if it has one, else sigport (@sigport/elements) or a NIP-07 extension;
-- use the @print-portal/client library from JSR (npx jsr add @print-portal/client): PrintClient with nostrTransport from @print-portal/client/nostr connects over ContextVM with a throwaway session key and logs in by signing the kind-21316 proof;
+- use the @print-portal/client library from JSR (npx jsr add @print-portal/client): PrintClient with nostrTransport from @print-portal/client/nostr connects over ContextVM with a throwaway session key and signs in with a CEP-75 authorization (authorization: { signer }), or the legacy kind-21316 proof on older servers;
 - list my printers, let me pick or drop a file (PDF, images, text), choose the options the printer supports, upload it in 12 KiB chunks and submit the job;
 - show my jobs and their live status, with cancel.
 
@@ -57,11 +57,11 @@ Keep it a single-page browser app, friendly and mobile-first.`;
 const INLINE_PROMPT = `Build a browser app that prints on my Print Portal server, a ContextVM (MCP over Nostr) server with no HTTP API.
 Server address: ${SERVER_PLACEHOLDER}
 
-Easiest: the @print-portal/client package from JSR (npx jsr add @print-portal/client) does all of the below: client = new PrintClient(server, await nostrTransport(server) /* from @print-portal/client/nostr */, userSigner); await client.login(); job = await client.print(await prepare(bytes), { printer }); for await (const j of client.watch(job.id)) show(j.status). parseServerAddress is in @print-portal/client/address.
+Easiest: the @print-portal/client package from JSR (npx jsr add @print-portal/client) does all of the below: client = new PrintClient(server, await nostrTransport(server, { authorization: { signer: userSigner } }) /* from @print-portal/client/nostr */, userSigner); await client.login(); job = await client.print(await prepare(bytes), { printer }); for await (const j of client.watch(job.id)) show(j.status). parseServerAddress is in @print-portal/client/address.
 
-Without it: use @contextvm/sdk@^0.14.4 and @contextvm/mcp-sdk@^1.30.0 (import Client from @contextvm/mcp-sdk/client/index.js). Connect with NostrClientTransport({ signer: new PrivateKeySigner() /* throwaway session key */, relayHandler: new ApplesauceRelayPool(relays from the nprofile), serverPubkey, encryptionMode: EncryptionMode.REQUIRED }). Results: structuredContent; on isError show content[0].text.
+Without it: use @contextvm/sdk@npm:@hzrd149/contextvm-sdk@0.15.0-cep75.0 and @contextvm/mcp-sdk@^1.30.1 (import Client from @contextvm/mcp-sdk/client/index.js). Connect with NostrClientTransport({ signer: new PrivateKeySigner() /* throwaway session key */, relayHandler: new ApplesauceRelayPool(relays from the nprofile), serverPubkey, encryptionMode: EncryptionMode.REQUIRED, authorization: { signer: userSigner, lifetimeSeconds: 86400 } }). Results: structuredContent; on isError show content[0].text.
 
-Login: auth_challenge {} → {session, challenge, server}; the user's Nostr signer signs kind 21316, content "", tags [["p",server],["session",session],["challenge",challenge],["alt","Print Portal login"]]; then login {proof} on the same connection. On "Sign in again", log in again and retry.
+Sign in with CEP-75 when transport.getServerAuthorizationSupport() is set: await transport.authorize() (the user signs one kind-27519 authorization, 24 h), then auth_account {} → Account. Else the legacy login: auth_challenge {} → {session, challenge, server}; the user's Nostr signer signs kind 21316, content "", tags [["p",server],["session",session],["challenge",challenge],["alt","Print Portal login"]]; then login {proof} on the same connection. On "Sign in again", sign in again and retry.
 
 Print: printers_list {} → {printers, formats, options, max_pending_uploads}; id = crypto.randomUUID(); uploads_begin {id, size (≤ 2 MiB), digest (sha256 hex)} → {positions}; uploads_put {id, pos, data (base64)} per 12288-byte chunk at pos 0, 12288, …, skipping stored positions; jobs_submit {id, printer, options?} → Job; poll jobs_get {id} until status is completed, cancelled, failed or rejected. Never resubmit under a new id. Also jobs_list {offset?} and jobs_cancel {id}.
 

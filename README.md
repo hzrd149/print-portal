@@ -17,7 +17,7 @@ Print Portal is a private, invite-only print service over Nostr. A small server 
 
 1. The operator runs the server with an **owner** npub and a list of CUPS queues. The server prints its address, an `nprofile` with its public key and relays.
 2. The owner adds accounts (npubs) to the allowlist and grants them queues. Nobody else can sign in.
-3. A client opens a CVM session under a session key that is not the user's key (the web app and gateway generate a throwaway one), gets a challenge, and has the user sign a short-lived kind-21316 login proof. The server binds the session to the user for one hour. Sessions live in memory, so a server restart signs everyone out.
+3. A client opens a CVM session under a session key that is not the user's key (the web app and gateway generate a throwaway one) and has the user authorize it with [CEP-75](specs/cvm-print-portal.md#31-cep-75-authorization): the user's signer signs one kind-27519 authorization naming the server and that session key, valid for up to 24 hours and renewed in the background. Clients that do not own their transport, such as the napplet, use the legacy login instead: the user signs a short-lived kind-21316 proof for a server challenge, which binds the session for one hour. A session key that is itself an enabled account needs neither. Bindings live in memory, so a server restart signs everyone out; signing out ends both kinds.
 4. The client uploads the document in 12 KiB chunks over CVM (up to 2 MiB). Larger documents are encrypted on the client (AES-256-GCM, a fresh key per file) and uploaded to a file host such as a Blossom server; the server downloads the ciphertext over HTTPS, checks its hash and decrypts it.
 5. The server identifies the format from the bytes, checks the queue supports it and the requested settings, enforces the daily quota, records the job and hands it to CUPS over IPP.
 
@@ -26,7 +26,7 @@ Print Portal is a private, invite-only print service over Nostr. A small server 
 What each party can see:
 
 - **Relays** carry encrypted CVM messages. They can see that a session key talks to the server's key, when, and how much.
-- **The napplet's login proof** is published through the shell to the server's relays (the shell signs by publishing). Kind 21316 is in the ephemeral range, so relays should not store it, but anyone subscribed at the time can see that your npub signed in to that server. The website and the gateway send the proof only inside the encrypted CVM channel.
+- **The napplet's login proof** is published through the shell to the server's relays (the shell signs by publishing). Kind 21316 is in the ephemeral range, so relays should not store it, but anyone subscribed at the time can see that your npub signed in to that server. The website and the gateway sign in with CEP-75 when the server supports it, and send the authorization (or, on older servers, the proof) only inside the encrypted CVM channel.
 - **The file host** (for documents over 2 MiB) stores only ciphertext and cannot read it. The web app's Blossom uploads are authorized with an event signed by your key, so the host learns your npub, the blob's size and its hash; the napplet's uploads go through the shell's NAP-UPLOAD, under whatever account the shell uses. The decryption key travels only inside the encrypted CVM channel. The server cannot delete the blob afterwards.
 - **The print server and its operator** see your npub, the document, the printer, the settings and the job history. Filenames never reach the server: the CUPS job title is the job's UUID. Staged chunks and blob keys are deleted when the job is handed to CUPS or the upload expires (15 minutes); job metadata and the audit log are kept.
 - **CUPS** keeps whatever its own configuration keeps (job history, possibly document files). With host CUPS that is the host's configuration.
@@ -177,9 +177,9 @@ Every admin and owner change (account edits, grants and revokes, removals, admin
 
 ### Integrate
 
-Other clients and compatible servers can speak the same protocol. [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) documents every tool, the login proof, the upload flow and large documents.
+Other clients and compatible servers can speak the same protocol. [`specs/cvm-print-portal.md`](specs/cvm-print-portal.md) documents every tool, sign-in (CEP-75 and the legacy login proof), the upload flow and large documents.
 
-In TypeScript, [`@print-portal/client`](client/README.md) on JSR implements it for Bun, Deno, Node, browsers and napplets: typed tool calls with automatic re-login, resumable uploads (chunks, or an encrypted Blossom blob over 2 MiB), a `print()` that never prints twice, and job watching. The core has no dependencies; the ContextVM transport (`/nostr`), napplet adapters (`/napplet`) and Blossom uploader (`/blossom`) are separate entries.
+In TypeScript, [`@print-portal/client`](client/README.md) on JSR implements it for Bun, Deno, Node, browsers and napplets: typed tool calls with CEP-75 sign-in (the legacy proof on older servers and in napplets) and automatic re-login, resumable uploads (chunks, or an encrypted Blossom blob over 2 MiB), a `print()` that never prints twice, and job watching. The core has no dependencies; the ContextVM transport (`/nostr`), napplet adapters (`/napplet`) and Blossom uploader (`/blossom`) are separate entries.
 
 ```sh
 deno add jsr:@print-portal/client   # or: npx jsr add @print-portal/client, bunx jsr add @print-portal/client

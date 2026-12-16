@@ -17,16 +17,17 @@ Full protocol spec: https://github.com/hzrd149/print-portal/blob/master/specs/cv
 
 | Name                  | Value                                          |
 | --------------------- | ---------------------------------------------- |
-| `PROOF_KIND`          | `21316` (the login proof)                      |
+| `PROOF_KIND`          | `21316` (the legacy login proof)               |
 | `CHUNK_BYTES`         | `12288` (12 KiB upload chunks)                 |
 | `MAX_BYTES`           | `2097152` (2 MiB, the largest chunked upload)  |
 | `max_pending_uploads` | from `printers_list`; assume `3` when missing  |
-| Login session         | 1 hour; challenge and proof clock window 300 s |
+| CEP-75 authorization  | kind-27519 event, at most 24 h; ask for 24 h   |
+| Legacy login session  | 1 hour; challenge and proof clock window 300 s |
 | Pending upload        | expires 15 minutes after `uploads_begin`       |
 
 ## 3. Packages and connection
 
-**Easiest in TypeScript: the client library.** `@print-portal/client` on JSR (`npx jsr add @print-portal/client`, or `deno add jsr:@print-portal/client`) implements sections 3–6: connection, login with re-login on `Sign in again`, resumable chunked or blob uploads, a submit that never prints twice, job polling and typed tool calls. Use it unless the project cannot.
+**Easiest in TypeScript: the client library.** `@print-portal/client` on JSR (`npx jsr add @print-portal/client`, or `deno add jsr:@print-portal/client`) implements sections 3–6: connection, sign-in with re-login on `Sign in again`, resumable chunked or blob uploads, a submit that never prints twice, job polling and typed tool calls. Use it unless the project cannot.
 
 ```ts
 import { PrintClient, PrintError, prepare } from '@print-portal/client';
@@ -35,9 +36,13 @@ import { nostrTransport } from '@print-portal/client/nostr';
 import { blossomUploader } from '@print-portal/client/blossom'; // only for files over 2 MiB
 
 const server = parseServerAddress(address);
-// userSigner: { getPublicKey(), signEvent(template) } (section 7). It signs only the login proof.
-const client = new PrintClient(server, await nostrTransport(server, { clientName: 'my-print-client' }), userSigner);
-await client.login();
+// userSigner: { getPublicKey(), signEvent(template) } (section 7). It signs only the sign-in.
+const transport = await nostrTransport(server, {
+  clientName: 'my-print-client',
+  authorization: { signer: userSigner },
+});
+const client = new PrintClient(server, transport, userSigner);
+await client.login(); // CEP-75 if the server supports it, else the legacy proof
 const { printers, formats, options, maxBlobBytes } = await client.printers();
 const doc = await prepare(new Uint8Array(await file.arrayBuffer())); // id, digest, sniffed format
 const uploader = blossomUploader({ servers: ['https://blossom.primal.net'], signer: userSigner });
@@ -54,10 +59,10 @@ const { jobs } = await client.call('jobs_list', { offset: 0 }); // any tool, typ
 The rest of this guide is the raw protocol, for other languages or a hand-written client.
 
 ```bash
-npm install @contextvm/sdk@^0.14.4 @contextvm/mcp-sdk@^1.30.0 nostr-tools@^2.26.1 applesauce-signers@^7.3.0
+npm install @contextvm/sdk@npm:@hzrd149/contextvm-sdk@0.15.0-cep75.0 @contextvm/mcp-sdk@^1.30.1 nostr-tools@^2.26.1 applesauce-signers@^7.3.0
 ```
 
-`@contextvm/mcp-sdk` is ContextVM's build of the MCP TypeScript SDK. Import `Client` from it, **not** from `@modelcontextprotocol/sdk`, so the transport types match.
+CEP-75 needs this SDK prerelease (older ones: legacy login only). `@contextvm/mcp-sdk` is ContextVM's build of the MCP TypeScript SDK. Import `Client` from it, **not** from `@modelcontextprotocol/sdk`, so the transport types match.
 
 ```ts
 import { Client } from '@contextvm/mcp-sdk/client/index.js';
@@ -77,7 +82,7 @@ export function parseServer(address: string) {
   return { pubkey: d.data.pubkey, relays: d.data.relays?.length ? d.data.relays : DEFAULT_RELAYS };
 }
 
-export async function connect(address: string) {
+export async function connect(address: string, user: ProofSigner) {
   const server = parseServer(address);
   // A fresh throwaway key per connection: the CVM "session key". Never the user's key.
   const sessionSigner = new PrivateKeySigner();
@@ -87,10 +92,12 @@ export async function connect(address: string) {
     serverPubkey: server.pubkey,
     encryptionMode: EncryptionMode.REQUIRED, // the server refuses unencrypted messages
     logLevel: 'error',
+    // CEP-75 (section 4); user: the user's signer (section 7)
+    authorization: { signer: user, lifetimeSeconds: 86_400 },
   });
   const client = new Client({ name: 'my-print-client', version: '0.1.0' });
   await client.connect(transport);
-  return { client, server, session: await sessionSigner.getPublicKey() };
+  return { client, transport, server, session: await sessionSigner.getPublicKey() };
 }
 
 // Results: structuredContent (fallback: JSON in content[0].text). isError: content[0].text is a message to show as-is.
@@ -102,9 +109,26 @@ export async function call(client: Client, name: string, args: Record<string, un
 }
 ```
 
-## 4. Log in
+## 4. Sign in
 
-The session key is not the user. Logging in binds the session to the user's Nostr key for 1 hour. Sessions live in server memory, so a server restart signs everyone out.
+The session key is not the user. Signing in binds it to the user's Nostr key, in server memory: a restart signs everyone out (`Sign in again`).
+
+**A. CEP-75 (preferred).** Servers with CEP-75 report `'optional'` from `getServerAuthorizationSupport()`. `authorize()` has the user's signer sign one kind-27519 authorization of the session key (24 h at most, renewed by the transport), and `auth_account` replaces `login`.
+
+```ts
+async function signIn(conn: Awaited<ReturnType<typeof connect>>, user: ProofSigner) {
+  if (!conn.transport.getServerAuthorizationSupport()) return login(conn, user); // B below
+  const me = await user.getPublicKey();
+  const current = await call(conn.client, 'auth_account').catch(() => null);
+  if (current?.pubkey === me) return current;
+  if (!(await conn.transport.authorize())) throw Error('The signer did not authorize this connection');
+  return call(conn.client, 'auth_account'); // → Account
+}
+```
+
+An invalid authorization fails with JSON-RPC error `-32044`. Reconnect to switch users.
+
+**B. Legacy login proof (fallback)**, for 1 hour:
 
 1. `auth_challenge` with `{}` → `{ session, challenge, server }`. Check that `server` is the pubkey you meant and `session` is your session pubkey.
 2. The **user's** signer (NIP-07 extension, NIP-46 bunker, …) signs a kind `21316` event with empty content and exactly the tags below. `created_at` must be within 300 s of the server clock; the challenge is single-use and expires after 300 s.
@@ -134,7 +158,7 @@ async function login(conn: Awaited<ReturnType<typeof connect>>, user: ProofSigne
 }
 ```
 
-Do not publish the proof; pass it to `login` only. When any tool fails with `Sign in again`, run `login` again and retry the call once. `logout` with `{}` ends the session.
+Do not publish the proof. When any tool fails with `Sign in again`, sign in again (A or B) and retry once. `logout` with `{}` ends both kinds of session.
 
 `Account` = `{ pubkey, admin: 0|1, owner: 0|1, enabled: 0|1, printers: "queueA,queueB", daily_jobs }`, plus `invite`, `expires`, `max_jobs` and the prints left for a one-off guest account (older servers omit them).
 
@@ -225,7 +249,7 @@ Keep the same blob for retries: beginning the same id with a new encryption is a
 
 ## 6. Errors to handle (exact strings)
 
-- Any logged-in tool: `Sign in again` (log in again, retry), `Account not enabled on this server`, `Invite expired`, `Invite ended`, `Print server is shutting down`. A guest out of prints gets `Invite used up` from `uploads_begin` and `jobs_submit`.
+- Any logged-in tool: `Sign in again` (sign in again, retry), `Account not enabled on this server`, `Invite expired`, `Invite ended`, `Print server is shutting down`. A guest out of prints gets `Invite used up` from `uploads_begin` and `jobs_submit`.
 - `auth_challenge`: `Too many pending logins`. `login`: `Invalid login proof` (check the tags, the clock and that it is the same connection).
 - `uploads_begin`: `No printer grant`, `Upload conflict`, `Document too large: this print server takes up to N MiB`, `This print server does not download documents`, `Upload limit reached: at most N pending uploads`.
 - `uploads_put`: `Upload unavailable`, `Invalid chunk`, `Conflicting chunk`.
@@ -236,7 +260,7 @@ Timeouts: 20 s per call, 200 s for `jobs_submit` of a blob. Begin at most `max_p
 
 ## 7. Sign-in
 
-The user's signer only signs the kind-21316 proof (and Blossom upload auth for large files). Anything with `getPublicKey()` and `signEvent(template)` works as the `ProofSigner` above.
+The user's signer only signs the sign-in (and Blossom upload auth for large files). Anything with `getPublicKey()` and `signEvent(template)` works as the `ProofSigner` above.
 
 **A. The project's own Nostr login.** If the project already has one (for example the MKStack template's `useCurrentUser()`, whose `user.signer` has `getPublicKey` and `signEvent`), use it. Do not add a second login.
 
@@ -245,11 +269,13 @@ The user's signer only signs the kind-21316 proof (and Blossom upload auth for l
 ```ts
 import '@sigport/elements/define';
 // <sigport-button app-name="My Print App" exclude="readonly,guest"></sigport-button>
-// (or <sigport-signin> for an inline panel). Read-only and guest accounts cannot sign a proof.
+// (or <sigport-signin> for an inline panel). Read-only and guest accounts cannot sign in.
 const el = document.querySelector('sigport-button')!;
 el.addEventListener('sigport-signin', async (e: any) => {
   const account = e.detail.account; // applesauce account: pubkey, signEvent(template)
-  await login(conn, { getPublicKey: async () => account.pubkey, signEvent: (t) => account.signEvent(t) });
+  const user = { getPublicKey: async () => account.pubkey, signEvent: (t) => account.signEvent(t) };
+  conn = await connect(address, user);
+  await signIn(conn, user);
 });
 el.addEventListener('sigport-signout', () => call(conn.client, 'logout'));
 ```

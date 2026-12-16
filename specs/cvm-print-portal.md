@@ -1,6 +1,6 @@
 # Print Portal CVM interface
 
-Status: draft, describes server version `0.3.1` (`server/package.json`).
+Status: draft, describes server version `0.4.0` (`server/package.json`).
 
 This document specifies the ContextVM (CVM) tools a Print Portal server exposes, so that other napplets, clients and compatible servers can interoperate with it. The source of truth is the code; if the two disagree, the code wins and this document should be fixed.
 
@@ -12,8 +12,9 @@ This document specifies the ContextVM (CVM) tools a Print Portal server exposes,
 - **Encryption is required.** The server refuses unencrypted CVM messages.
 - The server is **not announced**: it publishes no server announcement, profile or relay list. A client needs the server address out of band.
 - **Server address.** An `nprofile` carrying the server pubkey and the relays it listens on. A bare 64-character hex pubkey is also accepted, and means the default relays: `wss://relay.contextvm.org` and `wss://bucket.coracle.social`.
-- **Session key.** The pubkey that signs a client's CVM messages is that client's _session key_. It need not be, and usually is not, the user's own key: the user is bound to a session through the login proof (§3).
+- **Session key.** The pubkey that signs a client's CVM messages is that client's _session key_. It need not be, and usually is not, the user's own key: the user is bound to a session key by a CEP-75 authorization or the legacy login proof (§3).
 - **Limits.** The server holds at most 256 concurrent CVM sessions.
+- **CEP-75.** The server supports [CEP-75](https://contextvm.org) transport key authorization in `optional` mode with a 24 h maximum lifetime, and says so in the tags of its first reply (`support_authorization` = `optional`, `authorization_max_lifetime` = `86400`). See §3.1.
 
 ### 1.1 Results and errors
 
@@ -25,22 +26,22 @@ Every tool returns an MCP `CallToolResult`:
 
 Error messages that any authenticated tool may return:
 
-| Message                              | Meaning                                                     |
-| ------------------------------------ | ----------------------------------------------------------- |
-| `Sign in again`                      | No live login for this session key, or it expired (1 hour). |
-| `Account not enabled on this server` | The bound user was removed or disabled.                     |
-| `Invite expired`                     | The bound user is an invite past its expiry (§2.2).         |
-| `Invite ended`                       | The bound user is an invite the owner disabled (§2.2).      |
-| `Administrator required`             | The tool needs `admin` access.                              |
-| `Server owner required`              | The tool needs `owner` access.                              |
-| `Print server is shutting down`      | The server is draining; retry later.                        |
+| Message                              | Meaning                                                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `Sign in again`                      | The session key is not signed in: no live CEP-75 binding, direct identity or legacy login (§3). |
+| `Account not enabled on this server` | The bound user was removed or disabled.                                                         |
+| `Invite expired`                     | The bound user is an invite past its expiry (§2.2).                                             |
+| `Invite ended`                       | The bound user is an invite the owner disabled (§2.2).                                          |
+| `Administrator required`             | The tool needs `admin` access.                                                                  |
+| `Server owner required`              | The tool needs `owner` access.                                                                  |
+| `Print server is shutting down`      | The server is draining; retry later.                                                            |
 
 ### 1.2 Access levels
 
 | Level    | Who may call                                                                                                                |
 | -------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `public` | Any session key; no login needed.                                                                                           |
-| `user`   | A session logged in as an **enabled** account.                                                                              |
+| `user`   | A session key signed in (§3) as an **enabled** account.                                                                     |
 | `admin`  | As `user`, and the account has `admin = 1`.                                                                                 |
 | `owner`  | As `user`, and the account is the server owner (exactly one per server, chosen by the operator's configuration at startup). |
 
@@ -52,12 +53,13 @@ These are defined in `client/src/protocol.ts`, `client/src/formats.ts` and `clie
 
 | Name                     | Value                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `PROOF_KIND`             | `21316`                                                                                                |
+| `PROOF_KIND`             | `21316`, the legacy login proof                                                                        |
+| CEP-75 authorization     | kind `27519`, at most 86400 s (24 h) from its `created_at`                                             |
 | `CHUNK_BYTES`            | `12288` (12 KiB)                                                                                       |
 | `MAX_BYTES`              | `2097152` (2 MiB), the limit for chunked uploads                                                       |
 | Blob limit               | Set by the operator (default 50 MiB, `0` = no downloads); reported as `printers_list().max_blob_bytes` |
 | `MAX_COPIES`             | `10`                                                                                                   |
-| Session lifetime         | 3600 s from login                                                                                      |
+| Legacy session lifetime  | 3600 s from `login`                                                                                    |
 | Challenge lifetime       | 300 s                                                                                                  |
 | Upload lifetime          | 900 s from `uploads_begin`                                                                             |
 | Pending uploads per user | Set by the operator (1–50, default 3); reported as `printers_list().max_pending_uploads`               |
@@ -180,14 +182,34 @@ An unknown key in `options` is a validation error.
 
 An invite is a one-off guest account the owner creates for someone who has no Nostr key yet (`admin_invites_create`, §5.4). The owner's client generates a fresh key pair, sends the server only the public key, and hands the secret key to the guest in a link (see §6). **The server never sees the secret key.** An invite carries an expiry, a job cap or both:
 
-- `expires`: from that moment `login` and every authenticated tool refuse with `Invite expired`, and a session bound to the invite ends at the expiry (the next call gets `Sign in again`). The server also disables expired invites once a minute, so admins see them as disabled; the account row, its jobs and the audit history are kept.
+- `expires`: from that moment `login` and every authenticated tool refuse with `Invite expired`, and a legacy session bound to the invite ends at the expiry (the next call gets `Sign in again`; a CEP-75 binding or direct identity gets `Invite expired`). The server also disables expired invites once a minute, so admins see them as disabled; the account row, its jobs and the audit history are kept.
 - `max_jobs`: jobs over the account's whole life, counted like the daily quota (every job except `rejected` ones). Once used up, `uploads_begin` and `jobs_submit` refuse with `Invite used up`; the guest can still sign in and follow their jobs.
 
 An invite is never an administrator. The owner ends one early by disabling it (`Invite ended`) or removing it. Re-enabling an expired invite does not extend it. Invites also keep the ordinary `daily_jobs` quota.
 
-## 3. Login
+## 3. Sign in
 
-Logging in binds a session key to a user key for one hour. Sessions live in server memory, so a server restart signs everyone out.
+The session key is not the user. Signing in makes a session key act for a user key, in one of three ways. The server tries them in this order on every authenticated call:
+
+1. **CEP-75 authorization** (preferred, §3.1): the user authorizes the session key for up to 24 h.
+2. **Direct identity**: a session key that is itself an enabled account acts as that account, with nothing to sign. This suits clients that hold the user's key, such as a key-based CLI.
+3. **Legacy login** (§3.2): `auth_challenge` and a kind-21316 proof bind the session key for one hour. It stays for clients whose transport they do not own, such as napplets, whose shell runs the CVM connection and cannot attach CEP-75 tags.
+
+In every case, each call is checked again against the account's current row (§1.2), so a removed or disabled account, an expired invite or a lost grant takes effect at once. CEP-75 bindings and legacy sessions live in server memory, so a server restart signs everyone out: the next authenticated call gets `Sign in again`.
+
+### 3.1 CEP-75 authorization
+
+The user's signer signs a kind `27519` authorization event naming the server (`aud`), the session key (`cnf`) and an expiry (`exp`), and the client attaches it, as an `authorization` tag, to an encrypted request from that session key. The server verifies it and binds the session key to the event's `pubkey` until `exp`; from then on it acts as that user. The ContextVM SDK's `NostrClientTransport` implements the client side (its `authorization` option and `authorize()`), and renews the binding in the background before it expires.
+
+- **Lifetime.** `exp - created_at` may be at most 86400 s (24 h). Ask for 24 h: each renewal is another signer prompt.
+- **Freshness.** `created_at` must be at most 600 s old when presented and at most 60 s in the future.
+- **Mode `optional`.** The server never demands an authorization. A session key without a binding is not refused at the transport: its calls reach the tools, which answer `Sign in again` unless the session key is a direct identity or holds a legacy login. That is also what an expired, ended or forgotten (restart) binding gets.
+- **`-32044 Authorization Required`.** The server answers a request with this JSON-RPC error (not a tool result) only when the authorization it carries is invalid (`data.reason` = `invalid`: a bad signature or tag, the wrong `aud` or `cnf`, a lifetime over `data.max_lifetime`, a stale `created_at`, an event older than an early end, or a session key already bound to another user). A client then asks the signer once more, or gives up. To switch users, open a new session key: a key stays tied to the first user it was bound to.
+- **Who am I.** A CEP-75 client never calls `login`, so it calls `auth_account` to learn its account and roles, and to check that the binding (or direct identity) is in place before prompting the signer.
+
+### 3.2 Legacy login
+
+Logging in binds a session key to a user key for one hour.
 
 1. Call `auth_challenge` with the session key.
 2. Have the **user** sign a kind `21316` event with empty `content` and exactly these tags:
@@ -208,6 +230,10 @@ Logging in binds a session key to a user key for one hour. Sessions live in serv
 The server verifies the signature itself, so the proof does not have to be published. The reference napplet publishes it with NAP-OUTBOX to the server's relays only (`toOutbox: false`), because the shell signs through publishing. The proof carries no document information.
 
 A challenge is used once. Asking for a new challenge replaces the previous one for that session.
+
+### 3.3 Sign out
+
+`logout` ends both the session key's legacy login and its CEP-75 binding. An ended binding cannot be restored by any authorization the session key presented before; only a newly signed one can. Removing an account (`admin_users_remove`) ends its legacy sessions and every CEP-75 binding acting for it. A direct identity stays signed in for as long as its account is enabled.
 
 ## 4. Upload and print flow
 
@@ -240,7 +266,7 @@ jobs_submit(id, printer, options?)     → Job                  // the server do
 
 Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
-### 5.1 Public
+### 5.1 Sign in
 
 #### `auth_challenge` (public)
 
@@ -252,11 +278,11 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 
 #### `login` (public)
 
-- **Arguments:** `{ proof: NostrEvent }`, the signed event from §3. Its schema:
+- **Arguments:** `{ proof: NostrEvent }`, the signed event from §3.2. Its schema:
   - `pubkey` and `id`: Hex64.
   - `kind`: 21316.
   - `created_at`: an integer.
-  - `tags`: as in §3.
+  - `tags`: as in §3.2.
   - `content`: `""`.
   - `sig`: 128 hex characters.
 - **Returns:** the user's `Account`.
@@ -268,7 +294,13 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 #### `logout` (public)
 
 - **Arguments:** `{}`
-- **Returns:** `{}`. Ends this session's login; always succeeds.
+- **Returns:** `{}`. Ends this session key's legacy login and its CEP-75 binding (§3.3); always succeeds.
+
+#### `auth_account` (user)
+
+- **Arguments:** `{}`
+- **Returns:** the caller's `Account`, as `login` returns it. A CEP-75 client calls it after authorizing (and before, to skip the signer prompt when the session key is already signed in, §3.1).
+- **Errors:** those of any authenticated tool (§1.1), `Sign in again` when the session key is not signed in.
 
 ### 5.2 Printing (user)
 
@@ -562,7 +594,7 @@ Arguments are a JSON object. "→" gives the `structuredContent` of a success.
 #### `admin_users_remove` (owner)
 
 - **Arguments:** `{ pubkey: Hex64 }`
-- **Returns:** `{}`. Deletes the account and its pending uploads, and signs out its sessions. Job history is kept.
+- **Returns:** `{}`. Deletes the account and its pending uploads, and signs out its legacy sessions and CEP-75 bindings. Job history is kept.
 - **Errors:** `Unknown account`, `Cannot remove the server owner`.
 
 Every owner edit writes an audit row recording the account before and the change.
@@ -573,10 +605,10 @@ Every owner edit writes an audit row recording the account before and the change
 - **Before submitting.** Hash the file and sniff its format locally. Check that the format appears in `printers_list().formats[printer]` before uploading.
 - **Settings.** Offer only the values listed in `printers_list().options[printer]`. The queue's own `default` values make a good initial selection; omit a key to use the queue default.
 - **Status.** Treat `unknown` as "may or may not print". Show it to the user, poll `jobs_get`, and do not resubmit under a fresh id automatically.
-- **Sign-in.** On `Sign in again`, run the login flow (§3) again and retry the call.
+- **Sign-in.** Prefer CEP-75 (§3.1) when the server advertises it and your transport can attach the tag; fall back to the legacy login (§3.2). On `Sign in again`, sign in again the same way and retry the call once.
 - **Timeouts.** The reference napplet uses a 20 s timeout per call, and 200 s for `jobs_submit` of a blob. CUPS lookups can take up to 10 s, plus a second per MiB when handing over a document.
 - **Batches.** Begin at most `printers_list().max_pending_uploads` uploads before submitting them, and queue the rest.
-- **Invite links.** The reference website takes `<site>/invite#key=<nsec>&server=<nprofile>` (optionally `&by=<npub>` and `&name=<server label>`, both informational and untrusted). The secret rides in the fragment, so it never reaches a web server, its logs or a `Referer`; the page removes it from the address bar at once. The link carries no limits: the server is the source of truth, and the guest's app reads them from `login` and `jobs_stats`. Anyone holding the link can print as the guest until the invite ends, so treat it like a password.
+- **Invite links.** The reference website takes `<site>/invite#key=<nsec>&server=<nprofile>` (optionally `&by=<npub>` and `&name=<server label>`, both informational and untrusted). The secret rides in the fragment, so it never reaches a web server, its logs or a `Referer`; the page removes it from the address bar at once. The link carries no limits: the server is the source of truth, and the guest's app reads them from `login` (or `auth_account`) and `jobs_stats`. Anyone holding the link can print as the guest until the invite ends, so treat it like a password.
 - **Large files.** Read `max_blob_bytes` from `printers_list` before accepting a file over `MAX_BYTES`. Keep the blob (urls, key, iv) for a retry: beginning the same `id` with a freshly encrypted blob is an `Upload conflict`.
 
 ## 7. Compatibility
