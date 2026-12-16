@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AUTHORIZATION_DECLINED, type ProofSigner, type SignedEvent } from '@print-portal/client';
-import { ConnectionPool, type Connector } from './connections';
+import { AUTHORIZATION_DECLINED, AUTHORIZATION_KIND, type ProofSigner, type SignedEvent } from '@print-portal/client';
+import type { NostrTransport, NostrTransportOptions } from '@print-portal/client/nostr';
+import { ConnectionPool, sessionConnector, type Connector } from './connections';
+import { loadSession } from './sessions';
 import { describeProblem } from './errors';
 
 const server = { pubkey: 'c'.repeat(64), relays: ['wss://relay.example.com'] };
@@ -160,5 +162,93 @@ describe('ConnectionPool', () => {
     expect(pool.getSnapshot().connections.size).toBe(0);
     expect(pool.getSnapshot().user).toBe('f'.repeat(64));
     await vi.waitFor(() => expect(closed).toHaveBeenCalled());
+  });
+});
+
+/**
+ * A CEP-75 print server held in memory across "page loads": it binds session
+ * keys to users, and like a ContextVM server announces CEP-75 only in its
+ * first reply to a session key. `open` stands in for `nostrTransport`.
+ */
+function cep75Server() {
+  const bound = new Map<string, string>();
+  const announced = new Set<string>();
+  const opened: NostrTransportOptions[] = [];
+  const prompts: number[] = [];
+  const open = async (_server: unknown, options: NostrTransportOptions = {}): Promise<NostrTransport> => {
+    opened.push(options);
+    const session = options.sessionKey!;
+    const support = announced.has(session) ? undefined : 'optional';
+    announced.add(session);
+    return {
+      session,
+      client: { callTool: async () => ({}), close: async () => {} } as unknown as NostrTransport['client'],
+      async call(name) {
+        const answer = (value: unknown) => ({ structuredContent: value, content: [{ type: 'text', text: '' }] });
+        if (name === 'auth_account') {
+          return bound.get(session) === user
+            ? answer(account)
+            : { isError: true, content: [{ type: 'text', text: 'Sign in again' }] };
+        }
+        if (name === 'logout') bound.delete(session);
+        return answer(name === 'printers_list' ? ok.printers_list : {});
+      },
+      close: async () => {},
+      authorization: () => support ?? options.authorization?.serverSupport,
+      async authorize() {
+        const now = Math.floor(Date.now() / 1000);
+        const signer = options.authorization!.signer;
+        const template = { kind: AUTHORIZATION_KIND, created_at: now, content: '', tags: [['exp', String(now + 86_400)]] };
+        prompts.push(template.kind);
+        const event = await signer.signEvent(template);
+        bound.set(session, event.pubkey);
+        return true;
+      },
+    };
+  };
+  return { open, opened, prompts, bound };
+}
+
+describe('sessionConnector', () => {
+  it('reuses the stored session key after a reload, with no signer prompt', async () => {
+    const server75 = cep75Server();
+    const first = new ConnectionPool(sessionConnector({ open: server75.open }));
+    first.setUser({ pubkey: user, signer });
+    first.ensure(server);
+    expect((await settle(first, server.pubkey)).status).toBe('ready');
+    expect(server75.prompts).toEqual([AUTHORIZATION_KIND]);
+    const stored = loadSession(server.pubkey, user);
+    expect(stored).toMatchObject({ secret: server75.opened[0].sessionKey, support: 'optional' });
+    expect(stored!.expires).toBeGreaterThan(Date.now() / 1000 + 86_000);
+
+    // A reload: a new pool, no logout of the old one.
+    const second = new ConnectionPool(sessionConnector({ open: server75.open }));
+    second.setUser({ pubkey: user, signer });
+    second.ensure(server);
+    expect((await settle(second, server.pubkey)).status).toBe('ready');
+    expect(server75.opened[1].sessionKey).toBe(stored!.secret);
+    expect(server75.opened[1].authorization?.serverSupport).toBe('optional');
+    expect(server75.prompts).toHaveLength(1);
+  });
+
+  it('forgets the key once a logout ends its binding, so the next load uses a new one', async () => {
+    const server75 = cep75Server();
+    const pool = new ConnectionPool(sessionConnector({ open: server75.open }));
+    pool.setUser({ pubkey: user, signer });
+    pool.ensure(server);
+    await settle(pool, server.pubkey);
+    expect(loadSession(server.pubkey, user)).toBeDefined();
+
+    // Switching accounts logs out of every server.
+    pool.setUser({ pubkey: 'f'.repeat(64), signer });
+    await vi.waitFor(() => expect(server75.bound.size).toBe(0));
+    expect(loadSession(server.pubkey, user)).toBeUndefined();
+
+    const next = new ConnectionPool(sessionConnector({ open: server75.open }));
+    next.setUser({ pubkey: user, signer });
+    next.ensure(server);
+    await settle(next, server.pubkey);
+    expect(server75.opened[1].sessionKey).not.toBe(server75.opened[0].sessionKey);
+    expect(server75.prompts).toHaveLength(2);
   });
 });

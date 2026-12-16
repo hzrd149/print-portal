@@ -1,12 +1,15 @@
 // One signed-in PrintClient per saved server for the active account. Built
 // lazily: a server is contacted only when a screen asks for it. Switching the
 // account closes every connection; the next screen builds fresh ones.
-import { PrintClient, type LoginStep, type ProofSigner, type Transport } from '@print-portal/client';
+import { bytesToHex } from 'nostr-tools/utils';
+import { generateSecretKey } from 'nostr-tools/pure';
+import { AUTHORIZATION_KIND, PrintClient, type LoginStep, type ProofSigner, type Transport } from '@print-portal/client';
 import { nostrTransport } from '@print-portal/client/nostr';
 import type { Account } from '@print-portal/client/protocol';
 import type { ServerRef } from '@print-portal/client/address';
 import { describeProblem, type Problem } from './errors';
 import { CLIENT_NAME } from './nostr';
+import { forgetSession, loadSession, saveSession, type SessionStorage } from './sessions';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'signing' | 'verifying' | 'ready' | 'error';
 
@@ -49,8 +52,9 @@ export interface PoolSnapshot {
 
 /**
  * Opens a transport to a print server for `user`; tests pass an in-memory one.
- * The default turns on CEP-75 with `user.signer`, the same signer the
- * `PrintClient` gets, so background renewals count as pending signer requests too.
+ * The default (`sessionConnector`) turns on CEP-75 with `user.signer`, the same
+ * signer the `PrintClient` gets, so background renewals count as pending signer
+ * requests too, and reuses a stored session key across reloads.
  */
 export type Connector = (server: ServerRef, user: PoolUser) => Transport | Promise<Transport>;
 
@@ -69,8 +73,55 @@ export type AfterLogin = (client: PrintClient, server: string, user: string) => 
 
 const defaultAfterLogin: AfterLogin = (client) => client.call('printers_list');
 
-const defaultConnector: Connector = (server, user) =>
-  nostrTransport(server, { clientName: CLIENT_NAME, authorization: { signer: user.signer } });
+/**
+ * The default connector: `nostrTransport` with CEP-75 through `user.signer`,
+ * reusing the session key this browser stored for the server and account (see
+ * `./sessions`) while its authorization lasts, so a reload signs in with no
+ * prompt. Each authorization the signer signs for the key, the first or a
+ * background renewal, stores the key with its `exp`; a `logout` call forgets it.
+ * A key the server no longer binds (expired, ended, or a server restart) gets
+ * `Sign in again`, and `PrintClient` authorizes the same key again.
+ */
+export function sessionConnector({
+  open = nostrTransport,
+  storage = localStorage,
+}: { open?: typeof nostrTransport; storage?: SessionStorage } = {}): Connector {
+  return async (server, user) => {
+    const stored = loadSession(server.pubkey, user.pubkey, storage);
+    const secret = stored?.secret ?? bytesToHex(generateSecretKey());
+    let transport: Transport | undefined;
+    const signer: ProofSigner = {
+      getPublicKey: () => user.signer.getPublicKey(),
+      async signEvent(template) {
+        const signed = await user.signer.signEvent(template);
+        const exp = Number(template.tags.find((tag) => tag[0] === 'exp')?.[1]);
+        if (template.kind === AUTHORIZATION_KIND && Number.isFinite(exp)) {
+          // Stored when signed, before the server accepts it: a refused key just
+          // gets `Sign in again` after the next reload and is authorized again.
+          const support = (await transport?.authorization?.()) ?? stored?.support ?? 'optional';
+          saveSession(server.pubkey, user.pubkey, { secret, expires: exp, support }, storage);
+        }
+        return signed;
+      },
+    };
+    const opened = await open(server, {
+      clientName: CLIENT_NAME,
+      sessionKey: secret,
+      authorization: { signer, serverSupport: stored?.support },
+    });
+    transport = opened;
+    return {
+      ...opened,
+      call(name, args, opts) {
+        // Logging out ends the binding on the server: the key is no use any more.
+        if (name === 'logout') forgetSession(server.pubkey, user.pubkey, storage);
+        return opened.call(name, args, opts);
+      },
+    };
+  };
+}
+
+const defaultConnector: Connector = (server, user) => sessionConnector()(server, user);
 
 export class ConnectionPool {
   private connections = new Map<string, Connection>();
