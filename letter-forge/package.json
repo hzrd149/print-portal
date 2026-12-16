@@ -11,8 +11,8 @@
     "deploy": "bun run build && bun ../scripts/napplet-deploy.ts",
     "preview": "bun run --bun vite preview --host 127.0.0.1",
     "test:conformance": "bun run build && bun run --bun napplet-conformance ./dist",
-    "type-check": "tsc -p tsconfig.json",
-    "test": "bun test ./tests && NODE_OPTIONS=--no-webstorage vitest run --passWithNoTests"
+    "type-check": "bun run --bun tsc -p tsconfig.json",
+    "test": "bun test ./tests && bun run --bun vitest run --passWithNoTests"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",

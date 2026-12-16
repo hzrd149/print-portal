@@ -4,12 +4,12 @@
   "version": "0.3.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "type-check": "tsc -b",
-    "lint": "oxlint",
-    "preview": "vite preview",
-    "test": "NODE_OPTIONS=--no-webstorage vitest run",
+    "dev": "bun run --bun vite",
+    "build": "bun run --bun tsc -b && bun run --bun vite build",
+    "type-check": "bun run --bun tsc -b",
+    "lint": "bun run --bun oxlint",
+    "preview": "bun run --bun vite preview",
+    "test": "bun run --bun vitest run",
     "deploy": "WEB_BASE=/ bun run build && cd .. && nsyte deploy ./website/dist --non-interactive --skip-secrets-scan",
     "deploy:dry": "bun run deploy --dry-run"
   },
