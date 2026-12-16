@@ -1,7 +1,7 @@
 // Printing on a Print Portal server: connect and sign in, choose a printer
 // (its margins then drive the design's no-print zone), then either one duplex
 // job or a guided manual flip: side 1, turn the sheet over, side 2.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { identity } from '@napplet/sdk';
 import { LogOutIcon, PlugIcon, PrinterIcon, RotateCwIcon } from 'lucide-react';
 import { sha256Hex } from '@print-portal/client/blob';
@@ -101,6 +101,7 @@ export function ServerPrint({ metrics }: { metrics: MetricsProvider | null }) {
   const [user, setUser] = useState('');
   const [recent, setRecent] = useState<RecentServer[]>([]);
   const [address, setAddress] = useState('');
+  const addressId = useId();
   const [session, setSession] = useState<PrintServerSession | null>(null);
   const [printer, setPrinter] = useState('');
   const [copies, setCopies] = useState(1);
@@ -335,10 +336,13 @@ export function ServerPrint({ metrics }: { metrics: MetricsProvider | null }) {
   if (!session)
     return (
       <fieldset disabled={busy} className="grid gap-2">
-        <label className="grid gap-1">
-          <span className="text-xs text-muted-foreground">Server address (nprofile or hex key)</span>
-          <span className="flex gap-1">
+        <div className="grid gap-1">
+          <label htmlFor={addressId} className="text-xs text-muted-foreground">
+            Server address (nprofile or hex key)
+          </label>
+          <div className="flex gap-1">
             <Input
+              id={addressId}
               value={address}
               placeholder="nprofile1…"
               spellCheck={false}
@@ -349,8 +353,8 @@ export function ServerPrint({ metrics }: { metrics: MetricsProvider | null }) {
               <PlugIcon aria-hidden />
               Connect
             </Button>
-          </span>
-        </label>
+          </div>
+        </div>
         {recent.length > 0 && (
           <div className="flex flex-wrap items-center gap-1">
             <span className="text-xs text-muted-foreground">Recent:</span>
