@@ -18,10 +18,11 @@ Full protocol spec: https://github.com/hzrd149/print-portal/blob/master/specs/cv
 | Name                  | Value                                          |
 | --------------------- | ---------------------------------------------- |
 | `PROOF_KIND`          | `21316` (the legacy login proof)               |
+| `AUTHORIZATION_KIND`  | `27519` (the CEP-75 authorization)             |
 | `CHUNK_BYTES`         | `12288` (12 KiB upload chunks)                 |
 | `MAX_BYTES`           | `2097152` (2 MiB, the largest chunked upload)  |
 | `max_pending_uploads` | from `printers_list`; assume `3` when missing  |
-| CEP-75 authorization  | kind-27519 event, at most 24 h; ask for 24 h   |
+| CEP-75 authorization  | at most 24 h; ask for 24 h                     |
 | Legacy login session  | 1 hour; challenge and proof clock window 300 s |
 | Pending upload        | expires 15 minutes after `uploads_begin`       |
 
@@ -113,7 +114,7 @@ export async function call(client: Client, name: string, args: Record<string, un
 
 The session key is not the user. Signing in binds it to the user's Nostr key, in server memory: a restart signs everyone out (`Sign in again`).
 
-**A. CEP-75 (preferred).** Servers with CEP-75 report `'optional'` from `getServerAuthorizationSupport()`. `authorize()` has the user's signer sign one kind-27519 authorization of the session key (24 h at most, renewed by the transport), and `auth_account` replaces `login`.
+**A. CEP-75 (preferred).** Servers with CEP-75 report `'optional'` from `getServerAuthorizationSupport()`. `authorize()` has the user's signer sign one kind 27519 authorization of the session key (24 h at most, renewed by the transport), and `auth_account` replaces `login`.
 
 ```ts
 async function signIn(conn: Awaited<ReturnType<typeof connect>>, user: ProofSigner) {

@@ -260,14 +260,15 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
   const protocol = await import('../client/src/protocol.ts');
   const quoted = (name) => Number(guide.match(new RegExp(`\\| \`${name}\` +\\| \`(\\d+)\``))?.[1]);
   assert.equal(quoted('PROOF_KIND'), protocol.PROOF_KIND);
+  assert.equal(quoted('AUTHORIZATION_KIND'), protocol.AUTHORIZATION_KIND);
   assert.equal(quoted('CHUNK_BYTES'), protocol.CHUNK_BYTES);
   assert.equal(quoted('MAX_BYTES'), protocol.MAX_BYTES);
   const pending = guide.match(/\| `max_pending_uploads` +\|[^\n]*assume `(\d+)`/)?.[1];
   assert.equal(Number(pending), protocol.DEFAULT_MAX_PENDING_UPLOADS);
   for (const text of [guide, prompts]) {
-    // The login proof's kind (kind-10063 is the user's Blossom server list).
+    // The login proof's or the CEP-75 authorization's kind (kind-10063 is the user's Blossom server list).
     for (const [, a, b] of text.matchAll(/\bkind(?::\s*|\s+`?)(\d{5})|\bkind-(\d{5}) proof/g)) {
-      assert.equal(Number(a ?? b), protocol.PROOF_KIND);
+      assert.ok([protocol.PROOF_KIND, protocol.AUTHORIZATION_KIND].includes(Number(a ?? b)), `unknown kind ${a ?? b}`);
     }
     for (const [, a, b] of text.matchAll(/\b(\d+)-byte chunk|pos \+= (\d+)/g)) {
       assert.equal(Number(a ?? b), protocol.CHUNK_BYTES);
@@ -283,6 +284,12 @@ test('keeps the "build your own client" guide in step with the tools, the spec a
   const clientDeps = JSON.parse(sources.get('client/package.json')).dependencies;
   for (const [, name, range] of guide.matchAll(/(@?[a-z0-9-]+(?:\/[a-z0-9-]+)?)@(\^[\d.]+)/g)) {
     if (clientDeps[name]) assert.equal(range, clientDeps[name], `${name} range in context.md`);
+  }
+  // Aliased packages (`@contextvm/sdk@npm:@hzrd149/contextvm-sdk@<version>`) carry the whole spec.
+  for (const text of [guide, prompts]) {
+    for (const [, name, spec] of text.matchAll(/(@?[a-z0-9-]+(?:\/[a-z0-9-]+)?)@(npm:@?[a-z0-9-]+(?:\/[a-z0-9-]+)?@[\w.^~-]+)/g)) {
+      assert.equal(spec, clientDeps[name], `${name} alias in the guide or prompts`);
+    }
   }
 
   // Every error the guide lists comes from the server or the shared modules.
