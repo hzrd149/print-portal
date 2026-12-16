@@ -121,7 +121,8 @@ async function signIn(conn: Awaited<ReturnType<typeof connect>>, user: ProofSign
   const me = await user.getPublicKey();
   const current = await call(conn.client, 'auth_account').catch(() => null);
   if (current?.pubkey === me) return current;
-  if (!(await conn.transport.authorize())) throw Error('The signer did not authorize this connection');
+  // A declined or failed authorization (signer policy, slow approval, skewed clock): use the legacy proof.
+  if (!(await conn.transport.authorize().catch(() => false))) return login(conn, user); // B below
   return call(conn.client, 'auth_account'); // → Account
 }
 ```

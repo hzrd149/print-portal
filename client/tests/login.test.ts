@@ -7,7 +7,7 @@ import { InMemoryTransport } from '@contextvm/mcp-sdk/inMemory.js';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { makeServer } from '../../server/src/cvm.ts';
 import type { Portal } from '../../server/src/portal.ts';
-import { AUTHORIZATION_DECLINED, PrintClient, type Transport } from '../src/client.ts';
+import { AUTHORIZATION_DECLINED, PrintClient, type ProofSigner, type Transport } from '../src/client.ts';
 import { PROOF_KIND } from '../src/protocol.ts';
 import { mcpTransport } from '../src/nostr.ts';
 import { setup } from './harness.ts';
@@ -78,11 +78,61 @@ test('CEP-75: a binding the server still holds, or a direct identity, needs no p
   expect(signer.signed).toBe(0);
 });
 
-test('CEP-75: a declined authorization throws the fixed error', async () => {
+/** Wrap a signer to record the kinds it signs, and optionally refuse one. */
+function recording(signer: ProofSigner, refuse?: number) {
+  const kinds: number[] = [];
+  const wrapped: ProofSigner = {
+    getPublicKey: () => signer.getPublicKey(),
+    signEvent: async (template) => {
+      kinds.push(template.kind);
+      if (template.kind === refuse) throw Error('User rejected the request');
+      return signer.signEvent(template);
+    },
+  };
+  return { kinds, signer: wrapped };
+}
+
+test('CEP-75: a failed authorization against an optional server falls back to the legacy proof', async () => {
   const { portal, serverKey, signer, user } = setup();
   const link = await cep75Link(serverKey, portal, user, { accept: false });
+  const rec = recording(signer);
+  const print = new PrintClient({ pubkey: serverKey }, link.transport, rec.signer);
+  const steps: string[] = [];
+  expect((await print.login((s) => steps.push(s))).pubkey).toBe(user);
+  expect(steps).toEqual(['contact', 'sign', 'sign', 'verify']);
+  expect(link.authorized()).toBe(1);
+  expect(rec.kinds).toEqual([PROOF_KIND]);
+  expect((await print.call('printers_list')).printers).toEqual(['office', 'lab']);
+  // Later sign ins on this client go straight to the legacy proof.
+  await print.login();
+  expect(link.authorized()).toBe(1);
+  expect(rec.kinds).toEqual([PROOF_KIND, PROOF_KIND]);
+});
+
+test('CEP-75: an authorize() that throws also falls back to the legacy proof', async () => {
+  const { portal, serverKey, signer, user } = setup();
+  const link = await cep75Link(serverKey, portal, user);
+  link.transport.authorize = () => Promise.reject(Error('ping timed out'));
+  const print = new PrintClient({ pubkey: serverKey }, link.transport, signer);
+  expect((await print.login()).pubkey).toBe(user);
+  expect(signer.signed).toBe(1);
+});
+
+test('CEP-75: when the fallback proof is refused too, the legacy signer error surfaces', async () => {
+  const { portal, serverKey, signer, user } = setup();
+  const link = await cep75Link(serverKey, portal, user, { accept: false });
+  const rec = recording(signer, PROOF_KIND);
+  const print = new PrintClient({ pubkey: serverKey }, link.transport, rec.signer);
+  await expect(print.login()).rejects.toThrow('User rejected the request');
+  expect(print.account).toBeUndefined();
+});
+
+test('CEP-75: a server that requires it gets no fallback: the fixed error', async () => {
+  const { portal, serverKey, signer, user } = setup();
+  const link = await cep75Link(serverKey, portal, user, { accept: false, advertise: 'required' });
   const print = new PrintClient({ pubkey: serverKey }, link.transport, signer);
   await expect(print.login()).rejects.toThrow(AUTHORIZATION_DECLINED);
+  expect(signer.signed).toBe(0);
   expect(print.account).toBeUndefined();
 });
 

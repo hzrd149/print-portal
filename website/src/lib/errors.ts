@@ -46,12 +46,16 @@ const rules: [RegExp, ProblemKind, string, string][] = [
     'It may be offline, or its relays may be busy. Check the address and try again in a moment.',
   ],
   [
-    // CEP-75: AUTHORIZATION_DECLINED from the client, or the server's -32044
-    // "Authorization Required" when a renewal was declined mid-session.
-    /did not authorize this connection|authorization required|-32044/i,
+    // CEP-75: AUTHORIZATION_DECLINED from the client (only against a server that
+    // requires CEP-75; an optional one falls back to the legacy proof), or a
+    // -32044 "Authorization Required", which answers an invalid presented
+    // authorization or comes from a third-party server in `required` mode. In
+    // optional mode a declined renewal just lets the binding expire, and the
+    // next call gets `Sign in again`.
+    /could not authorize this connection|did not authorize this connection|authorization required|-32044/i,
     'signer',
-    "Your signer didn't authorize this connection",
-    'Approve the Print Portal sign-in request in your signer, then try again.',
+    "Your signer couldn't authorize this connection",
+    "Approve the Print Portal sign-in request in your signer, and check that this device's clock is right, then try again.",
   ],
   [
     /signer|reject|denied|cancel|user canceled|abort|extension/i,

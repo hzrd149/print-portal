@@ -103,7 +103,7 @@ describe('ConnectionPool', () => {
     expect(spy).toHaveBeenCalledWith(server, { pubkey: user, signer });
   });
 
-  it('signs in with CEP-75 when the transport supports it, and explains a declined authorization', async () => {
+  it('falls back to the legacy proof when a CEP-75 authorization fails against an optional server', async () => {
     const { connector, calls } = fakeConnector({ ...ok, auth_account: Error('Sign in again') });
     const authorize = vi.fn(async () => false);
     const cep75: Connector = async (ref, u) => ({
@@ -116,17 +116,36 @@ describe('ConnectionPool', () => {
     pool.ensure(server);
     const conn = await settle(pool, server.pubkey);
     expect(authorize).toHaveBeenCalledOnce();
-    expect(calls[0]).toBe('auth_account');
-    expect(calls).not.toContain('login');
-    expect(conn.status).toBe('error');
-    expect(conn.problem?.kind).toBe('signer');
-    expect(conn.problem?.title).toBe("Your signer didn't authorize this connection");
-    expect(conn.problem?.detail).toBe(AUTHORIZATION_DECLINED);
+    expect(calls).toEqual(['auth_account', 'auth_challenge', 'login', 'printers_list']);
+    expect(conn.status).toBe('ready');
+    expect(conn.account).toEqual(account);
   });
 
-  it('words a CEP-75 Authorization Required error like a declined authorization', () => {
+  it('explains a failed authorization when the server requires CEP-75', async () => {
+    const { connector, calls } = fakeConnector({ ...ok, auth_account: Error('Sign in again') });
+    const cep75: Connector = async (ref, u) => ({
+      ...(await connector(ref, u)),
+      authorization: () => 'required',
+      authorize: async () => false,
+    });
+    const pool = new ConnectionPool(cep75);
+    pool.setUser({ pubkey: user, signer });
+    pool.ensure(server);
+    const conn = await settle(pool, server.pubkey);
+    expect(calls).not.toContain('login');
+    expect(conn.status).toBe('error');
+    expect(conn.problem).toMatchObject({
+      kind: 'signer',
+      title: "Your signer couldn't authorize this connection",
+      detail: AUTHORIZATION_DECLINED,
+    });
+    expect(conn.problem?.hint).toMatch(/approve/i);
+    expect(conn.problem?.hint).toMatch(/clock/i);
+  });
+
+  it('words a CEP-75 Authorization Required error like a failed authorization', () => {
     expect(describeProblem(Error('MCP error -32044: Authorization Required')).title).toBe(
-      "Your signer didn't authorize this connection",
+      "Your signer couldn't authorize this connection",
     );
   });
 

@@ -115,8 +115,13 @@ export type Upload = { kind: 'chunks'; bytes: Uint8Array } | { kind: 'blob'; blo
 /** The server's answer when a session is unknown or expired. */
 export const SESSION_EXPIRED = 'Sign in again';
 
-/** What `login` throws when the user's signer declined (or failed) to authorize the connection (CEP-75). */
-export const AUTHORIZATION_DECLINED = 'The signer did not authorize this connection';
+/**
+ * What `login` throws when a server that requires CEP-75 did not accept an
+ * authorization: the signer declined or failed, the approval took too long, or
+ * the clocks disagree. Against an `optional` server `login` falls back to the
+ * legacy proof instead.
+ */
+export const AUTHORIZATION_DECLINED = 'The signer could not authorize this connection';
 
 /** The print portal tools, with sign in, automatic re-login and the upload loop. */
 export class PrintClient {
@@ -129,6 +134,8 @@ export class PrintClient {
   private readonly signer: ProofSigner;
   private user?: string;
   private relogin?: Promise<Account>;
+  /** Set once a CEP-75 authorization failed against an `optional` server: later sign ins use the legacy proof. */
+  private legacyOnly = false;
 
   /**
    * A client for one print server, not signed in yet: call `login()` first.
@@ -175,12 +182,21 @@ export class PrintClient {
   /**
    * Sign in; `onStep` hears each phase as it starts. Uses CEP-75 when the
    * transport reports that the server supports it (the signer signs one
-   * kind-27519 authorization), else the legacy kind-21316 proof.
+   * kind-27519 authorization), else the legacy kind-21316 proof. When the
+   * authorization fails against an `optional` server (declined, refused by a
+   * signer policy, too slow, a skewed clock), it falls back to the legacy
+   * proof, and this client keeps using it for later sign ins.
    */
   async login(onStep?: (step: LoginStep) => void): Promise<Account> {
     const { transport } = this;
-    if (transport.authorize && transport.authorization?.()) return this.authorize(transport.authorize, onStep);
+    const mode = transport.authorize && !this.legacyOnly ? transport.authorization?.() : undefined;
+    if (mode && transport.authorize) return this.authorize(transport.authorize, mode, onStep);
     onStep?.('contact');
+    return this.prove(onStep);
+  }
+
+  /** The legacy sign in: a kind-21316 proof for the server's challenge. */
+  private async prove(onStep?: (step: LoginStep) => void): Promise<Account> {
     const user = await this.pubkey();
     const c = await this.call('auth_challenge', {}, { timeoutMs: 30_000, retry: false });
     if (c.server !== this.server.pubkey) throw Error('Unexpected server identity');
@@ -205,7 +221,11 @@ export class PrintClient {
   }
 
   /** CEP-75 sign in: authorize the transport key, then ask the server who that made us. */
-  private async authorize(authorize: () => Promise<boolean>, onStep?: (step: LoginStep) => void): Promise<Account> {
+  private async authorize(
+    authorize: () => Promise<boolean>,
+    mode: 'required' | 'optional',
+    onStep?: (step: LoginStep) => void,
+  ): Promise<Account> {
     onStep?.('contact');
     const user = await this.pubkey();
     // A binding the server still holds, or a session key that is the user's own
@@ -218,7 +238,17 @@ export class PrintClient {
     }
     if (current?.pubkey === user) return (this.account = current);
     onStep?.('sign');
-    if (!(await authorize.call(this.transport))) throw Error(AUTHORIZATION_DECLINED);
+    let failure: unknown;
+    const accepted = await authorize.call(this.transport).catch((error: unknown) => {
+      failure = error;
+      return false;
+    });
+    if (!accepted) {
+      if (mode === 'required') throw failure ?? Error(AUTHORIZATION_DECLINED);
+      // `optional`: the legacy proof still works (its own errors, such as a refused signature, surface as usual).
+      this.legacyOnly = true;
+      return this.prove(onStep);
+    }
     onStep?.('verify');
     const account = await this.call('auth_account', {}, { retry: false });
     if (account.pubkey !== user) throw Error('The signer signed with a different key');

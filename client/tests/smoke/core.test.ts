@@ -26,7 +26,7 @@ const SESSION = 'c'.repeat(64);
  * With `cep75`, the transport advertises CEP-75 and its `authorize()` accepts
  * or declines, standing in for the user's signer and the server.
  */
-function fakeServer(cep75?: 'accept' | 'decline') {
+function fakeServer(cep75?: 'accept' | 'decline', mode: 'optional' | 'required' = 'optional') {
   const uploads = new Map<string, { size: number; chunks: Map<number, string> }>();
   const jobs = new Map<string, Job>();
   let loggedIn = false;
@@ -94,7 +94,7 @@ function fakeServer(cep75?: 'accept' | 'decline') {
     },
     ...(cep75
       ? {
-          authorization: () => 'optional' as const,
+          authorization: () => mode,
           authorize: async () => (loggedIn = cep75 === 'accept'),
         }
       : {}),
@@ -165,7 +165,13 @@ test('signs in with CEP-75 when the transport reports server support', async () 
   assert.deepEqual(kinds, []); // The transport's authorize() asks the signer, not the client.
   assert.equal(client.account?.pubkey, USER);
 
-  const declined = new PrintClient({ pubkey: SERVER }, fakeServer('decline').transport, counting);
+  // A failed authorization against an optional server falls back to the legacy proof.
+  const fallback = new PrintClient({ pubkey: SERVER }, fakeServer('decline').transport, counting);
+  assert.equal((await fallback.login()).pubkey, USER);
+  assert.deepEqual(kinds, [PROOF_KIND]);
+
+  // A server that requires CEP-75 leaves no fallback.
+  const declined = new PrintClient({ pubkey: SERVER }, fakeServer('decline', 'required').transport, counting);
   await assert.rejects(declined.login(), { message: AUTHORIZATION_DECLINED });
-  assert.deepEqual(kinds, []);
+  assert.deepEqual(kinds, [PROOF_KIND]);
 });

@@ -8,12 +8,10 @@ import { EncryptionMode, type RelayHandler } from '@contextvm/sdk/core';
 import { matchFilters, type Event, type Filter } from 'nostr-tools';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { makeServer } from '../../server/src/cvm.ts';
-import { AUTHORIZATION_DECLINED, PROOF_KIND, type ProofSigner } from '../src/index.ts';
+import { AUTHORIZATION_KIND, PROOF_KIND, type ProofSigner } from '../src/index.ts';
 import { connect, nostrTransport } from '../src/nostr.ts';
 import { PrintClient } from '../src/client.ts';
 import { setup } from './harness.ts';
-
-const AUTHORIZATION_KIND = 27519;
 
 /** One in-memory relay: every handler on it sees every event published after it subscribed. */
 class Bus {
@@ -154,13 +152,31 @@ test('direct identity: a session key that is the user signs in with no prompt', 
   expect((await client.call('printers_list')).printers).toEqual(['office']);
 }, 20_000);
 
-test('a declined authorization throws the fixed error', async () => {
-  const { bus, ref, signer } = await serve(true);
+test('a declined authorization falls back to the legacy proof against an optional server', async () => {
+  const { bus, ref, signer, user } = await serve(true);
   const rec = recording(signer, AUTHORIZATION_KIND);
   const client = await connect(ref, rec.signer, { relayPool: bus.handler() });
   cleanup.push(async () => client.transport.close?.());
-  await expect(client.login()).rejects.toThrow(AUTHORIZATION_DECLINED);
-  expect(rec.kinds).toEqual([AUTHORIZATION_KIND]);
+  expect((await client.login()).pubkey).toBe(user);
+  expect(rec.kinds).toEqual([AUTHORIZATION_KIND, PROOF_KIND]);
+  expect((await client.call('printers_list')).printers).toEqual(['office', 'lab']);
+}, 20_000);
+
+test('a signer failure that is not a decline also falls back to the legacy proof', async () => {
+  const { bus, ref, signer, user } = await serve(true);
+  const kinds: number[] = [];
+  const flaky: ProofSigner = {
+    getPublicKey: () => signer.getPublicKey(),
+    signEvent: async (template) => {
+      kinds.push(template.kind);
+      if (template.kind === AUTHORIZATION_KIND) throw Error('bunker relay timed out');
+      return signer.signEvent(template);
+    },
+  };
+  const client = await connect(ref, flaky, { relayPool: bus.handler() });
+  cleanup.push(async () => client.transport.close?.());
+  expect((await client.login()).pubkey).toBe(user);
+  expect(kinds).toEqual([AUTHORIZATION_KIND, PROOF_KIND]);
 }, 20_000);
 
 test('a client-supplied authPubkey is stripped: it signs no one in', async () => {
