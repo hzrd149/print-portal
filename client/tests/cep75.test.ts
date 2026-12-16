@@ -187,3 +187,36 @@ test('a client-supplied authPubkey is stripped: it signs no one in', async () =>
   expect(result.isError).toBe(true);
   expect(result.content).toEqual([{ type: 'text', text: 'Sign in again' }]);
 }, 20_000);
+
+test('a reused sessionKey signs in again with no prompt while the server holds its binding', async () => {
+  const { bus, ref, signer, user, transport: server } = await serve(true);
+  const sessionKey = Buffer.from(generateSecretKey()).toString('hex');
+  const first = recording(signer);
+  const a = await connect(ref, first.signer, { relayPool: bus.handler(), sessionKey });
+  expect((await a.login()).pubkey).toBe(user);
+  expect(first.kinds).toEqual([AUTHORIZATION_KIND]);
+  // The server announces CEP-75 only to the first connection with a key, so keep it with the key.
+  const support = await a.transport.authorization?.();
+  expect(support).toBe('optional');
+  // A page reload: the old transport goes away without logging out.
+  await a.transport.close?.();
+  // The new client's `initialize` matches the old one byte for byte; signed in
+  // the same second it would be the same event, which the server drops as a replay.
+  await Bun.sleep(1100);
+
+  const again = recording({
+    getPublicKey: () => signer.getPublicKey(),
+    signEvent: () => Promise.reject(Error('no prompt expected')),
+  });
+  const b = await connect(ref, again.signer, {
+    relayPool: bus.handler(),
+    sessionKey,
+    authorization: { signer: again.signer, serverSupport: support },
+  });
+  cleanup.push(async () => b.transport.close?.());
+  expect(b.transport.session).toBe(a.transport.session);
+  expect((await b.login()).pubkey).toBe(user);
+  expect(again.kinds).toEqual([]);
+  expect((await b.call('printers_list')).printers).toEqual(['office', 'lab']);
+  expect(server.getAuthorizedIdentity(b.transport.session!)).toBe(user);
+}, 20_000);

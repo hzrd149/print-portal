@@ -86,7 +86,7 @@ try {
 
 Two keys are involved, and they are usually different:
 
-- The **session key** signs and encrypts the ContextVM messages. `nostrTransport` makes a throwaway one per connection (or takes yours as `sessionSigner`); in a napplet the shell owns it.
+- The **session key** signs and encrypts the ContextVM messages. `nostrTransport` makes a throwaway one per connection (or takes yours as `sessionSigner` or `sessionKey`); in a napplet the shell owns it.
 - The **user key** is the allowlisted npub. It signs exactly one event per sign in, which binds the session key to the user: a CEP-75 authorization (ContextVM's transport key authorization, kind 27519) when the server supports it, else the legacy kind-21316 login proof.
 
 `client.login(onStep?)` picks the sign in by what the transport reports, and returns the `Account`:
@@ -274,7 +274,9 @@ const job = await client.print(doc, {
 });
 ```
 
-`nostrTransport(server, options)` takes `clientName` and `clientVersion` (what the server sees in the MCP handshake), `sessionSigner` (a ContextVM `NostrSigner` with NIP-44 to use as the session key instead of a throwaway one) and `relayPool` (a ContextVM `RelayHandler` to share connections). It always requires encryption.
+`nostrTransport(server, options)` takes `clientName` and `clientVersion` (what the server sees in the MCP handshake), `sessionSigner` (a ContextVM `NostrSigner` with NIP-44 to use as the session key instead of a throwaway one), `sessionKey` (the hex secret of a session key to reuse, when no `sessionSigner` is given) and `relayPool` (a ContextVM `RelayHandler` to share connections). It always requires encryption.
+
+To sign in again after a restart or page reload without a signer prompt, reuse the session key while the server still binds it: store the secret with the authorization's `exp` (the `exp` tag of the kind-27519 event your signer signs) and pass it back as `sessionKey`. A ContextVM server announces CEP-75 only in its first reply to a session key, so also keep what `transport.authorization()` reported and pass it back as `authorization.serverSupport`; otherwise `login()` sends the legacy proof. `login()` then finds the binding through `auth_account`; once it has expired or ended, the server answers `Sign in again` and `login()` authorizes the same key again. The secret is only a session key, not the user's key, and the grant behind it lasts at most the server's `maxLifetimeSeconds` (24 hours on a Print Portal server).
 
 ## Napplet
 

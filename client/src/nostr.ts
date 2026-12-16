@@ -33,6 +33,13 @@ export interface NostrTransportOptions {
    * A throwaway `PrivateKeySigner` by default; it is not the user's key.
    */
   sessionSigner?: NostrSigner;
+  /**
+   * The session key's secret, hex, when `sessionSigner` is not given: reuse a
+   * key the server still holds a sign-in for (a CEP-75 binding until its
+   * expiry, or a legacy session) to sign in again with no prompt, e.g. after a
+   * page reload. Store it no longer than that sign-in lasts.
+   */
+  sessionKey?: string;
   /** The relay pool; by default one on the server's relays. */
   relayPool?: RelayHandler;
   /** The MCP client name the server sees, e.g. 'print-portal-web'. */
@@ -54,6 +61,14 @@ export interface AuthorizationOptions {
   signer: ProofSigner;
   /** How long one authorization lasts, in seconds (the server may cap it); 24 hours by default. */
   lifetimeSeconds?: number;
+  /**
+   * The server's CEP-75 advertisement (`transport.authorization()`) remembered
+   * from an earlier connection with the same `sessionKey`. A ContextVM server
+   * announces CEP-75 only in its first reply to a session key, so a transport
+   * that reuses one does not hear it again; without this, `login` would send
+   * the legacy proof instead of checking the binding the server still holds.
+   */
+  serverSupport?: 'required' | 'optional';
 }
 
 /** How long a CEP-75 authorization asks to last: 24 hours, the print server's maximum. */
@@ -112,7 +127,7 @@ export async function nostrTransport(server: ServerRef, options: NostrTransportO
       import('@contextvm/sdk/relay'),
       import('@contextvm/sdk/core'),
     ]);
-  const signer = options.sessionSigner ?? new PrivateKeySigner();
+  const signer = options.sessionSigner ?? new PrivateKeySigner(options.sessionKey);
   const transport = new NostrClientTransport({
     signer,
     relayHandler: options.relayPool ?? new ApplesauceRelayPool(server.relays ?? []),
@@ -131,15 +146,16 @@ export async function nostrTransport(server: ServerRef, options: NostrTransportO
   });
   const client = new Client({
     name: options.clientName ?? 'print-portal-client',
-    version: options.clientVersion ?? '0.4.0',
+    version: options.clientVersion ?? '0.4.1',
   });
   await client.connect(transport as McpTransport);
   const base = mcpTransport(client, await signer.getPublicKey());
   if (!options.authorization) return base;
   return {
     ...base,
-    // Learned from the server's reply to `initialize`, so known by now.
-    authorization: () => transport.getServerAuthorizationSupport(),
+    // Learned from the server's reply to `initialize`, so known by now (unless
+    // the session key is reused: the server announces it once per key).
+    authorization: () => transport.getServerAuthorizationSupport() ?? options.authorization?.serverSupport,
     authorize: () => transport.authorize(),
   };
 }
