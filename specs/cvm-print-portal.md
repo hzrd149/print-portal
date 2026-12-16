@@ -192,8 +192,8 @@ An invite is never an administrator. The owner ends one early by disabling it (`
 The session key is not the user. Signing in makes a session key act for a user key, in one of three ways. The server tries them in this order on every authenticated call:
 
 1. **CEP-75 authorization** (preferred, §3.1): the user authorizes the session key for up to 24 h.
-2. **Direct identity**: a session key that is itself an enabled account acts as that account, with nothing to sign. This suits clients that hold the user's key, such as a key-based CLI.
-3. **Legacy login** (§3.2): `auth_challenge` and a kind-21316 proof bind the session key for one hour. It stays for clients whose transport they do not own, such as napplets, whose shell runs the CVM connection and cannot attach CEP-75 tags.
+2. **Legacy login** (§3.2): `auth_challenge` and a kind-21316 proof bind the session key for one hour. It stays for clients whose transport they do not own, such as napplets, whose shell runs the CVM connection and cannot attach CEP-75 tags, and as the fallback when a CEP-75 authorization fails.
+3. **Direct identity**: a session key that is itself an enabled account acts as that account, with nothing to sign. This suits clients that hold the user's key, such as a key-based CLI. A legacy login from that key as another user takes precedence over it until `logout` or its expiry.
 
 In every case, each call is checked again against the account's current row (§1.2), so a removed or disabled account, an expired invite or a lost grant takes effect at once. CEP-75 bindings and legacy sessions live in server memory, so a server restart signs everyone out: the next authenticated call gets `Sign in again`.
 

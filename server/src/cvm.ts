@@ -65,15 +65,19 @@ export function makeServer(portal: Portal, serverKey: string, auth?: AuthHooks) 
         if (access !== 'public') {
           // The transport strips any `authPubkey` a client sends and injects the
           // CEP-75 identity it verified (a bound user, or a direct identity).
-          const authorized = key.safeParse(extra._meta?.authPubkey);
-          if (authorized.success) actor = authorized.data;
-          else {
-            const binding = sessions.get(session);
-            if (!binding || binding.expires <= Date.now()) throw Error('Sign in again');
-            actor = binding.user;
-          }
+          // Precedence: a CEP-75 binding to another identity, then a legacy
+          // login, then the session key's own identity, so a direct identity
+          // never overrides an explicit legacy login as someone else.
+          const parsed = key.safeParse(extra._meta?.authPubkey);
+          const authorized = parsed.success ? parsed.data : undefined;
+          const binding = sessions.get(session);
+          const legacy = binding && binding.expires > Date.now() ? binding.user : undefined;
+          const viaCep75 = authorized !== undefined && (authorized !== session || !legacy);
+          if (viaCep75) actor = authorized;
+          else if (legacy) actor = legacy;
+          else throw Error('Sign in again');
           const account = portal.user(actor);
-          if (authorized.success && announced.get(session) !== actor) {
+          if (viaCep75 && announced.get(session) !== actor) {
             if (announced.size >= 4096) announced.clear();
             announced.set(session, actor);
             console.log(`Login: ${who(actor)} (${role(account)}, ${actor === session ? 'direct identity' : 'CEP-75'})`);

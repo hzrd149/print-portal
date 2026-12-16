@@ -348,3 +348,74 @@ test('CEP-75: the transport-injected authPubkey signs a user in; logout and remo
     await client.close();
   }
 });
+
+test('CEP-75: a binding to another identity beats a legacy login, which beats a direct identity', async () => {
+  using db = new Database(':memory:');
+  const portal = new Portal(db, ['office'], {
+    submit: async () => 1,
+    formats: async () => [],
+    capabilities: async () => NO_CAPABILITIES,
+    inspect: async () => ({ status: 'queued' }),
+    finished: async () => new Map(),
+  });
+  const ownerSecret = generateSecretKey(),
+    memberSecret = generateSecretKey(),
+    third = getPublicKey(generateSecretKey()),
+    serverKey = getPublicKey(generateSecretKey());
+  const owner = getPublicKey(ownerSecret),
+    member = getPublicKey(memberSecret);
+  portal.setOwner(owner);
+  portal.edit(owner, member, { create: true, printers: ['office'] });
+  portal.edit(owner, third, { create: true });
+  const server = makeServer(portal, serverKey);
+  const client = new Client({ name: 'test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  async function call(transport: string, authPubkey: string | undefined, name: string, args = {}) {
+    const r = await client.callTool({
+      name,
+      arguments: args,
+      _meta: { clientPubkey: transport, ...(authPubkey ? { authPubkey } : {}) },
+    });
+    if (r.isError) throw Error((r.content as { text: string }[])[0]!.text);
+    return r.structuredContent as Record<string, unknown>;
+  }
+  // The session key is the owner's own key (a direct identity) and signs in, legacy, as the member.
+  async function legacyLogin(session: string, authPubkey: string | undefined, secret: Uint8Array) {
+    const { challenge } = await call(session, authPubkey, 'auth_challenge');
+    const proof = finalizeEvent(
+      {
+        kind: PROOF_KIND,
+        content: '',
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [
+          ['p', serverKey],
+          ['session', session],
+          ['alt', 'Print Portal login'],
+          ['challenge', String(challenge)],
+        ],
+      },
+      secret,
+    );
+    return call(session, authPubkey, 'login', { proof });
+  }
+  try {
+    expect(await call(owner, owner, 'auth_account')).toMatchObject({ pubkey: owner });
+    await legacyLogin(owner, owner, memberSecret);
+    // The explicit legacy login wins over the session key's own identity.
+    expect(await call(owner, owner, 'auth_account')).toMatchObject({ pubkey: member });
+    await expect(call(owner, owner, 'admin_users_list')).rejects.toThrow('Server owner required');
+    // A CEP-75 binding to another identity wins over the legacy login.
+    expect(await call(owner, third, 'auth_account')).toMatchObject({ pubkey: third });
+    // logout ends the legacy login; the direct identity applies again.
+    await call(owner, owner, 'logout');
+    expect(await call(owner, owner, 'auth_account')).toMatchObject({ pubkey: owner });
+    // A legacy session without any CEP-75 identity still works.
+    const plain = getPublicKey(generateSecretKey());
+    await legacyLogin(plain, undefined, ownerSecret);
+    expect(await call(plain, undefined, 'auth_account')).toMatchObject({ pubkey: owner });
+  } finally {
+    await client.close();
+  }
+});
