@@ -17,7 +17,7 @@ import { SimplePool } from 'nostr-tools/pool';
 import { bytesToHex, hexToBytes, isHex32 } from 'nostr-tools/utils';
 import { decodeNbunksec, encodeNbunksec } from 'applesauce-signers/helpers/nbunksec';
 import type { ProofSigner } from '@print-portal/client';
-import { PROOF_KIND } from '@print-portal/client/protocol';
+import { AUTHORIZATION_KIND, PROOF_KIND } from '@print-portal/client/protocol';
 
 export function privateDir(path: string) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -85,8 +85,8 @@ export function startPairing(signal: AbortSignal) {
     clientPubkey: getPublicKey(key),
     relays: ['wss://bucket.coracle.social'],
     name: 'Print Portal Gateway',
-    // Login proof and Blossom authorization for large documents.
-    perms: ['get_public_key', `sign_event:${PROOF_KIND}`, 'sign_event:24242'],
+    // CEP-75 authorization, the legacy login proof and Blossom authorization for large documents.
+    perms: ['get_public_key', `sign_event:${AUTHORIZATION_KIND}`, `sign_event:${PROOF_KIND}`, 'sign_event:24242'],
     secret: crypto.randomUUID(),
   });
   const credential = BunkerSigner.fromURI(key, uri, { pool, skipSwitchRelays: true }, signal)

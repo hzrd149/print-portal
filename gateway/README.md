@@ -67,7 +67,7 @@ To replace the gateway’s single identity, drain active jobs, then choose an op
 
 - **Generate new nsec** creates a fresh local key. The key stays in the private credential file; Settings shows its npub.
 - **Replace identity** accepts a pasted nsec, an existing `nbunksec` signer session, or a preauthorized `bunker://` URI. The gateway does not open interactive signer approval URLs.
-- **Pair with a remote signer** gives you a `nostrconnect://` link to copy into your signer. Approve it, then choose **Finish pairing and replace identity** within five minutes. The gateway saves the authorized session as an `nbunksec` in its private credential file. Cancelling or letting the link expire keeps the old identity.
+- **Pair with a remote signer** gives you a `nostrconnect://` link to copy into your signer. Approve it, then choose **Finish pairing and replace identity** within five minutes. The gateway saves the authorized session as an `nbunksec` in its private credential file. The link asks to sign kind 27519 (the CEP-75 authorization), kind 21316 (the legacy login proof) and kind 24242 (Blossom uploads); a signer paired before CEP-75 support that refuses kind 27519 still signs in with the legacy proof. Cancelling or letting the link expire keeps the old identity.
 
 After replacement, authorize the new npub on each print server, refresh its queues and expose the desired printers again.
 

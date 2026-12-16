@@ -21,6 +21,8 @@ export interface ServerRef {
 
 /** The event kind of the login proof. */
 export const PROOF_KIND = 21316;
+/** The event kind of a CEP-75 authorization (ContextVM transport key authorization), the same for every CVM server. */
+export const AUTHORIZATION_KIND = 27519;
 /** Bytes per `uploads_put` chunk (12 KiB); every chunk but the last is this long. */
 export const CHUNK_BYTES = 12 * 1024;
 /** The largest document sent in chunks (2 MiB); larger ones travel as an encrypted blob. */
