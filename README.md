@@ -213,7 +213,7 @@ bun run gateway               # IPP gateway
 
 The server tests run the real tools over an in-memory transport with a fake CUPS; no test prints on a physical queue. The website is published to https://print-portal.ink/ by `.github/workflows/pages.yml`, and `.github/workflows/docker.yml` runs `bun run verify` and publishes the server image.
 
-[`AGENTS.md`](AGENTS.md) holds the architecture, the napplet rules and the commit rules. Napplet developer skills: `bunx --bun skills add napplet/napplet`.
+[`AGENTS.md`](AGENTS.md) covers shared verification and commit rules and links to each workspace’s guide. Napplet developer skills: `bunx --bun skills add napplet/napplet`.
 
 ## License
 

@@ -98,7 +98,7 @@ test('keeps normal Nostr examples OUTBOX-first', () => {
 test('ships no forked skill body, points agents at skills.sh, and keeps manifest config on documented surface', () => {
   const skillBodies = [...sources.keys()].filter((path) => /(?:^|\/)SKILL\.md$/.test(path));
   assert.deepEqual(skillBodies, []);
-  for (const path of ['AGENTS.md', 'README.md']) {
+  for (const path of ['README.md', ...napplets.map((dir) => `${dir}/AGENTS.md`)]) {
     assert.match(sources.get(path), /bunx --bun skills add napplet\/napplet/, path);
   }
   const retiredInstallers = new RegExp(
