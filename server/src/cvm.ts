@@ -11,6 +11,9 @@ import { VERSION } from './version.ts';
 const unexpected = (error: unknown) =>
   !(error instanceof Error) || ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'].includes(error.name);
 
+const role = (a: { owner?: number; admin?: number; invite?: number }) =>
+  a.owner ? 'owner' : a.admin ? 'admin' : a.invite ? 'guest' : 'user';
+
 const key = z.string().regex(/^[0-9a-f]{64}$/);
 const id = z.string().uuid();
 const proof = z.object({
@@ -23,9 +26,23 @@ const proof = z.object({
   sig: z.string().regex(/^[0-9a-f]{128}$/),
 });
 
-export function makeServer(portal: Portal, serverKey: string) {
+/**
+ * Hooks into the transport's CEP-75 bindings, so signing out also ends them.
+ * `index.ts` wires them to `NostrServerTransport`; tests pass fakes or none.
+ */
+export interface AuthHooks {
+  /** End the CEP-75 binding of one transport (session) key. */
+  endSession(transportKey: string): void;
+  /** End every CEP-75 binding acting for a user. */
+  endUser(pubkey: string): void;
+}
+
+export function makeServer(portal: Portal, serverKey: string, auth?: AuthHooks) {
   const server = new McpServer({ name: 'napplet-print-portal', version: VERSION });
+  // Legacy logins (kind-21316 proof): session key -> user.
   const sessions = new Map<string, { user: string; expires: number }>();
+  // CEP-75 bindings already logged, so each one is logged once: session key -> user.
+  const announced = new Map<string, string>();
   const challenges = new Map<string, { nonce: string; expires: number }>();
   const active = new Set<Promise<object>>();
   let draining = false;
@@ -46,10 +63,23 @@ export function makeServer(portal: Portal, serverKey: string) {
         const session = key.parse(extra._meta?.clientPubkey);
         actor = session;
         if (access !== 'public') {
-          const binding = sessions.get(session);
-          if (!binding || binding.expires <= Date.now()) throw Error('Sign in again');
-          actor = binding.user;
+          // The transport strips any `authPubkey` a client sends and injects the
+          // CEP-75 identity it verified (a bound user, or a direct identity).
+          const authorized = key.safeParse(extra._meta?.authPubkey);
+          if (authorized.success) actor = authorized.data;
+          else {
+            const binding = sessions.get(session);
+            if (!binding || binding.expires <= Date.now()) throw Error('Sign in again');
+            actor = binding.user;
+          }
           const account = portal.user(actor);
+          if (authorized.success && announced.get(session) !== actor) {
+            if (announced.size >= 4096) announced.clear();
+            announced.set(session, actor);
+            console.log(
+              `Login: ${who(actor)} (${role(account)}, ${actor === session ? 'direct identity' : 'CEP-75'})`,
+            );
+          }
           if (access === 'admin' && !account.admin) throw Error('Administrator required');
           if (access === 'owner' && !account.owner) throw Error('Server owner required');
         }
@@ -112,15 +142,17 @@ export function makeServer(portal: Portal, serverKey: string) {
     const user = portal.user(event.pubkey);
     // A session bound to an invite ends when the invite does.
     sessions.set(session, { user: user.pubkey, expires: Math.min(Date.now() + 3600_000, user.expires ?? Infinity) });
-    console.log(
-      `Login: ${who(user.pubkey)} (${user.owner ? 'owner' : user.admin ? 'admin' : user.invite ? 'guest' : 'user'})`,
-    );
+    console.log(`Login: ${who(user.pubkey)} (${role(user)})`);
     return user;
   });
+  // The caller's account: how a CEP-75 client, which never calls `login`, learns its roles.
+  tool('auth_account', {}, 'user', (_, actor) => portal.user(actor));
   tool('logout', {}, 'public', (_, session) => {
-    const binding = sessions.get(session);
-    if (binding) console.log(`Logout: ${who(binding.user)}`);
+    const user = sessions.get(session)?.user ?? announced.get(session);
+    if (user) console.log(`Logout: ${who(user)}`);
     sessions.delete(session);
+    announced.delete(session);
+    auth?.endSession(session);
     return {};
   });
   tool('printers_list', {}, 'user', async (_, actor) => {
@@ -332,6 +364,8 @@ export function makeServer(portal: Portal, serverKey: string) {
   tool('admin_users_remove', { pubkey: key }, 'owner', ({ pubkey }, actor) => {
     portal.remove(actor, pubkey);
     for (const [session, binding] of sessions) if (binding.user === pubkey) sessions.delete(session);
+    for (const [session, user] of announced) if (user === pubkey) announced.delete(session);
+    auth?.endUser(pubkey);
     return {};
   });
   return Object.assign(server, {

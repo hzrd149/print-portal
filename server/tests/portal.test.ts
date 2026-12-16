@@ -279,3 +279,72 @@ test('the configured owner is the owner: a new OWNER takes over, and nothing abo
   restarted.edit(second, first, { admin: false });
   expect(restarted.user(first).admin).toBe(0);
 });
+
+test('CEP-75: the transport-injected authPubkey signs a user in; logout and removal end the bindings', async () => {
+  using db = new Database(':memory:');
+  const portal = new Portal(db, ['office'], {
+    submit: async () => 1,
+    formats: async () => [],
+    capabilities: async () => NO_CAPABILITIES,
+    inspect: async () => ({ status: 'queued' }),
+    finished: async () => new Map(),
+  });
+  const owner = getPublicKey(generateSecretKey()),
+    member = getPublicKey(generateSecretKey()),
+    guest = getPublicKey(generateSecretKey()),
+    stranger = getPublicKey(generateSecretKey());
+  portal.setOwner(owner);
+  portal.edit(owner, member, { create: true, printers: ['office'] });
+  portal.createInvite(owner, guest, { printers: ['office'], expires: Date.now() + 60_000 });
+  const ended: string[] = [];
+  const server = makeServer(portal, getPublicKey(generateSecretKey()), {
+    endSession: (key) => ended.push(`session ${key}`),
+    endUser: (key) => ended.push(`user ${key}`),
+  });
+  const client = new Client({ name: 'test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  const session = () => getPublicKey(generateSecretKey());
+  // What NostrServerTransport injects for a bound transport key: both keys in `_meta`.
+  async function call(transport: string, authPubkey: string | undefined, name: string, args = {}) {
+    const r = await client.callTool({
+      name,
+      arguments: args,
+      _meta: { clientPubkey: transport, ...(authPubkey ? { authPubkey } : {}) },
+    });
+    if (r.isError) throw Error((r.content as { text: string }[])[0]!.text);
+    return r.structuredContent as Record<string, unknown>;
+  }
+  try {
+    const memberSession = session();
+    expect(await call(memberSession, member, 'auth_account')).toMatchObject({ pubkey: member, admin: 0, owner: 0 });
+    expect((await call(memberSession, member, 'printers_list')).printers).toEqual(['office']);
+    // Without a binding or a legacy login, the same transport key is not signed in.
+    await expect(call(session(), undefined, 'auth_account')).rejects.toThrow('Sign in again');
+    // Owner tools still check the account behind the binding.
+    await expect(call(memberSession, member, 'admin_users_list')).rejects.toThrow('Server owner required');
+    const ownerSession = session();
+    expect(await call(ownerSession, owner, 'auth_account')).toMatchObject({ pubkey: owner, owner: 1, admin: 1 });
+    // Direct identity: the transport key is the account itself.
+    expect(await call(owner, owner, 'auth_account')).toMatchObject({ pubkey: owner });
+    // Unknown, disabled and expired accounts are refused like a legacy login.
+    await expect(call(session(), stranger, 'auth_account')).rejects.toThrow('Account not enabled');
+    expect(await call(session(), guest, 'auth_account')).toMatchObject({ pubkey: guest, invite: 1 });
+    db.run('UPDATE users SET expires=? WHERE pubkey=?', [Date.now() - 1, guest]);
+    await expect(call(session(), guest, 'auth_account')).rejects.toThrow('Invite expired');
+    await call(ownerSession, owner, 'admin_users_update', { pubkey: member, enabled: false });
+    await expect(call(memberSession, member, 'printers_list')).rejects.toThrow('Account not enabled');
+    expect(portal.isActive(member)).toBe(false);
+    expect(portal.isActive(owner)).toBe(true);
+    expect(portal.isActive(guest)).toBe(false);
+    expect(portal.isActive(stranger)).toBe(false);
+    // logout ends the transport binding, admin_users_remove every binding of that user.
+    await call(memberSession, member, 'logout');
+    await call(ownerSession, owner, 'admin_users_remove', { pubkey: member });
+    await expect(call(session(), member, 'auth_account')).rejects.toThrow('Account not enabled');
+    expect(ended).toEqual([`session ${memberSession}`, `user ${member}`]);
+  } finally {
+    await client.close();
+  }
+});

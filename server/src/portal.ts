@@ -178,6 +178,15 @@ export class Portal {
     if (!user?.enabled) throw Error('Account not enabled on this server');
     return user;
   }
+  /** Whether `key` may sign in now (`user()` without the throw): CEP-75 direct identities. */
+  isActive(key: string): boolean {
+    try {
+      this.user(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   /** Jobs that count against a job cap: every job the account ever had, except confirmed rejections. */
   /**
    * One page of accounts (50), optionally only members or only guests. Members are

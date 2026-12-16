@@ -65,8 +65,13 @@ export async function serve(
     for (const q of queues)
       if (!known.includes(q)) console.log(`CUPS has no queue named ${q} (it has: ${known.join(', ') || 'none'})`);
   const { secret, pubkey } = loadServerKey(options);
-  const server = makeServer(portal, pubkey);
-  const transport = new NostrServerTransport({
+  // The hooks reach the transport, which is built after the server.
+  let transport: NostrServerTransport | undefined;
+  const server = makeServer(portal, pubkey, {
+    endSession: (key) => transport?.endAuthorizationBinding(key),
+    endUser: (key) => transport?.endAuthorizationForIdentity(key),
+  });
+  transport = new NostrServerTransport({
     signer: new PrivateKeySigner(secret),
     relayHandler: pool,
     encryptionMode: EncryptionMode.REQUIRED,
@@ -76,6 +81,14 @@ export async function serve(
     publishRelayList: false,
     bootstrapRelayUrls: [],
     maxSessions: 256,
+    // CEP-75: accept user authorizations of a transport key next to the legacy
+    // kind-21316 login, which the napplet still needs; never demand one.
+    authorization: {
+      mode: 'optional',
+      maxLifetimeSeconds: 86_400,
+      // A transport key that is itself an enabled account acts as that account.
+      isDirectIdentity: (key) => portal.isActive(key),
+    },
   });
   const stop = Promise.withResolvers<void>();
   const onSignal = () => stop.resolve();
