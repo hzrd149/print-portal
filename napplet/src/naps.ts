@@ -14,7 +14,11 @@ export interface Nap {
 export const REQUIRED_NAPS: readonly Nap[] = [
   { domain: 'identity', name: 'NAP-IDENTITY', use: 'Reads which Nostr account you are signed in to the shell with.' },
   { domain: 'outbox', name: 'NAP-OUTBOX', use: "Publishes your signed login proof to the print server's relays." },
-  { domain: 'cvm', name: 'NAP-CVM', use: 'Talks to the print server over ContextVM.' },
+  {
+    domain: 'cvm',
+    name: 'NAP-CVM',
+    use: 'Talks to the print server over ContextVM. When the shell can authorize the session for you (CEP-75), no login proof is published.',
+  },
 ];
 
 /** The napplet works without these, with the stated fallback. */

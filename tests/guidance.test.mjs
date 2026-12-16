@@ -174,13 +174,18 @@ test('keeps deferred domains out of active package surfaces', () => {
 
 test('treats injected optional-domain absence as a normal state', async () => {
   // Bun runs the TypeScript helper directly (TypeScript 7 has no JS transpile API).
-  const { hasDomain } = await import(join(root, 'napplet/src/domain-availability.ts'));
+  const { hasDomain, hasMethod } = await import(join(root, 'napplet/src/domain-availability.ts'));
 
   assert.equal(hasDomain(undefined, 'outbox'), false);
   assert.equal(hasDomain({}, 'outbox'), false);
   assert.equal(hasDomain({ outbox: null }, 'outbox'), false);
   assert.equal(hasDomain({ outbox: {} }, 'outbox'), true);
   assert.equal(hasDomain(Object.create({ outbox: {} }), 'outbox'), true);
+  // A capability newer than its domain (NAP-CVM `authorize`) is a method check on the same namespace.
+  assert.equal(hasMethod(undefined, 'cvm', 'authorize'), false);
+  assert.equal(hasMethod({ cvm: {} }, 'cvm', 'authorize'), false);
+  assert.equal(hasMethod({ cvm: { authorize: true } }, 'cvm', 'authorize'), false);
+  assert.equal(hasMethod({ cvm: { authorize() {} } }, 'cvm', 'authorize'), true);
 
   // Product code may replace every demo control; it must keep gating optional
   // domains through the injected-namespace check instead of a probe API.

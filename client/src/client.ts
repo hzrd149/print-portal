@@ -68,9 +68,10 @@ export interface Transport {
   /**
    * The server's CEP-75 advertisement (`support_authorization`), when the
    * transport speaks CEP-75 and has heard it; `login` then authorizes the
-   * transport key instead of sending the legacy proof.
+   * transport key instead of sending the legacy proof. A transport that has to
+   * ask for it (NAP-CVM discovery) may return a promise.
    */
-  authorization?(): 'required' | 'optional' | undefined;
+  authorization?(): 'required' | 'optional' | undefined | Promise<'required' | 'optional' | undefined>;
   /**
    * Ask the user's signer to authorize this transport key for the server
    * (CEP-75) and present it. Resolves true once the server accepted it.
@@ -123,6 +124,9 @@ export const SESSION_EXPIRED = 'Sign in again';
  */
 export const AUTHORIZATION_DECLINED = 'The signer could not authorize this connection';
 
+/** Errors `call` threw for a tool's own refusal (`isError`), as opposed to a transport failure. */
+const refused = new WeakSet<object>();
+
 /** The print portal tools, with sign in, automatic re-login and the upload loop. */
 export class PrintClient {
   /** The signed-in account, set by `login()` and cleared by `logout()`. */
@@ -174,7 +178,9 @@ export class PrintClient {
         await this.relogin;
         return this.call<unknown>(name, args, { timeoutMs, retry: false });
       }
-      throw Error(text ?? 'Print server rejected the request');
+      const refusal = Error(text ?? 'Print server rejected the request');
+      refused.add(refusal);
+      throw refusal;
     }
     return result.structuredContent ?? JSON.parse(text ?? 'null');
   }
@@ -184,12 +190,13 @@ export class PrintClient {
    * transport reports that the server supports it (the signer signs one
    * kind-27519 authorization), else the legacy kind-21316 proof. When the
    * authorization fails against an `optional` server (declined, refused by a
-   * signer policy, too slow, a skewed clock), it falls back to the legacy
-   * proof, and this client keeps using it for later sign ins.
+   * signer policy, too slow, a skewed clock, or a server without the
+   * `auth_account` tool), it falls back to the legacy proof, and this client
+   * keeps using it for later sign ins.
    */
   async login(onStep?: (step: LoginStep) => void): Promise<Account> {
     const { transport } = this;
-    const mode = transport.authorize && !this.legacyOnly ? transport.authorization?.() : undefined;
+    const mode = transport.authorize && !this.legacyOnly ? await transport.authorization?.() : undefined;
     if (mode && transport.authorize) return this.authorize(transport.authorize, mode, onStep);
     onStep?.('contact');
     return this.prove(onStep);
@@ -234,7 +241,14 @@ export class PrintClient {
     try {
       current = await this.call('auth_account', {}, { timeoutMs: 30_000, retry: false });
     } catch (error) {
-      if ((error as Error).message !== SESSION_EXPIRED) throw error;
+      const message = (error as Error).message;
+      if (message !== SESSION_EXPIRED) {
+        // A refusal other than `Sign in again` (a server older than
+        // `auth_account`) leaves the legacy proof when authorization is optional.
+        if (mode === 'required' || !refused.has(error as object)) throw error;
+        this.legacyOnly = true;
+        return this.prove(onStep);
+      }
     }
     if (current?.pubkey === user) return (this.account = current);
     onStep?.('sign');

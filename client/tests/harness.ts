@@ -59,6 +59,8 @@ export async function link(serverKey: string, portal: Portal, session = getPubli
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   await client.connect(b);
-  const transport: NostrTransport = mcpTransport(client, session, { clientPubkey: session });
-  return { server, transport };
+  // Tests may set `meta.authPubkey` to stand in for a CEP-75 binding the transport verified.
+  const meta: Record<string, unknown> = { clientPubkey: session };
+  const transport: NostrTransport = mcpTransport(client, session, meta);
+  return { server, transport, meta };
 }

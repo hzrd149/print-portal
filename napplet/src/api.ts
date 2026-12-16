@@ -5,7 +5,7 @@ import { mib, prepare, type PreparedDoc } from '@print-portal/client/documents';
 import { FORMATS } from '@print-portal/client/formats';
 import { nappletSigner, nappletTransport } from '@print-portal/client/napplet';
 import { READ_LIMIT } from '@/lib/print/documents';
-import { runtimeHasDomain } from './domain-availability.js';
+import { runtimeHasDomain, runtimeHasMethod } from './domain-availability.js';
 import { parseRecent, type RecentServer } from './recent.js';
 
 /** NAP-FS read size: large enough that a big document is not thousands of round trips. */
@@ -13,14 +13,16 @@ const READ_BYTES = 512 * 1024;
 
 /**
  * A print client for `address` through the shell: NAP-CVM carries the tool
- * calls (each first checks that `user` is still the shell's identity) and
- * NAP-OUTBOX signs the login proof.
+ * calls (each first checks that `user` is still the shell's identity). Sign in
+ * uses the shell's proposed `cvm.authorize` (CEP-75, napplet/naps#164) when
+ * both the SDK and the injected domain have it, else NAP-OUTBOX signs the
+ * legacy login proof.
  */
 export function connectClient(address: string, user: string) {
   const server = parseServerAddress(address);
   return new PrintClient(
     server,
-    nappletTransport({ cvm, identity, user }, server),
+    nappletTransport({ cvm, identity, user, authorize: runtimeHasMethod('cvm', 'authorize') }, server),
     nappletSigner(outbox, identity, server),
   );
 }

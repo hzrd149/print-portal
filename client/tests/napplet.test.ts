@@ -2,7 +2,7 @@
 // server tools in memory.
 import { expect, test } from 'bun:test';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { PrintClient, type EventTemplate } from '../src/client.ts';
+import { AUTHORIZATION_DECLINED, PrintClient, type EventTemplate } from '../src/client.ts';
 import { prepare } from '../src/documents.ts';
 import { nappletSigner, nappletTransport, nappletUploader, type NappletUploadResult } from '../src/napplet.ts';
 import { uploadBlob } from '../src/print.ts';
@@ -11,7 +11,7 @@ import { link, setup } from './harness.ts';
 
 async function shell() {
   const env = setup();
-  const { server, transport } = await link(env.serverKey, env.portal);
+  const { server, transport, meta } = await link(env.serverKey, env.portal);
   const calls: { server: unknown; name: string; options: unknown }[] = [];
   const published: { template: EventTemplate; options: unknown }[] = [];
   let user = env.user;
@@ -33,8 +33,124 @@ async function shell() {
       return { ok: true, event: await env.signer.signEvent(template) };
     },
   };
-  return { ...env, server, cvm, identity, outbox, calls, published, switchUser: (k: string) => (user = k) };
+  return { ...env, server, meta, cvm, identity, outbox, calls, published, switchUser: (k: string) => (user = k) };
 }
+
+type Requirement = 'required' | 'optional';
+
+/**
+ * A shell with the proposed NAP-CVM `authorize` (napplet/naps#164): approving
+ * binds the session to the user, as the server's CEP-75 transport would.
+ */
+async function authorizingShell(answer: 'approve' | Error, requirement?: Requirement) {
+  const s = await shell();
+  const authorized: unknown[] = [];
+  const discovered: unknown[] = [];
+  const cvm = {
+    ...s.cvm,
+    async authorize(ref: { pubkey: string }) {
+      authorized.push(ref);
+      if (answer instanceof Error) throw answer;
+      s.meta.authPubkey = s.user;
+      return { expiresAt: Math.floor(Date.now() / 1000) + 3600 };
+    },
+    async discover(query: { pubkeys: string[] }) {
+      discovered.push(query);
+      return requirement ? [{ pubkey: s.serverKey, authorization: { requirement } }] : [];
+    },
+  };
+  const ref = { pubkey: s.serverKey, relays: ['wss://relay.example.com'] };
+  const transport = nappletTransport({ cvm, identity: s.identity, user: s.user }, ref);
+  const client = new PrintClient(ref, transport, nappletSigner(s.outbox, s.identity, ref));
+  return { ...s, ref, transport, client, authorized, discovered };
+}
+
+test('signs in through the shell when it authorizes the session (CEP-75)', async () => {
+  const s = await authorizingShell('approve');
+  const steps: string[] = [];
+  expect((await s.client.login((step) => steps.push(step))).pubkey).toBe(s.user);
+  expect(s.discovered).toEqual([{ pubkeys: [s.serverKey], limit: 1 }]);
+  expect(s.authorized).toEqual([s.ref]);
+  // No legacy proof: the shell signed and presented the authorization itself.
+  expect(s.published).toEqual([]);
+  expect(steps).toEqual(['contact', 'sign', 'verify']);
+  expect(s.calls.map((c) => c.name)).toEqual(['auth_account', 'auth_account']);
+  expect(s.calls[0].options).toMatchObject({ initialize: true });
+  expect(s.calls[1].options).toMatchObject({ initialize: false });
+  const job = await s.client.print(await prepare(new TextEncoder().encode('hello\n')), { printer: 'office' });
+  expect(job.printer).toBe('office');
+
+  // A binding the server still holds needs no second prompt.
+  await s.client.login();
+  expect(s.authorized.length).toBe(1);
+  await s.server.close();
+});
+
+test('falls back to the legacy proof when the shell does not authorize', async () => {
+  for (const reason of ['authorization denied', 'authorization unavailable']) {
+    const s = await authorizingShell(Error(reason));
+    expect((await s.client.login()).pubkey).toBe(s.user);
+    expect(s.authorized.length).toBe(1);
+    expect(s.published.length).toBe(1);
+    expect(s.calls.map((c) => c.name)).toEqual(['auth_account', 'auth_challenge', 'login']);
+    // Later sign ins skip the shell's authorization.
+    await s.client.logout();
+    await s.client.login();
+    expect(s.authorized.length).toBe(1);
+    expect(s.published.length).toBe(2);
+    await s.server.close();
+  }
+});
+
+test('a server that requires authorization refuses the legacy fallback', async () => {
+  const s = await authorizingShell(Error('authorization denied'), 'required');
+  await expect(s.client.login()).rejects.toThrow(AUTHORIZATION_DECLINED);
+  expect(s.published).toEqual([]);
+  await s.server.close();
+});
+
+test('against a server that requires authorization, other shell failures surface as they are', async () => {
+  const s = await authorizingShell(Error('relay timeout'), 'required');
+  await expect(s.client.login()).rejects.toThrow('relay timeout');
+  await s.server.close();
+});
+
+test('uses the legacy proof without the shell capability, or when told the shell lacks it', async () => {
+  const s = await authorizingShell('approve');
+  const plain = nappletTransport({ cvm: { callTool: s.cvm.callTool } }, s.ref);
+  expect(plain.authorize).toBeUndefined();
+  expect(plain.authorization).toBeUndefined();
+  const off = nappletTransport(
+    { cvm: { ...s.cvm, authorize: async () => ({ expiresAt: 0 }) }, authorize: false },
+    s.ref,
+  );
+  expect(off.authorize).toBeUndefined();
+  const client = new PrintClient(s.ref, off, nappletSigner(s.outbox, s.identity, s.ref));
+  expect((await client.login()).pubkey).toBe(s.user);
+  expect(s.published.length).toBe(1);
+  await s.server.close();
+});
+
+test('a server without auth_account gets the legacy proof', async () => {
+  const s = await authorizingShell('approve');
+  const cvm = {
+    ...s.cvm,
+    authorize: async () => ({ expiresAt: 0 }),
+    callTool: (
+      ref: { pubkey: string },
+      name: string,
+      args?: Record<string, unknown>,
+      options?: { timeoutMs?: number },
+    ) =>
+      name === 'auth_account'
+        ? Promise.resolve({ isError: true, content: [{ type: 'text', text: 'Tool auth_account not found' }] })
+        : s.cvm.callTool(ref, name, args, options),
+  };
+  const client = new PrintClient(s.ref, nappletTransport({ cvm }, s.ref), nappletSigner(s.outbox, s.identity, s.ref));
+  expect((await client.login()).pubkey).toBe(s.user);
+  expect(s.published.length).toBe(1);
+  await s.server.close();
+});
 
 test('signs in and prints through NAP-CVM and NAP-OUTBOX', async () => {
   const s = await shell();
